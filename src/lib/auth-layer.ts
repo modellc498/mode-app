@@ -35,6 +35,7 @@ function mapUser(u: User, provider: ModeUser["provider"]): ModeUser {
 }
 
 function loadUsers(): Record<string, DemoRecord> {
+  if (typeof window === "undefined") return {};
   try {
     return JSON.parse(localStorage.getItem(USERS) || "{}") as Record<
       string,
@@ -46,10 +47,12 @@ function loadUsers(): Record<string, DemoRecord> {
 }
 
 function saveUsers(map: Record<string, DemoRecord>) {
+  if (typeof window === "undefined") return;
   localStorage.setItem(USERS, JSON.stringify(map));
 }
 
 function loadSession(): ModeUser | null {
+  if (typeof window === "undefined") return null;
   try {
     const raw = localStorage.getItem(SESSION);
     return raw ? (JSON.parse(raw) as ModeUser) : null;
@@ -59,6 +62,7 @@ function loadSession(): ModeUser | null {
 }
 
 function saveSession(u: ModeUser | null) {
+  if (typeof window === "undefined") return;
   if (!u) localStorage.removeItem(SESSION);
   else localStorage.setItem(SESSION, JSON.stringify(u));
 }
@@ -101,7 +105,6 @@ export type AuthLayer = {
 
 export function getAuthLayer(): AuthLayer {
   if (!isFirebaseConfigured()) {
-    ensureDemoUser();
     return {
       mode: "demo",
       subscribe(cb) {

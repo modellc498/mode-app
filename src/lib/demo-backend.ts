@@ -30,6 +30,7 @@ function load(): Store {
 }
 
 function save(store: Store) {
+  if (typeof window === "undefined") return;
   try {
     localStorage.setItem(LS_KEY, JSON.stringify(store));
   } catch {
@@ -117,6 +118,7 @@ function remove(path: string) {
 }
 
 function seedIfNeeded() {
+  if (typeof window === "undefined") return;
   if (seeded) return;
   seeded = true;
   store = load();
