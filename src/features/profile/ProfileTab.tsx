@@ -1,8 +1,8 @@
 "use client";
 
 import { ChevronLeft, Settings2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
@@ -15,7 +15,6 @@ import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
-import { ModeWordmark } from "@/components/ModeWordmark";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
 import type {
@@ -32,6 +31,77 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { cn, timeAgo, uid } from "@/lib/utils";
+
+type HeaderClip = { url: string; type: "video" | "image" };
+
+function ProfileHeaderStage({
+  clips,
+  fallbackPhoto,
+}: {
+  clips: HeaderClip[];
+  fallbackPhoto?: string | null;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [index, setIndex] = useState(0);
+  const current = clips[index];
+
+  useEffect(() => {
+    const node = videoRef.current;
+    if (!node || current?.type !== "video") return;
+    node.muted = true;
+    node.playsInline = true;
+    const play = () => {
+      void node.play().catch(() => undefined);
+    };
+    play();
+    node.addEventListener("canplay", play);
+    return () => node.removeEventListener("canplay", play);
+  }, [current?.url, current?.type]);
+
+  useEffect(() => {
+    if (!current || current.type === "video") return;
+    if (clips.length < 2) return;
+    const id = window.setTimeout(() => {
+      setIndex((n) => (n + 1) % clips.length);
+    }, 5600);
+    return () => window.clearTimeout(id);
+  }, [current, clips.length]);
+
+  if (!current) {
+    return (
+      <FashionImg
+        src={fallbackPhoto}
+        alt=""
+        className="absolute inset-0 h-full w-full"
+      />
+    );
+  }
+
+  if (current.type === "video") {
+    return (
+      <video
+        ref={videoRef}
+        key={current.url}
+        src={current.url}
+        className="absolute inset-0 h-full w-full object-cover"
+        muted
+        playsInline
+        autoPlay
+        loop={clips.length === 1}
+        preload="auto"
+        onEnded={() => setIndex((n) => (n + 1) % clips.length)}
+      />
+    );
+  }
+
+  return (
+    <FashionImg
+      src={current.url}
+      alt=""
+      className="absolute inset-0 h-full w-full"
+    />
+  );
+}
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
@@ -51,12 +121,28 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const [seg, setSeg] = useState<"editorials" | "closet">("editorials");
-  const liveStory = useMemo(() => {
+  const headerClips = useMemo(() => {
     const now = Date.now();
-    return stories
+    const live = stories
       .filter((s) => s.userId === viewingId && s.expiresAt > now)
-      .sort((a, b) => b.createdAt - a.createdAt)[0];
-  }, [stories, viewingId]);
+      .sort((a, b) => b.createdAt - a.createdAt);
+    const seen = new Set<string>();
+    const items: { url: string; type: "video" | "image" }[] = [];
+    const add = (url?: string | null, type: "video" | "image" = "video") => {
+      if (!url || seen.has(url)) return;
+      seen.add(url);
+      items.push({ url, type });
+    };
+    for (const s of live) {
+      if (s.mediaType === "video") add(s.mediaUrl, "video");
+    }
+    add(person?.headerMediaUrl, person?.headerMediaType ?? "video");
+    for (const s of live) {
+      if (s.mediaType !== "video") add(s.mediaUrl, "image");
+    }
+    return items;
+  }, [stories, viewingId, person?.headerMediaUrl, person?.headerMediaType]);
+  const hasLiveMedia = headerClips.length > 0;
 
   const mine = posts.filter((p) => p.userId === viewingId);
   const followers = rels.filter((r) => r.followingId === viewingId);
@@ -74,47 +160,37 @@ export function ProfileTab({ userId }: { userId?: string }) {
 
   return (
     <div className={cn("pb-28", userId && "absolute inset-0 z-40 overflow-y-auto bg-[var(--bg)]")}>
-      <div className="relative isolate min-h-[280px] overflow-hidden">
-        {liveStory ? (
-          liveStory.mediaType === "video" ? (
-            <video
-              src={liveStory.mediaUrl}
-              className="absolute inset-0 h-full w-full object-cover"
-              muted
-              loop
-              playsInline
-              autoPlay
-            />
-          ) : (
-            <FashionImg
-              src={liveStory.mediaUrl}
-              alt=""
-              className="absolute inset-0 h-full w-full"
-            />
-          )
-        ) : (
-          <FashionImg
-            src={person.photoURL}
-            alt=""
-            className="absolute inset-0 h-full w-full opacity-50"
-          />
-        )}
+      <div className="profile-stage relative isolate min-h-[340px] overflow-hidden">
+        <ProfileHeaderStage clips={headerClips} fallbackPhoto={person.photoURL} />
         <div className="profile-scrim absolute inset-0" />
-        <header className="relative z-10 px-5 pt-4 pb-6 text-white">
-        <div className="flex items-center justify-between">
-          {userId ? (
-            <button type="button" onClick={pop} aria-label="Back">
-              <ChevronLeft />
+        <header className="relative z-10 px-5 pt-4 pb-6" style={{ color: "var(--profile-ink)" }}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            {userId && (
+              <button type="button" onClick={pop} aria-label="Back" className="mt-1">
+                <ChevronLeft />
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => isOwner && push({ type: "create", view: "story" })}
+              aria-label={`${person.displayName} profile photo`}
+            >
+              <ProfileHalo
+                src={person.photoURL}
+                name={person.displayName}
+                live={hasLiveMedia}
+                size={88}
+              />
             </button>
-          ) : (
-            <ModeWordmark size="sm" />
-          )}
+          </div>
           {isOwner && !userId && (
-            <div className="flex gap-1">
+            <div className="flex items-center gap-1 pt-1">
               <button
                 type="button"
                 onClick={() => push({ type: "atelier" })}
-                className="rounded-full border border-[var(--accent-gold)]/40 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-[var(--accent-gold)]"
+                className="rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-[0.16em]"
+                style={{ borderColor: "color-mix(in srgb, var(--profile-ink) 28%, transparent)" }}
               >
                 Atelier Sync
               </button>
@@ -124,42 +200,48 @@ export function ProfileTab({ userId }: { userId?: string }) {
             </div>
           )}
         </div>
-        <div className="mt-4 flex items-center gap-4">
-          <button
-            type="button"
-            onClick={() => isOwner && push({ type: "create", view: "story" })}
-          >
-            <Avatar src={person.photoURL} name={person.displayName} size={84} unread={isOwner} />
-          </button>
-          <div className="min-w-0 flex-1 text-white">
+        <div className="mt-5 min-w-0">
             <h1 className="truncate font-[family-name:var(--font-display)] text-3xl tracking-tight">
               {person.displayName}
             </h1>
-            <p className="truncate text-xs text-white/65">@{person.handle}</p>
-            <p className="mt-1 break-all font-mono text-[11px] text-[var(--accent-gold)]">
+            <p className="truncate text-xs" style={{ color: "var(--profile-ink-muted)" }}>
+              @{person.handle}
+            </p>
+            <p
+              className="mt-1 break-all font-mono text-[11px]"
+              style={{ color: "var(--profile-ink-soft)" }}
+            >
               userId {person.userId}
             </p>
-          </div>
         </div>
-        <p className="mt-4 text-sm leading-relaxed text-white/75">{person.bio}</p>
-        <div className="mt-4 flex gap-6 text-sm text-white">
+        <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--profile-ink-muted)" }}>
+          {person.bio}
+        </p>
+        <div className="mt-4 flex gap-6 text-sm">
           <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}>
             <span className="text-lg">{followers.length}</span>
-            <span className="ml-1 text-white/55">Followers</span>
+            <span className="ml-1" style={{ color: "var(--profile-ink-soft)" }}>Followers</span>
           </button>
           <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}>
             <span className="text-lg">{following.length}</span>
-            <span className="ml-1 text-white/55">Following</span>
+            <span className="ml-1" style={{ color: "var(--profile-ink-soft)" }}>Following</span>
           </button>
           <span>
             <span className="text-lg">{mine.length}</span>
-            <span className="ml-1 text-white/55">Pages</span>
+            <span className="ml-1" style={{ color: "var(--profile-ink-soft)" }}>Pages</span>
           </span>
         </div>
         {person.styleTags?.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {person.styleTags.map((t) => (
-              <span key={t} className="rounded-full border border-white/20 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-white/70">
+              <span
+                key={t}
+                className="rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-[0.14em]"
+                style={{
+                  borderColor: "color-mix(in srgb, var(--profile-ink) 22%, transparent)",
+                  color: "var(--profile-ink-muted)",
+                }}
+              >
                 {t}
               </span>
             ))}
@@ -195,7 +277,10 @@ export function ProfileTab({ userId }: { userId?: string }) {
             {iFollow ? "Following" : "Follow"}
           </Button>
         )}
-        <div className="mt-5 grid grid-cols-2 rounded-full border border-[var(--line)] p-1">
+      </header>
+      </div>
+      <div className="mt-4 px-5">
+        <div className="grid grid-cols-2 rounded-full border border-[var(--line)] p-1">
           <button
             type="button"
             className={cn(
@@ -222,7 +307,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
             Digital Closet
           </button>
         </div>
-      </header>
       </div>
       {seg === "editorials" ? (
         <div className="mt-4 grid grid-cols-3 gap-1 px-1">

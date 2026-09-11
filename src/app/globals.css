@@ -357,10 +357,107 @@ html[data-theme="light"] .mode-m {
   mask-image: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent 72%);
 }
 
+.profile-stage {
+  --profile-ink: #f6f3ee;
+  --profile-ink-muted: rgba(246, 243, 238, 0.74);
+  --profile-ink-soft: rgba(246, 243, 238, 0.56);
+  --profile-halo-well: #0b0b0c;
+}
+
+html[data-theme="dark"] .profile-stage {
+  --profile-ink: #141414;
+  --profile-ink-muted: rgba(20, 20, 20, 0.68);
+  --profile-ink-soft: rgba(20, 20, 20, 0.5);
+  --profile-halo-well: #f3f1ec;
+}
+
+/* Neutral gray/black/white only — no accent color casts */
 .profile-scrim {
-  background: rgba(22, 22, 24, 0.58);
-  backdrop-filter: blur(14px) saturate(0.7);
-  -webkit-backdrop-filter: blur(14px) saturate(0.7);
+  background: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0.38) 0%,
+    rgba(8, 8, 8, 0.58) 42%,
+    rgba(0, 0, 0, 0.76) 100%
+  );
+  backdrop-filter: blur(10px) saturate(0.55);
+  -webkit-backdrop-filter: blur(10px) saturate(0.55);
+}
+
+html[data-theme="dark"] .profile-scrim {
+  background: linear-gradient(
+    180deg,
+    rgba(246, 243, 238, 0.4) 0%,
+    rgba(232, 230, 226, 0.58) 48%,
+    rgba(245, 245, 242, 0.78) 100%
+  );
+  backdrop-filter: blur(12px) saturate(0.5);
+  -webkit-backdrop-filter: blur(12px) saturate(0.5);
+}
+
+.profile-halo {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.profile-halo-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: conic-gradient(
+    from 0deg,
+    #1e4db7 0deg,
+    #2ec4b6 72deg,
+    #e8b84a 144deg,
+    #f26a3a 216deg,
+    #e23e8c 288deg,
+    #1e4db7 360deg
+  );
+  animation: profileHaloSpin 3.6s linear infinite;
+  box-shadow:
+    0 0 12px rgba(30, 77, 183, 0.5),
+    0 0 22px rgba(226, 62, 140, 0.32),
+    0 0 18px rgba(232, 184, 74, 0.22);
+}
+
+.profile-halo-ring::after {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border-radius: inherit;
+  background: var(--profile-halo-well);
+}
+
+.profile-halo.is-idle .profile-halo-ring {
+  animation-duration: 7.5s;
+  filter: saturate(0.72) brightness(0.96);
+  box-shadow: 0 0 10px rgba(0, 0, 0, 0.22);
+}
+
+.profile-halo-photo {
+  position: absolute;
+  inset: 6px;
+  z-index: 1;
+  height: auto;
+  width: auto;
+  border-radius: 999px;
+  object-fit: cover;
+}
+
+.profile-halo-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--profile-halo-well);
+  color: var(--profile-ink);
+  font-size: 13px;
+  letter-spacing: 0.16em;
+}
+
+@keyframes profileHaloSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .splash-logo {

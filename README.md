@@ -14,7 +14,7 @@ npm run dev
 
 Dev server: [http://127.0.0.1:43123](http://127.0.0.1:43123)
 
-Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v3`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4` so Feed, Stories, and Profile never show broken placeholders.
+Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v4`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4` so Feed, Stories, and Profile never show broken placeholders.
 
 Email signup still shows the non-dismissible **Pending Verification** gate (use “Open demo verification letter”).
 
@@ -84,10 +84,10 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 
 ## What changed in this pass
 
-- Real fashion photos (`/looks/*.jpg`) and demo story MP4s (`/stories/*.mp4`); demo store `mode-demo-db-v3`.
+- Real fashion photos (`/looks/*.jpg`) and demo story MP4s (`/stories/*.mp4`); demo store `mode-demo-db-v4`.
 - Storybook page-turn with translucent veil / chroma / ink-bleed between users.
 - Header-only stories: muted tile + ghost playback; fullscreen watch mode.
 - Transparent logo mark; redesigned MODE wordmark.
 - Per-post Color Scanner (dots + hex codes).
-- Profile gray-scrim story theater.
+- Profile header: autoplaying muted story/reel, theme-aware black/gray scrim (no color casts), avatar with rotating illuminated ring. Avery Mode and seeded houses ship looping header video.
 - Persistent viewport-fixed tab bar (Feed / Explore / Create / Inbox / Profile) — always tappable on desktop and mobile after scrolling; only fullscreen story/chat hide it (with an obvious close).

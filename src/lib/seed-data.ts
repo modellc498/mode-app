@@ -30,6 +30,8 @@ export const SUGGESTED_CREATORS: UserProfile[] = [
     createdAt: Date.now() - 86400000 * 120,
     suggested: true,
     city: "Paris",
+    headerMediaUrl: clip("walk"),
+    headerMediaType: "video",
   },
   {
     userId: "creator-neon",
@@ -44,6 +46,8 @@ export const SUGGESTED_CREATORS: UserProfile[] = [
     createdAt: Date.now() - 86400000 * 90,
     suggested: true,
     city: "Seoul",
+    headerMediaUrl: clip("runway"),
+    headerMediaType: "video",
   },
   {
     userId: "creator-silk",
@@ -58,6 +62,8 @@ export const SUGGESTED_CREATORS: UserProfile[] = [
     createdAt: Date.now() - 86400000 * 80,
     suggested: true,
     city: "Kyoto",
+    headerMediaUrl: clip("silk"),
+    headerMediaType: "video",
   },
   {
     userId: "creator-noir",
@@ -72,6 +78,8 @@ export const SUGGESTED_CREATORS: UserProfile[] = [
     createdAt: Date.now() - 86400000 * 70,
     suggested: true,
     city: "Milan",
+    headerMediaUrl: clip("night"),
+    headerMediaType: "video",
   },
   {
     userId: "creator-coast",
@@ -86,6 +94,8 @@ export const SUGGESTED_CREATORS: UserProfile[] = [
     createdAt: Date.now() - 86400000 * 60,
     suggested: true,
     city: "Lisbon",
+    headerMediaUrl: clip("city"),
+    headerMediaType: "video",
   },
   {
     userId: "creator-chrome",
@@ -100,6 +110,8 @@ export const SUGGESTED_CREATORS: UserProfile[] = [
     createdAt: Date.now() - 86400000 * 50,
     suggested: true,
     city: "Berlin",
+    headerMediaUrl: clip("runway"),
+    headerMediaType: "video",
   },
 ];
 
@@ -115,6 +127,8 @@ export const DEMO_PROFILE: UserProfile = {
   themePreference: "auto",
   createdAt: Date.now() - 86400000 * 14,
   city: "Paris",
+  headerMediaUrl: clip("atelier"),
+  headerMediaType: "video",
 };
 
 const now = Date.now();
@@ -466,6 +480,15 @@ export const SEED_STORIES: Story[] = [
     createdAt: now - 1200000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: ["creator-luna"],
+  },
+  {
+    id: "story-demo-2",
+    userId: DEMO_USER_ID,
+    mediaUrl: look("post-demo-1"),
+    mediaType: "image",
+    createdAt: now - 800000,
+    expiresAt: now + STORY_TTL_MS,
+    viewedBy: [],
   },
 ];
 

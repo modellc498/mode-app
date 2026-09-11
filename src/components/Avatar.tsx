@@ -3,6 +3,44 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
+export function ProfileHalo({
+  src,
+  name,
+  live = false,
+  size = 88,
+}: {
+  src?: string | null;
+  name: string;
+  live?: boolean;
+  size?: number;
+}) {
+  const [broken, setBroken] = useState(false);
+  const initials = name
+    .split(" ")
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+  return (
+    <span
+      className={cn("profile-halo", live ? "is-live" : "is-idle")}
+      style={{ width: size, height: size }}
+    >
+      <span className="profile-halo-ring" aria-hidden />
+      {src && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={src}
+          alt={name}
+          className="profile-halo-photo"
+          onError={() => setBroken(true)}
+        />
+      ) : (
+        <span className="profile-halo-photo profile-halo-fallback">{initials}</span>
+      )}
+    </span>
+  );
+}
+
 export function Avatar({
   src,
   name,

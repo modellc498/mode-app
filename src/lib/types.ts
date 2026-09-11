@@ -47,6 +47,8 @@ export type UserProfile = {
   displayName: string;
   handle: string;
   photoURL: string;
+  headerMediaUrl?: string;
+  headerMediaType?: "video" | "image";
   bio: string;
   styleTags: StyleTag[];
   onboardingComplete: boolean;
