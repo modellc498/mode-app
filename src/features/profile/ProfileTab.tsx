@@ -79,148 +79,143 @@ export function ProfileTab({ userId }: { userId?: string }) {
           className="pointer-events-none absolute inset-0"
         />
         <div className="profile-scrim absolute inset-0" />
-        <header className="relative z-10 px-4 pt-3 pb-3" style={{ color: "var(--profile-ink)" }}>
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            {userId && (
-              <button type="button" onClick={pop} aria-label="Back" className="mt-0.5">
-                <ChevronLeft />
-              </button>
-            )}
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => {
-                  if (hasLiveMedia) {
-                    push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
-                  }
-                }}
-                aria-label={`${person.displayName} profile photo`}
-              >
-                <ProfileHalo
-                  src={person.photoURL}
-                  name={person.displayName}
-                  live={hasLiveMedia}
-                  size={56}
-                />
-              </button>
-              {isOwner && (
-                <button
-                  type="button"
-                  className="profile-upload-btn"
-                  onClick={() => push({ type: "create", view: "story" })}
-                  aria-label="Upload story"
-                >
-                  <Plus strokeWidth={2.6} />
-                </button>
+        <header className="profile-masthead relative z-10" style={{ color: "var(--profile-ink)" }}>
+          {(userId || (isOwner && !userId)) && (
+            <div className="profile-masthead-tools">
+              <div className="flex min-w-0 items-center gap-1">
+                {userId && (
+                  <button type="button" onClick={pop} aria-label="Back">
+                    <ChevronLeft />
+                  </button>
+                )}
+              </div>
+              {isOwner && !userId && (
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => push({ type: "atelier" })}
+                    className="profile-tool-chip"
+                  >
+                    Atelier Sync
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => push({ type: "settings" })}
+                    className="profile-tool-icon"
+                    aria-label="Settings"
+                  >
+                    <Settings2 className="h-5 w-5" />
+                  </button>
+                </div>
               )}
             </div>
-          </div>
-          {isOwner && !userId && (
-            <div className="flex items-center gap-1 pt-1">
+          )}
+          <div className="profile-masthead-spread">
+            <div className="profile-identity">
+              <div className="profile-identity-mark">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasLiveMedia) {
+                      push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
+                    }
+                  }}
+                  aria-label={`${person.displayName} profile photo`}
+                >
+                  <ProfileHalo
+                    src={person.photoURL}
+                    name={person.displayName}
+                    live={hasLiveMedia}
+                    size={56}
+                  />
+                </button>
+                {isOwner && (
+                  <button
+                    type="button"
+                    className="profile-upload-btn"
+                    onClick={() => push({ type: "create", view: "story" })}
+                    aria-label="Upload story"
+                  >
+                    <Plus strokeWidth={2.6} />
+                  </button>
+                )}
+              </div>
+              <div className="profile-identity-lockup">
+                <h1>{person.displayName}</h1>
+                <p className="profile-handle">@{person.handle}</p>
+                <p className="profile-uid">userId {person.userId}</p>
+              </div>
+              <p className="profile-bio">{person.bio}</p>
+              <div className="profile-identity-meta">
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => push({ type: "create", view: "story" })}
+                    className="profile-tool-chip"
+                  >
+                    <Plus className="h-3 w-3" />
+                    Upload story
+                  </button>
+                )}
+                {person.styleTags?.map((t) => (
+                  <span key={t} className="profile-tag-chip">
+                    {t}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <aside className="profile-stat-dock" aria-label="House counts">
               <button
                 type="button"
-                onClick={() => push({ type: "atelier" })}
-                className="rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-[0.16em]"
-                style={{ borderColor: "color-mix(in srgb, var(--profile-ink) 28%, transparent)" }}
+                onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
               >
-                Atelier Sync
+                <span className="profile-stat-n">{followers.length}</span>
+                <span className="profile-stat-k">Followers</span>
               </button>
-              <button type="button" onClick={() => push({ type: "settings" })} aria-label="Settings">
-                <Settings2 className="h-5 w-5" />
-              </button>
-            </div>
-          )}
-        </div>
-        <div className="mt-2 min-w-0">
-            <h1 className="truncate font-[family-name:var(--font-display)] text-2xl tracking-tight">
-              {person.displayName}
-            </h1>
-            <p className="truncate text-[11px]" style={{ color: "var(--profile-ink-muted)" }}>
-              @{person.handle}
-            </p>
-            <p
-              className="mt-0.5 break-all font-mono text-[10px]"
-              style={{ color: "var(--profile-ink-soft)" }}
-            >
-              userId {person.userId}
-            </p>
-        </div>
-        <p className="mt-1.5 text-[13px] leading-snug" style={{ color: "var(--profile-ink-muted)" }}>
-          {person.bio}
-        </p>
-        {isOwner && (
-          <button
-            type="button"
-            onClick={() => push({ type: "create", view: "story" })}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-[0.16em]"
-            style={{ borderColor: "color-mix(in srgb, var(--profile-ink) 28%, transparent)" }}
-          >
-            <Plus className="h-3 w-3" />
-            Upload story
-          </button>
-        )}
-        <div className="mt-2 flex gap-4 text-sm">
-          <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}>
-            <span className="text-lg">{followers.length}</span>
-            <span className="ml-1" style={{ color: "var(--profile-ink-soft)" }}>Followers</span>
-          </button>
-          <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}>
-            <span className="text-lg">{following.length}</span>
-            <span className="ml-1" style={{ color: "var(--profile-ink-soft)" }}>Following</span>
-          </button>
-          <span>
-            <span className="text-lg">{mine.length}</span>
-            <span className="ml-1" style={{ color: "var(--profile-ink-soft)" }}>Pages</span>
-          </span>
-        </div>
-        {person.styleTags?.length > 0 && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {person.styleTags.map((t) => (
-              <span
-                key={t}
-                className="rounded-full border px-2 py-0.5 text-[10px] uppercase tracking-[0.14em]"
-                style={{
-                  borderColor: "color-mix(in srgb, var(--profile-ink) 22%, transparent)",
-                  color: "var(--profile-ink-muted)",
-                }}
+              <button
+                type="button"
+                onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}
               >
-                {t}
+                <span className="profile-stat-n">{following.length}</span>
+                <span className="profile-stat-k">Following</span>
+              </button>
+              <span className="profile-stat">
+                <span className="profile-stat-n">{mine.length}</span>
+                <span className="profile-stat-k">Pages</span>
               </span>
-            ))}
+            </aside>
           </div>
-        )}
-        {!isOwner && user && (
-          <Button
-            className="mt-2 w-full"
-            variant={iFollow ? "outline" : "accent"}
-            onClick={async () => {
-              const id = `${user.uid}__${viewingId}`;
-              const layer = getDataLayer();
-              if (iFollow) await layer.deleteDoc(paths.relationship(id));
-              else {
-                await layer.setDoc(paths.relationship(id), {
-                  id,
-                  followerId: user.uid,
-                  followingId: viewingId,
-                  createdAt: Date.now(),
-                });
-                await layer.addDoc(paths.notifications(viewingId), {
-                  type: "follow",
-                  fromUserId: user.uid,
-                  fromName: profile?.displayName,
-                  fromPhoto: profile?.photoURL,
-                  text: "started following you",
-                  createdAt: Date.now(),
-                  read: false,
-                });
-              }
-            }}
-          >
-            {iFollow ? "Following" : "Follow"}
-          </Button>
-        )}
-      </header>
+          {!isOwner && user && (
+            <Button
+              className="profile-follow-btn"
+              variant={iFollow ? "outline" : "accent"}
+              onClick={async () => {
+                const id = `${user.uid}__${viewingId}`;
+                const layer = getDataLayer();
+                if (iFollow) await layer.deleteDoc(paths.relationship(id));
+                else {
+                  await layer.setDoc(paths.relationship(id), {
+                    id,
+                    followerId: user.uid,
+                    followingId: viewingId,
+                    createdAt: Date.now(),
+                  });
+                  await layer.addDoc(paths.notifications(viewingId), {
+                    type: "follow",
+                    fromUserId: user.uid,
+                    fromName: profile?.displayName,
+                    fromPhoto: profile?.photoURL,
+                    createdAt: Date.now(),
+                    read: false,
+                    text: "started following you",
+                  });
+                }
+              }}
+            >
+              {iFollow ? "Following" : "Follow"}
+            </Button>
+          )}
+        </header>
       </div>
       <div className="mt-4 px-5">
         <div className="grid grid-cols-2 rounded-full border border-[var(--line)] p-1">

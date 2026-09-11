@@ -525,17 +525,17 @@ html[data-theme="light"] .mode-iris-blade {
 }
 
 .profile-stage {
-  --profile-ink: #f6f3ee;
-  --profile-ink-muted: rgba(246, 243, 238, 0.74);
-  --profile-ink-soft: rgba(246, 243, 238, 0.56);
+  --profile-ink: #fffdf8;
+  --profile-ink-muted: rgba(255, 253, 248, 0.94);
+  --profile-ink-soft: rgba(255, 253, 248, 0.82);
   --profile-halo-well: #0b0b0c;
   min-height: 0;
 }
 
 html[data-theme="dark"] .profile-stage {
-  --profile-ink: #141414;
-  --profile-ink-muted: rgba(20, 20, 20, 0.68);
-  --profile-ink-soft: rgba(20, 20, 20, 0.5);
+  --profile-ink: #0e0d0c;
+  --profile-ink-muted: rgba(14, 13, 12, 0.9);
+  --profile-ink-soft: rgba(14, 13, 12, 0.72);
   --profile-halo-well: #f3f1ec;
 }
 
@@ -1001,10 +1001,209 @@ html[data-theme="dark"] .atelier-field {
   background: var(--accent-gold);
 }
 
-.profile-stage h1 {
-  font-size: 1.45rem;
-  font-weight: 300;
-  letter-spacing: -0.03em;
+.profile-masthead {
+  padding: 10px 12px 12px;
+}
+
+.profile-masthead-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.profile-masthead-spread {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.profile-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    "mark lockup"
+    "bio bio"
+    "meta meta";
+  column-gap: 10px;
+  row-gap: 8px;
+  align-items: start;
+  min-width: 0;
+}
+
+.profile-identity-mark {
+  grid-area: mark;
+  position: relative;
+}
+
+.profile-identity-lockup {
+  grid-area: lockup;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.profile-stage h1,
+.profile-identity-lockup h1 {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-display), "Cormorant Garamond", serif;
+  font-size: 1.72rem;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 0.92;
+  text-shadow:
+    0 1px 0 color-mix(in srgb, var(--profile-halo-well) 35%, transparent),
+    0 2px 14px color-mix(in srgb, var(--profile-halo-well) 72%, transparent);
+}
+
+.profile-handle {
+  display: inline-flex;
+  max-width: 100%;
+  margin: 7px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--profile-ink);
+  background: color-mix(in srgb, var(--profile-halo-well) 58%, transparent);
+  backdrop-filter: blur(12px) saturate(1.15);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 22%, transparent),
+    0 6px 16px color-mix(in srgb, var(--profile-halo-well) 28%, transparent);
+}
+
+.profile-uid {
+  margin: 5px 0 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--profile-ink-soft);
+  text-shadow: 0 1px 8px color-mix(in srgb, var(--profile-halo-well) 55%, transparent);
+}
+
+.profile-bio {
+  grid-area: bio;
+  margin: 0;
+  padding: 8px 11px;
+  border-radius: 13px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--profile-ink);
+  background: color-mix(in srgb, var(--profile-halo-well) 52%, transparent);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 18%, transparent),
+    0 8px 20px color-mix(in srgb, var(--profile-halo-well) 30%, transparent);
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--profile-halo-well) 50%, transparent);
+}
+
+.profile-identity-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-tool-chip,
+.profile-tag-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--profile-ink);
+  background: color-mix(in srgb, var(--profile-halo-well) 50%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 24%, transparent);
+}
+
+.profile-tool-icon {
+  display: inline-flex;
+  height: 30px;
+  width: 30px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  color: var(--profile-ink);
+  background: color-mix(in srgb, var(--profile-halo-well) 50%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 22%, transparent);
+}
+
+.profile-stat-dock {
+  display: flex;
+  flex-direction: column;
+  align-self: stretch;
+  width: 74px;
+  overflow: hidden;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--profile-halo-well) 60%, transparent);
+  backdrop-filter: blur(16px) saturate(1.25);
+  -webkit-backdrop-filter: blur(16px) saturate(1.25);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 22%, transparent),
+    0 12px 28px color-mix(in srgb, var(--profile-halo-well) 36%, transparent);
+}
+
+.profile-stat-dock button,
+.profile-stat-dock .profile-stat {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 4px 7px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
+.profile-stat-dock > * + * {
+  border-top: 1px solid color-mix(in srgb, var(--profile-ink) 18%, transparent);
+}
+
+.profile-stat-n {
+  font-family: var(--font-display), "Cormorant Garamond", serif;
+  font-size: 1.28rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.04em;
+  text-shadow: 0 1px 10px color-mix(in srgb, var(--profile-halo-well) 62%, transparent);
+}
+
+.profile-stat-k {
+  margin-top: 3px;
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--profile-ink);
+}
+
+.profile-follow-btn {
+  margin-top: 10px;
+  width: 100%;
 }
 
 .profile-upload-btn {
