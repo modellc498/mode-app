@@ -13,6 +13,7 @@ import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
 import { dataMode } from "@/lib/data-layer";
 import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
+import { headerReelFor } from "@/lib/seed-data";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
@@ -83,12 +84,14 @@ function ProfileHeaderStage({
         ref={videoRef}
         key={current.url}
         src={current.url}
-        className="absolute inset-0 h-full w-full object-cover"
+        poster={fallbackPhoto || undefined}
+        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
         muted
         playsInline
         autoPlay
         loop={clips.length === 1}
         preload="auto"
+        data-profile-header-video="1"
         onEnded={() => setIndex((n) => (n + 1) % clips.length)}
       />
     );
@@ -123,9 +126,11 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const [seg, setSeg] = useState<"editorials" | "closet">("editorials");
   const headerClips = useMemo(() => {
     const now = Date.now();
-    const live = stories
-      .filter((s) => s.userId === viewingId && s.expiresAt > now)
+    const mineStories = stories
+      .filter((s) => s.userId === viewingId)
       .sort((a, b) => b.createdAt - a.createdAt);
+    const live = mineStories.filter((s) => s.expiresAt > now);
+    const pool = live.length ? live : mineStories;
     const seen = new Set<string>();
     const items: { url: string; type: "video" | "image" }[] = [];
     const add = (url?: string | null, type: "video" | "image" = "video") => {
@@ -133,11 +138,12 @@ export function ProfileTab({ userId }: { userId?: string }) {
       seen.add(url);
       items.push({ url, type });
     };
-    for (const s of live) {
+    for (const s of pool) {
       if (s.mediaType === "video") add(s.mediaUrl, "video");
     }
     add(person?.headerMediaUrl, person?.headerMediaType ?? "video");
-    for (const s of live) {
+    add(headerReelFor(viewingId), "video");
+    for (const s of pool) {
       if (s.mediaType !== "video") add(s.mediaUrl, "image");
     }
     return items;
@@ -180,7 +186,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 src={person.photoURL}
                 name={person.displayName}
                 live={hasLiveMedia}
-                size={88}
+                size={96}
               />
             </button>
           </div>

@@ -4,18 +4,19 @@ import {
   DEMO_NOTIFICATIONS,
   DEMO_PROFILE,
   DEMO_SAVED_OUTFITS,
+  HEADER_REELS,
   SEED_POSTS,
   SEED_RELATIONSHIPS,
   SEED_STORIES,
   SUGGESTED_CREATORS,
   demoThreadSeed,
 } from "./seed-data";
-import { DEMO_USER_ID } from "./constants";
+import { DEMO_USER_ID, STORY_TTL_MS } from "./constants";
 import { paths } from "./paths";
 import { uid } from "./utils";
 import type { Constraint, DataLayer, Doc, Unsub } from "./data-types";
 
-const LS_KEY = "mode-demo-db-v4";
+const LS_KEY = "mode-demo-db-v5";
 
 type Store = Record<string, Record<string, unknown>>;
 
@@ -131,6 +132,7 @@ function seedIfNeeded() {
   seeded = true;
   store = load();
   if (store.__seeded) {
+    hydrateHeaderReels();
     return;
   }
   for (const c of SUGGESTED_CREATORS) {
@@ -165,6 +167,28 @@ function seedIfNeeded() {
     }
   }
   write("__seeded", { ok: true });
+}
+
+function hydrateHeaderReels() {
+  const fresh = Date.now() + STORY_TTL_MS;
+  for (const [uid, url] of Object.entries(HEADER_REELS)) {
+    const profilePath = paths.profile(uid);
+    const creatorPath = paths.creator(uid);
+    if (store[profilePath] && !store[profilePath].headerMediaUrl) {
+      write(profilePath, { headerMediaUrl: url, headerMediaType: "video" }, true, false);
+    }
+    if (store[creatorPath] && !store[creatorPath].headerMediaUrl) {
+      write(creatorPath, { headerMediaUrl: url, headerMediaType: "video" }, true, false);
+    }
+  }
+  for (const [path, data] of Object.entries(store)) {
+    if (!path.includes("/stories/") || !data || typeof data !== "object") continue;
+    const exp = Number((data as { expiresAt?: number }).expiresAt);
+    if (Number.isFinite(exp) && exp < Date.now() + 60 * 60 * 1000) {
+      write(path, { expiresAt: fresh }, true, false);
+    }
+  }
+  save(store);
 }
 
 export function resetDemoDatabase() {

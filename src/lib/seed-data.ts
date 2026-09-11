@@ -131,6 +131,20 @@ export const DEMO_PROFILE: UserProfile = {
   headerMediaType: "video",
 };
 
+export const HEADER_REELS: Record<string, string> = {
+  [DEMO_USER_ID]: clip("atelier"),
+  "creator-luna": clip("walk"),
+  "creator-neon": clip("runway"),
+  "creator-silk": clip("silk"),
+  "creator-noir": clip("night"),
+  "creator-coast": clip("city"),
+  "creator-chrome": clip("runway"),
+};
+
+export function headerReelFor(userId: string): string | undefined {
+  return HEADER_REELS[userId];
+}
+
 const now = Date.now();
 
 export const SEED_POSTS: Post[] = [
