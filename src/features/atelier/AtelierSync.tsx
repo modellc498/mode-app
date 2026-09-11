@@ -39,7 +39,7 @@ export function AtelierSyncScreen({
   );
   const [activeId, setActiveId] = useState(boardId || "");
   const [join, setJoin] = useState("");
-  const { doc: board } = useLiveDoc<AtelierBoard>(
+  const { doc: board, ready: boardReady } = useLiveDoc<AtelierBoard>(
     activeId ? paths.atelierBoard(activeId) : null,
   );
   const canvasRef = useRef<HTMLDivElement>(null);
@@ -199,9 +199,17 @@ export function AtelierSyncScreen({
     [board?.cursors, user],
   );
 
+  if (activeId && !boardReady) {
+    return (
+      <div className="absolute inset-0 z-[60] flex items-center justify-center bg-[var(--bg)]">
+        <p className="text-sm text-[var(--text-muted)]">Opening the board…</p>
+      </div>
+    );
+  }
+
   if (!activeId || !board) {
     return (
-      <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-4">
+      <div className="absolute inset-0 z-[60] overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-4">
         <div className="flex items-center justify-between">
           <h2 className="text-lg">Atelier Sync</h2>
           <button type="button" onClick={onClose} aria-label="Close">
@@ -234,7 +242,7 @@ export function AtelierSyncScreen({
   }
 
   return (
-    <div className="absolute inset-0 z-50 flex flex-col bg-[var(--bg)]">
+    <div className="absolute inset-0 z-[60] flex flex-col bg-[var(--bg)]">
       <div className="flex items-center justify-between px-4 py-3">
         <div>
           <p className="text-[10px] uppercase tracking-[0.28em] text-[var(--text-muted)]">

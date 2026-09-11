@@ -17,7 +17,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   const createOpen = overlays.some((o) => o.type === "create");
 
   return (
-    <nav className="pointer-events-none absolute inset-x-0 bottom-0 z-40 px-3 pb-[max(10px,env(safe-area-inset-bottom))]">
+    <nav className="pointer-events-none absolute inset-x-0 bottom-0 z-[70] px-3 pb-[max(10px,env(safe-area-inset-bottom))]">
       <div className="pointer-events-auto mx-auto flex max-w-[430px] items-center justify-between rounded-[28px] border border-white/10 bg-[var(--glass-strong)] px-2 py-2 shadow-[0_12px_40px_rgba(0,0,0,0.28)] backdrop-blur-2xl">
         {TABS.map((t) => {
           const active = t.id === "create" ? createOpen : tab === t.id && !createOpen;

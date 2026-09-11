@@ -69,13 +69,11 @@ export function AppNavProvider({ children }: { children: ReactNode }) {
 
   const setTab = useCallback((t: TabId) => {
     if (t === "create") {
-      setOverlays((o) => {
-        if (o.some((x) => x.type === "create")) return o;
-        return [...o, { type: "create", view: "hub" }];
-      });
+      setOverlays([{ type: "create", view: "hub" }]);
       return;
     }
     setTabState(t);
+    setOverlays([]);
   }, []);
 
   const push = useCallback((o: Overlay) => {

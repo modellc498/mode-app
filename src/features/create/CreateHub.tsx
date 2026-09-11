@@ -17,7 +17,7 @@ import type { ClosetItem, ConflictRadarResult, DigitizeResult } from "@/lib/type
 import { compressImage, fileToDataUrl, uid } from "@/lib/utils";
 
 export function CreateHub() {
-  const { pop, replace } = useAppNav();
+  const { pop, push, replace } = useAppNav();
   return (
     <Full>
       <Top onClose={pop} title="Create" />
@@ -44,7 +44,7 @@ export function CreateHub() {
           icon={<Users className="h-5 w-5" />}
           title="Atelier Sync"
           copy="A two-person live board. Share a code, drag cloth, whisper."
-          onClick={() => replace({ type: "atelier" })}
+          onClick={() => push({ type: "atelier" })}
         />
       </div>
     </Full>
@@ -476,7 +476,7 @@ export function NewStoryFlow() {
 
 function Full({ children }: { children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pb-10 pt-4">
+    <div className="absolute inset-0 z-[60] overflow-y-auto bg-[var(--bg)] pb-28 pt-4">
       {children}
     </div>
   );

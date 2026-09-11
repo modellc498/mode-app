@@ -81,9 +81,9 @@ export function ProfileTab({ userId }: { userId?: string }) {
               <button
                 type="button"
                 onClick={() => push({ type: "atelier" })}
-                className="rounded-full px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[var(--accent-gold)]"
+                className="rounded-full border border-[var(--accent-gold)]/40 px-2.5 py-1 text-[10px] uppercase tracking-[0.16em] text-[var(--accent-gold)]"
               >
-                Atelier
+                Atelier Sync
               </button>
               <button type="button" onClick={() => push({ type: "settings" })} aria-label="Settings">
                 <Settings2 className="h-5 w-5" />
