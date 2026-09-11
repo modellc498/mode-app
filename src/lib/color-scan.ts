@@ -77,6 +77,17 @@ function hexDistance(a: string, b: string) {
   return Math.hypot(pa.r - pb.r, pa.g - pb.g, pa.b - pb.b);
 }
 
+export function uniqueHexes(list: string[], max = 6) {
+  const out: string[] = [];
+  for (const raw of list) {
+    if (!raw) continue;
+    const h = raw.startsWith("#") ? raw.toUpperCase() : `#${raw.toUpperCase()}`;
+    if (!out.includes(h)) out.push(h);
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
 export function fallbackPalette(seed?: string[], lookHex?: string) {
   const base = [...(seed ?? [])];
   if (lookHex && !base.includes(lookHex)) base.unshift(lookHex);
@@ -85,7 +96,7 @@ export function fallbackPalette(seed?: string[], lookHex?: string) {
     if (base.every((u) => hexDistance(u, h) > 24)) base.push(h);
     if (base.length >= 5) break;
   }
-  return base.slice(0, 5).map((h) => h.toUpperCase());
+  return uniqueHexes(base, 5);
 }
 
 export function dotPositions(count: number) {

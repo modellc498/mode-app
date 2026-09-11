@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { extractPaletteFromImage, fallbackPalette, dotPositions } from "@/lib/color-scan";
+import { extractPaletteFromImage, fallbackPalette, dotPositions, uniqueHexes } from "@/lib/color-scan";
 import { cn } from "@/lib/utils";
 
 export function ColorScanner({
@@ -24,7 +24,8 @@ export function ColorScanner({
     }, 1100);
     void extractPaletteFromImage(imageUrl).then((found) => {
       if (!live) return;
-      if (found.length >= 3) setHexes(found);
+      const next = uniqueHexes(found);
+      if (next.length >= 3) setHexes(next);
     });
     void fetch("/api/gemini/scan", {
       method: "POST",
@@ -34,7 +35,8 @@ export function ColorScanner({
       .then((r) => r.json())
       .then((json) => {
         if (!live || !Array.isArray(json.hexes) || json.hexes.length < 3) return;
-        setHexes(json.hexes.map((h: string) => h.toUpperCase()).slice(0, 6));
+        const next = uniqueHexes(json.hexes);
+        if (next.length >= 3) setHexes(next);
       })
       .catch(() => undefined);
     return () => {
@@ -57,7 +59,7 @@ export function ColorScanner({
       </div>
       {dots.map((d, i) => (
         <span
-          key={hexes[i] + i}
+          key={`dot-${i}-${hexes[i] ?? "x"}`}
           className={cn(
             "scan-dot absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/70 shadow-[0_0_12px_rgba(0,0,0,0.45)]",
             phase === "settle" ? "opacity-100" : "opacity-0",
@@ -71,9 +73,9 @@ export function ColorScanner({
         />
       ))}
       <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-wrap gap-1.5">
-        {hexes.map((h) => (
+        {hexes.map((h, i) => (
           <span
-            key={h}
+            key={`hex-${i}-${h}`}
             className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-black/40 px-2 py-0.5 font-mono text-[9px] tracking-[0.08em] text-white backdrop-blur-md"
           >
             <span className="h-2 w-2 rounded-full" style={{ background: h }} />
