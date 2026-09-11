@@ -91,5 +91,5 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 - Header-only stories: muted tile + ghost playback; fullscreen watch mode.
 - Transparent logo mark; redesigned MODE wordmark.
 - Per-post Color Scanner (dots + hex codes).
-- Profile header: autoplaying muted story/reel, theme-aware black/gray scrim (no color casts), avatar with rotating illuminated ring. Avery Mode and seeded houses ship looping header video.
+- Profile header: autoplaying muted story/reel, theme-aware black/gray scrim (no color casts), avatar ring that spins only when a story is live (still elegant border if none). Same rule on Feed tray avatars.
 - Persistent viewport-fixed tab bar (Feed / Explore / Create / Inbox / Profile) — always tappable on desktop and mobile after scrolling; only fullscreen story/chat hide it (with an obvious close).

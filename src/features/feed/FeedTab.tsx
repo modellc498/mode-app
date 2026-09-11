@@ -2,7 +2,7 @@
 
 import { Heart, MessageCircle, Send, ShoppingBag, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
+import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { ModeMark } from "@/components/ModeMark";
 import { ModeWordmark } from "@/components/ModeWordmark";
@@ -153,6 +153,14 @@ export function StoryTray() {
                 />
               )}
               <div className="story-tile-veil" />
+              <span className="absolute left-1.5 top-1.5">
+                <ProfileHalo
+                  src={c?.photoURL}
+                  name={c?.displayName || "You"}
+                  live={list.length > 0}
+                  size={30}
+                />
+              </span>
               <span className="story-tile-index">{isYou ? "00" : String(i + 1).padStart(2, "0")}</span>
               <span className="story-tile-label">
                 {isYou ? "Your Story" : c?.displayName?.split(" ")[0]}

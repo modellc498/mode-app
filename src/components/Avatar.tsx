@@ -22,7 +22,11 @@ export function ProfileHalo({
     .join("");
   return (
     <span
-      className={cn("profile-halo", live ? "is-live" : "is-idle")}
+      className={cn(
+        "profile-halo",
+        live ? "is-live" : "is-idle",
+        size < 40 && "is-compact",
+      )}
       style={{ width: size, height: size }}
     >
       <span className="profile-halo-ring" aria-hidden />
@@ -68,10 +72,10 @@ export function Avatar({
       style={{ width: size, height: size }}
     >
       {unread && (
-        <span className="glow-ring absolute -inset-1 rounded-full" />
+        <span className="glow-ring is-live absolute -inset-1 rounded-full" />
       )}
       {ring && !unread && (
-        <span className="absolute -inset-[2px] rounded-full bg-[var(--line)]" />
+        <span className="glow-ring absolute -inset-[2px] rounded-full" />
       )}
       {src && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element

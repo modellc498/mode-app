@@ -94,6 +94,15 @@ body {
 }
 
 .glow-ring {
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.4),
+    rgba(180, 176, 168, 0.5)
+  );
+  animation: none;
+}
+
+.glow-ring.is-live {
   background: conic-gradient(
     from 0deg,
     var(--accent-blue),
@@ -400,6 +409,7 @@ html[data-theme="dark"] .profile-scrim {
 }
 
 .profile-halo {
+  --profile-halo-well: var(--bg-elevated);
   position: relative;
   display: inline-flex;
   flex-shrink: 0;
@@ -409,6 +419,17 @@ html[data-theme="dark"] .profile-scrim {
   position: absolute;
   inset: 0;
   border-radius: 999px;
+  background: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.42),
+    rgba(180, 176, 168, 0.55) 45%,
+    rgba(40, 38, 34, 0.28)
+  );
+  box-shadow: none;
+  animation: none;
+}
+
+.profile-halo.is-live .profile-halo-ring {
   background: conic-gradient(
     from 0deg,
     #1e4db7 0deg,
@@ -433,10 +454,16 @@ html[data-theme="dark"] .profile-scrim {
   background: var(--profile-halo-well);
 }
 
-.profile-halo.is-idle .profile-halo-ring {
-  animation-duration: 7.5s;
-  filter: saturate(0.72) brightness(0.96);
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.22);
+.profile-halo.is-idle .profile-halo-ring::after {
+  inset: 3px;
+}
+
+.profile-halo.is-compact .profile-halo-ring::after {
+  inset: 2px;
+}
+
+.profile-halo.is-compact .profile-halo-photo {
+  inset: 3.5px;
 }
 
 .profile-halo-photo {
@@ -632,7 +659,8 @@ html[data-theme="dark"] .atelier-field {
 .story-tile-index {
   position: absolute;
   top: 8px;
-  left: 8px;
+  right: 8px;
+  left: auto;
   font-size: 8px;
   letter-spacing: 0.22em;
   color: rgba(255, 255, 255, 0.7);
