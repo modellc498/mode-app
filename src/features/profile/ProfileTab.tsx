@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, Settings2 } from "lucide-react";
+import { ChevronLeft, Columns2, LayoutGrid, Plus, Settings2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
@@ -52,6 +52,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const [seg, setSeg] = useState<"editorials" | "closet">("editorials");
+  const [edView, setEdView] = useState<"magazine" | "grid">("magazine");
   const hasLiveMedia = liveStoriesFor(stories, viewingId).length > 0;
 
   const mine = posts.filter((p) => p.userId === viewingId);
@@ -86,18 +87,34 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 <ChevronLeft />
               </button>
             )}
-            <button
-              type="button"
-              onClick={() => isOwner && push({ type: "create", view: "story" })}
-              aria-label={`${person.displayName} profile photo`}
-            >
-              <ProfileHalo
-                src={person.photoURL}
-                name={person.displayName}
-                live={hasLiveMedia}
-                size={56}
-              />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  if (hasLiveMedia) {
+                    push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
+                  }
+                }}
+                aria-label={`${person.displayName} profile photo`}
+              >
+                <ProfileHalo
+                  src={person.photoURL}
+                  name={person.displayName}
+                  live={hasLiveMedia}
+                  size={56}
+                />
+              </button>
+              {isOwner && (
+                <button
+                  type="button"
+                  className="profile-upload-btn"
+                  onClick={() => push({ type: "create", view: "story" })}
+                  aria-label="Upload story"
+                >
+                  <Plus strokeWidth={2.6} />
+                </button>
+              )}
+            </div>
           </div>
           {isOwner && !userId && (
             <div className="flex items-center gap-1 pt-1">
@@ -132,6 +149,17 @@ export function ProfileTab({ userId }: { userId?: string }) {
         <p className="mt-1.5 text-[13px] leading-snug" style={{ color: "var(--profile-ink-muted)" }}>
           {person.bio}
         </p>
+        {isOwner && (
+          <button
+            type="button"
+            onClick={() => push({ type: "create", view: "story" })}
+            className="mt-2 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-[0.16em]"
+            style={{ borderColor: "color-mix(in srgb, var(--profile-ink) 28%, transparent)" }}
+          >
+            <Plus className="h-3 w-3" />
+            Upload story
+          </button>
+        )}
         <div className="mt-2 flex gap-4 text-sm">
           <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}>
             <span className="text-lg">{followers.length}</span>
@@ -224,18 +252,68 @@ export function ProfileTab({ userId }: { userId?: string }) {
         </div>
       </div>
       {seg === "editorials" ? (
-        <div className="mt-4 grid grid-cols-3 gap-1 px-1">
-          {mine.length === 0 && (
-            <div className="col-span-3">
-              <EmptyState title="No editorials" body="Publish from Create to fill this grid." />
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-end gap-1 px-4">
+            <button
+              type="button"
+              onClick={() => setEdView("magazine")}
+              aria-label="Magazine view"
+              aria-pressed={edView === "magazine"}
+              className={cn(
+                "rounded-full p-2",
+                edView === "magazine" ? "text-[var(--text)]" : "text-[var(--text-muted)]",
+              )}
+            >
+              <Columns2 className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setEdView("grid")}
+              aria-label="Grid view"
+              aria-pressed={edView === "grid"}
+              className={cn(
+                "rounded-full p-2",
+                edView === "grid" ? "text-[var(--text)]" : "text-[var(--text-muted)]",
+              )}
+            >
+              <LayoutGrid className="h-4 w-4" />
+            </button>
+          </div>
+          {mine.length === 0 ? (
+            <EmptyState title="No editorials" body="Publish from Create to fill this issue." />
+          ) : edView === "grid" ? (
+            <div className="grid grid-cols-3 gap-1 px-1">
+              {mine.map((p) => (
+                <div key={p.id} className="aspect-square overflow-hidden">
+                  <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div>
+              {mine.map((p, i) => (
+                <article
+                  key={p.id}
+                  className={cn("editorial-mag-row", i % 2 === 1 && "is-reverse")}
+                >
+                  <div className="editorial-mag-photo">
+                    <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
+                      {timeAgo(p.createdAt)}
+                    </p>
+                    <p className="mt-1 text-[14px] leading-snug">{p.caption}</p>
+                    {p.hashtags?.length > 0 && (
+                      <p className="mt-1 text-[11px] text-[var(--accent-teal)]">
+                        {p.hashtags.map((h) => `#${h}`).join(" ")}
+                      </p>
+                    )}
+                  </div>
+                </article>
+              ))}
             </div>
           )}
-          {mine.map((p) => (
-            <div key={p.id} className="aspect-square overflow-hidden">
-              { }
-              <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-            </div>
-          ))}
         </div>
       ) : isOwner ? (
         <div className="mt-4 grid grid-cols-2 gap-3 px-4">

@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Send, Volume2, VolumeX, X } from "lucide-react";
+import { Heart, Maximize2, Minimize2, Send, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
@@ -67,13 +67,20 @@ export function StoryViewer({
   userIds,
   index,
   onClose,
+  presentation = "full",
+  onCollapse,
+  onExpand,
 }: {
   userIds: string[];
   index: number;
   onClose: () => void;
+  presentation?: "full" | "banner";
+  onCollapse?: () => void;
+  onExpand?: () => void;
 }) {
   const { user } = useAuth();
   const { profile, push, pop } = useAppNav();
+  const banner = presentation === "banner";
   const { show } = useModal();
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
@@ -81,9 +88,11 @@ export function StoryViewer({
   const [storyIndex, setStoryIndex] = useState(0);
   const [flip, setFlip] = useState<"idle" | "next" | "prev">("idle");
   const [reply, setReply] = useState("");
-  const [muted, setMuted] = useState(false);
+  const [muted, setMuted] = useState(true);
   const startX = useRef<number | null>(null);
   const flipping = useRef(false);
+  const bannerRef = useRef(banner);
+  bannerRef.current = banner;
 
   const groups = useMemo(() => {
     const now = Date.now();
@@ -139,6 +148,14 @@ export function StoryViewer({
           setFlip("idle");
           flipping.current = false;
         }, 720);
+      } else if (bannerRef.current) {
+        setUserIndex(0);
+        setStoryIndex(0);
+        const firstId = userIds[0];
+        const first = (groups.get(firstId) ?? [])[0];
+        if (first && firstId) {
+          void startClock(firstId, first.id, first.mediaType === "image" ? 5500 : 0);
+        }
       } else onClose();
     } else {
       if (storyIndex > 0) {
@@ -156,7 +173,7 @@ export function StoryViewer({
           setFlip("idle");
           flipping.current = false;
         }, 720);
-      } else onClose();
+      } else if (!bannerRef.current) onClose();
     }
   };
 
@@ -168,6 +185,10 @@ export function StoryViewer({
       });
     }
   }, [current, user]);
+
+  useEffect(() => {
+    if (banner) setMuted(true);
+  }, [banner]);
 
   useEffect(() => {
     if (!current || current.mediaType === "video") return;
@@ -241,8 +262,18 @@ export function StoryViewer({
   }
 
   if (!current) {
+    if (banner) {
+      return (
+        <div className="story-banner-shell flex items-center justify-between px-3 text-white">
+          <p className="text-xs text-white/60">Holding the page…</p>
+          <button type="button" onClick={onClose} aria-label="Close story" className="p-1">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      );
+    }
     return (
-      <div className="fixed inset-0 z-[210] flex flex-col items-center justify-center bg-black text-white">
+      <div className="story-watch-shell flex flex-col items-center justify-center text-white">
         <p className="mb-4 text-sm text-white/70">This story has left the issue.</p>
         <button type="button" onClick={onClose} className="rounded-full border border-white/30 px-4 py-2">
           Close
@@ -251,8 +282,45 @@ export function StoryViewer({
     );
   }
 
+  if (banner) {
+    return (
+      <div className="story-banner-shell">
+        <div className="relative flex h-full items-stretch">
+          <button
+            type="button"
+            className="relative h-full w-[72px] shrink-0 overflow-hidden"
+            onClick={onExpand}
+            aria-label="Expand story"
+          >
+            <StoryMedia story={current} muted seekMs={seekMs} clock={clock} onEnded={() => go(1)} />
+          </button>
+          <button
+            type="button"
+            className="flex min-w-0 flex-1 items-center gap-2 px-3 text-left text-white"
+            onClick={onExpand}
+          >
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm">{author?.displayName}</p>
+              <p className="text-[10px] uppercase tracking-[0.16em] text-white/50">
+                Banner mode · tap to expand
+              </p>
+            </div>
+          </button>
+          <div className="flex items-center gap-1 pr-2 text-white">
+            <button type="button" onClick={onExpand} aria-label="Expand story" className="rounded-full p-1.5">
+              <Maximize2 className="h-4 w-4" />
+            </button>
+            <button type="button" onClick={onClose} aria-label="Close story" className="rounded-full p-1.5">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="fixed inset-0 z-[210] bg-black">
+    <div className="story-watch-shell">
       <div
         className={`magazine-stage relative h-full w-full ${
           flip === "next" ? "flip-next" : flip === "prev" ? "flip-prev" : ""
@@ -317,6 +385,14 @@ export function StoryViewer({
                 {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
               </button>
             )}
+            <button
+              type="button"
+              onClick={onCollapse}
+              aria-label="Banner mode"
+              className="rounded-full p-1"
+            >
+              <Minimize2 className="h-5 w-5" />
+            </button>
             <button type="button" onClick={onClose} aria-label="Close">
               <X />
             </button>

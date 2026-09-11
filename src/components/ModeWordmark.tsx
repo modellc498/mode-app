@@ -37,6 +37,7 @@ function ModeIris() {
         stroke={`url(#${uid}-ring)`}
         strokeWidth="2.2"
       />
+      <circle className="mode-iris-flash" cx="18" cy="18" r="15.2" />
       <circle className="mode-iris-spark" cx="18" cy="18" r="1.1" />
     </svg>
   );
@@ -52,10 +53,10 @@ export function ModeWordmark({
   sheen?: boolean;
 }) {
   const scale = {
-    sm: "text-[15px] tracking-[0.34em]",
-    md: "text-[22px] tracking-[0.3em]",
-    lg: "text-[34px] tracking-[0.26em]",
-    hero: "text-[48px] tracking-[0.24em] sm:text-[56px]",
+    sm: "text-[15px] w-[7.25rem]",
+    md: "text-[22px] w-[11.5rem]",
+    lg: "text-[34px] w-[16.5rem]",
+    hero: "text-[48px] w-[22rem] sm:text-[56px] sm:w-[26rem]",
   }[size];
 
   return (

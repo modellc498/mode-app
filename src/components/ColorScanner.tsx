@@ -8,10 +8,12 @@ export function ColorScanner({
   imageUrl,
   seed,
   lookHex,
+  enabled = true,
 }: {
   imageUrl: string;
   seed?: string[];
   lookHex?: string;
+  enabled?: boolean;
 }) {
   const [hexes, setHexes] = useState<string[]>(() => fallbackPalette(seed, lookHex));
   const [phase, setPhase] = useState<"sweep" | "settle">("sweep");
@@ -46,6 +48,8 @@ export function ColorScanner({
   }, [imageUrl, lookHex, seed]);
 
   const dots = dotPositions(hexes.length);
+
+  if (!enabled) return null;
 
   return (
     <>

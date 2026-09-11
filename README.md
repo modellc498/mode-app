@@ -84,12 +84,12 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 
 ## What changed in this pass
 
-- Real fashion photos (`/looks/*.jpg`) and demo story MP4s (`/stories/*.mp4`); demo store `mode-demo-db-v6`.
-- One story clock: upload once (Create / Your Story / Profile) and Feed tray + Profile theater play the same item at the same offset; fullscreen resumes the shared position.
-- Couture-tech chrome: engraved tab rail, magazine Desk masthead, asymmetric story tiles, editorial pages — not a social-app clone.
-- Storybook page-turn with translucent veil / chroma / ink-bleed between users.
-- Header-only stories: muted tile + ghost playback; fullscreen watch mode.
-- Transparent logo mark; redesigned MODE wordmark.
-- Per-post Color Scanner (dots + hex codes).
-- Profile header: autoplaying muted story/reel, theme-aware black/gray scrim (no color casts), avatar ring that spins only when a story is live (still elegant border if none). Same rule on Feed tray avatars.
-- Persistent viewport-fixed tab bar (Feed / Explore / Create / Inbox / Profile) — always tappable on desktop and mobile after scrolling; only fullscreen story/chat hide it (with an obvious close).
+- Feed **MODE** wordmark: even letter slots, bold sans, shutter iris on **O**, then plume colors light **M / D / E** outward.
+- Feed photos are full-width and centered in the phone shell (no left-biased crop).
+- Color dots no longer sit on the photo by default. A circle-dot toggle in the action row (next to comments) turns them on/off.
+- Shop control lives beside the **Shop** caption label — nothing pinned on the image.
+- Aura badge and score removed from posts.
+- Tab bar: capsule rail, selected tab pops up with a colored halo on icon + label. All five tabs stay fixed and working.
+- Clear **Upload story** controls on the Your Story tile and the Profile header.
+- Profile Editorials: magazine rows (photo | caption, then reversed) with a toggle back to grid.
+- Story **banner mode**: collapse fullscreen watch to a header mini-player (muted, feed scrollable), expand back, no surprise auto-close. Banner survives tab changes.

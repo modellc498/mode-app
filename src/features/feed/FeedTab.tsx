@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, MessageCircle, Send, ShoppingBag, Sparkles } from "lucide-react";
+import { CircleDot, Heart, MessageCircle, Plus, Send, ShoppingBag, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
@@ -121,52 +121,67 @@ export function StoryTray() {
           list.some((s) => !s.viewedBy?.includes(user?.uid ?? ""));
         const isYou = id === user?.uid;
         return (
-          <button
+          <div
             key={id}
-            type="button"
-            className={cn("story-tile shrink-0 text-left", isYou && "story-tile-you")}
-            onClick={() => {
-              if (isYou && list.length === 0) {
-                push({ type: "create", view: "story" });
-                return;
-              }
-              const withStories = orderedIds.filter(
-                (x) => (groups.map.get(x) ?? []).length > 0,
-              );
-              const idx = Math.max(0, withStories.indexOf(id));
-              push({ type: "story", userIds: withStories, index: idx });
-            }}
+            className={cn("story-tile shrink-0", isYou && "story-tile-you")}
           >
-            <div className="story-tile-crop">
-              {list.length > 0 ? (
-                <SyncedStoryMedia
-                  userId={id}
-                  fallback={c?.photoURL}
-                  className="absolute inset-0"
-                />
-              ) : (
-                <FashionImg
-                  src={c?.photoURL || "/looks/avery.jpg"}
-                  alt=""
-                  className="absolute inset-0 h-full w-full"
-                />
-              )}
-              <div className="story-tile-veil" />
-              <span className="absolute left-1.5 top-1.5">
-                <ProfileHalo
-                  src={c?.photoURL}
-                  name={c?.displayName || "You"}
-                  live={list.length > 0}
-                  size={30}
-                />
-              </span>
-              <span className="story-tile-index">{isYou ? "00" : String(i + 1).padStart(2, "0")}</span>
-              <span className="story-tile-label">
-                {isYou ? "Your Story" : c?.displayName?.split(" ")[0]}
-              </span>
-              {unread && <span className="story-tile-live" />}
-            </div>
-          </button>
+            <button
+              type="button"
+              className="w-full text-left"
+              onClick={() => {
+                if (isYou && list.length === 0) {
+                  push({ type: "create", view: "story" });
+                  return;
+                }
+                const withStories = orderedIds.filter(
+                  (x) => (groups.map.get(x) ?? []).length > 0,
+                );
+                const idx = Math.max(0, withStories.indexOf(id));
+                if (withStories.length === 0) return;
+                push({ type: "story", userIds: withStories, index: idx, mode: "full" });
+              }}
+            >
+              <div className="story-tile-crop">
+                {list.length > 0 ? (
+                  <SyncedStoryMedia
+                    userId={id}
+                    fallback={c?.photoURL}
+                    className="absolute inset-0"
+                  />
+                ) : (
+                  <FashionImg
+                    src={c?.photoURL || "/looks/avery.jpg"}
+                    alt=""
+                    className="absolute inset-0 h-full w-full"
+                  />
+                )}
+                <div className="story-tile-veil" />
+                <span className="absolute left-1.5 top-1.5">
+                  <ProfileHalo
+                    src={c?.photoURL}
+                    name={c?.displayName || "You"}
+                    live={list.length > 0}
+                    size={30}
+                  />
+                </span>
+                <span className="story-tile-index">{isYou ? "00" : String(i + 1).padStart(2, "0")}</span>
+                <span className="story-tile-label">
+                  {isYou ? "Your Story" : c?.displayName?.split(" ")[0]}
+                </span>
+                {unread && <span className="story-tile-live" />}
+              </div>
+            </button>
+            {isYou && (
+              <button
+                type="button"
+                className="story-upload-btn"
+                onClick={() => push({ type: "create", view: "story" })}
+                aria-label="Upload story"
+              >
+                <Plus strokeWidth={2.4} />
+              </button>
+            )}
+          </div>
         );
       })}
     </div>
@@ -244,11 +259,9 @@ export function FeedTab() {
               me={user?.uid ?? ""}
               myName={profile?.displayName || "You"}
               myPhoto={profile?.photoURL || "/mode-logo.png"}
-              aura={auras.find((a) => a.id === auraId(post.id, user?.uid ?? ""))}
               onOpenShop={() => push({ type: "shop", postId: post.id })}
               onOpenUser={() => push({ type: "user", userId: post.userId })}
               onComments={() => push({ type: "comments", postId: post.id })}
-              onAura={() => push({ type: "aura", postId: post.id })}
               onAlchemy={() => push({ type: "alchemy", postId: post.id })}
               onLike={async () => {
                 if (!user) return;
@@ -283,11 +296,9 @@ function PostCard({
   me,
   myName,
   myPhoto,
-  aura,
   onOpenShop,
   onOpenUser,
   onComments,
-  onAura,
   onAlchemy,
   onLike,
 }: {
@@ -296,15 +307,14 @@ function PostCard({
   me: string;
   myName: string;
   myPhoto: string;
-  aura?: AuraScore;
   onOpenShop: () => void;
   onOpenUser: () => void;
   onComments: () => void;
-  onAura: () => void;
   onAlchemy: () => void;
   onLike: () => Promise<void>;
 }) {
   const liked = post.likes?.includes(me);
+  const [showDots, setShowDots] = useState(false);
   void myName;
   void myPhoto;
   return (
@@ -330,30 +340,8 @@ function PostCard({
           imageUrl={post.imageUrl}
           seed={post.scanHexes}
           lookHex={post.lookHex}
+          enabled={showDots}
         />
-        <button
-          type="button"
-          onClick={onAura}
-          className="absolute left-3 top-3 rounded-full border border-white/20 bg-black/45 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-white backdrop-blur-md"
-        >
-          Aura {aura?.score ?? "—"}
-        </button>
-        {post.shoppable && (
-          <button
-            type="button"
-            onClick={onOpenShop}
-            className="absolute bottom-3 right-3 flex h-10 w-10 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-md"
-            style={{
-              left: `calc(${post.shoppable.x}% - 20px)`,
-              top: `calc(${post.shoppable.y}% - 20px)`,
-              right: "auto",
-              bottom: "auto",
-            }}
-            aria-label="Shop"
-          >
-            <ShoppingBag className="h-4 w-4" />
-          </button>
-        )}
       </div>
       <div className="editorial-footer">
         <div className="flex items-center gap-3">
@@ -365,11 +353,25 @@ function PostCard({
           <button type="button" onClick={onComments} aria-label="Comments">
             <MessageCircle className="h-5 w-5" />
           </button>
+          <button
+            type="button"
+            onClick={() => setShowDots((v) => !v)}
+            aria-label={showDots ? "Hide color dots" : "Show color dots"}
+            aria-pressed={showDots}
+            className={cn(showDots ? "text-[var(--accent-teal)]" : "text-[var(--text-muted)]")}
+          >
+            <CircleDot className="h-5 w-5" />
+          </button>
           <button type="button" onClick={onAlchemy} aria-label="Recreate" className="text-[var(--accent-gold)]">
             <Sparkles className="h-5 w-5" />
           </button>
           {post.shoppable && (
-            <button type="button" onClick={onOpenShop} className="ml-auto text-[11px] uppercase tracking-[0.2em] text-[var(--accent-gold)]">
+            <button
+              type="button"
+              onClick={onOpenShop}
+              className="ml-auto inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-[var(--accent-gold)]"
+            >
+              <ShoppingBag className="h-3.5 w-3.5" />
               Shop
             </button>
           )}

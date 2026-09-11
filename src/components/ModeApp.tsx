@@ -36,7 +36,7 @@ import type { NotificationItem, ThreadMeta } from "@/lib/types";
 
 function Gate({ skipSplash }: { skipSplash: boolean }) {
   const { user, ready, mode } = useAuth();
-  const { profile, profileReady, tab, overlays, pop } = useAppNav();
+  const { profile, profileReady, tab, overlays, pop, setStoryMode, dismissStory } = useAppNav();
   const { setPreference } = useTheme();
   const [splash, setSplash] = useState(!skipSplash);
   const [demoChip, setDemoChip] = useState(true);
@@ -94,6 +94,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
   }
 
   const overlay = overlays[overlays.length - 1];
+  const storyOverlay = overlays.find((o) => o.type === "story");
 
   return (
     <>
@@ -102,6 +103,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
         <button
           type="button"
           onClick={() => setDemoChip(false)}
+          data-demo-chip=""
           className="absolute left-3 right-3 top-2 z-30 rounded-full border border-white/10 bg-[var(--glass-strong)] px-3 py-1.5 text-center text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)] backdrop-blur-xl"
         >
           Demo mode · local real-time store · tap to hide
@@ -132,8 +134,15 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       {overlay?.type === "dna" && <GarmentDnaScreen itemId={overlay.itemId} onClose={pop} />}
       {overlay?.type === "aura" && <AuraSheet postId={overlay.postId} onClose={pop} />}
       {overlay?.type === "alchemy" && <AlchemySheet postId={overlay.postId} onClose={pop} />}
-      {overlay?.type === "story" && (
-        <StoryViewer userIds={overlay.userIds} index={overlay.index} onClose={pop} />
+      {storyOverlay && (
+        <StoryViewer
+          userIds={storyOverlay.userIds}
+          index={storyOverlay.index}
+          presentation={storyOverlay.mode === "banner" ? "banner" : "full"}
+          onClose={dismissStory}
+          onCollapse={() => setStoryMode("banner")}
+          onExpand={() => setStoryMode("full")}
+        />
       )}
       {overlay?.type === "comments" && (
         <CommentsSheet postId={overlay.postId} onClose={pop} />

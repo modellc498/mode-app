@@ -17,7 +17,7 @@ import { useAuth } from "./auth-context";
 export type TabId = "feed" | "explore" | "create" | "inbox" | "profile";
 
 export type Overlay =
-  | { type: "story"; userIds: string[]; index: number }
+  | { type: "story"; userIds: string[]; index: number; mode?: "full" | "banner" }
   | { type: "user"; userId: string }
   | { type: "followers"; userId: string; mode: "followers" | "following" }
   | { type: "outfit"; itemId: string }
@@ -39,6 +39,8 @@ type AppCtx = {
   push: (o: Overlay) => void;
   pop: () => void;
   replace: (o: Overlay) => void;
+  setStoryMode: (mode: "full" | "banner") => void;
+  dismissStory: () => void;
   profile: UserProfile | null;
   profileReady: boolean;
 };
@@ -68,12 +70,22 @@ export function AppNavProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const setTab = useCallback((t: TabId) => {
+    const keepBanner = (s: Overlay[]) =>
+      s.find((o) => o.type === "story" && o.mode === "banner");
     if (t === "create") {
-      setOverlays([{ type: "create", view: "hub" }]);
+      setOverlays((s) => {
+        const banner = keepBanner(s);
+        return banner
+          ? [banner, { type: "create", view: "hub" }]
+          : [{ type: "create", view: "hub" }];
+      });
       return;
     }
     setTabState(t);
-    setOverlays([]);
+    setOverlays((s) => {
+      const banner = keepBanner(s);
+      return banner ? [banner] : [];
+    });
   }, []);
 
   const push = useCallback((o: Overlay) => {
@@ -88,6 +100,16 @@ export function AppNavProvider({ children }: { children: ReactNode }) {
     setOverlays((s) => [...s.slice(0, -1), o]);
   }, []);
 
+  const setStoryMode = useCallback((mode: "full" | "banner") => {
+    setOverlays((s) =>
+      s.map((o) => (o.type === "story" ? { ...o, mode } : o)),
+    );
+  }, []);
+
+  const dismissStory = useCallback(() => {
+    setOverlays((s) => s.filter((o) => o.type !== "story"));
+  }, []);
+
   const value = useMemo(
     () => ({
       tab,
@@ -96,10 +118,12 @@ export function AppNavProvider({ children }: { children: ReactNode }) {
       push,
       pop,
       replace,
+      setStoryMode,
+      dismissStory,
       profile,
       profileReady,
     }),
-    [tab, setTab, overlays, push, pop, replace, profile, profileReady],
+    [tab, setTab, overlays, push, pop, replace, setStoryMode, dismissStory, profile, profileReady],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

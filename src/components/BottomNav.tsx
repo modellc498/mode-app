@@ -1,25 +1,25 @@
 "use client";
 
 import { Compass, House, Inbox, Plus, User, type LucideIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useAppNav, type TabId } from "@/contexts/app-nav-context";
 import { cn } from "@/lib/utils";
 
-const TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
-  { id: "feed", label: "Feed", Icon: House },
-  { id: "explore", label: "Explore", Icon: Compass },
-  { id: "create", label: "Create", Icon: Plus },
-  { id: "inbox", label: "Inbox", Icon: Inbox },
-  { id: "profile", label: "Profile", Icon: User },
+const TABS: { id: TabId; label: string; Icon: LucideIcon; accent: string }[] = [
+  { id: "feed", label: "Feed", Icon: House, accent: "var(--accent-gold)" },
+  { id: "explore", label: "Explore", Icon: Compass, accent: "var(--accent-teal)" },
+  { id: "create", label: "Create", Icon: Plus, accent: "var(--accent-gold)" },
+  { id: "inbox", label: "Inbox", Icon: Inbox, accent: "var(--accent-blue)" },
+  { id: "profile", label: "Profile", Icon: User, accent: "var(--accent-magenta)" },
 ];
 
 export function BottomNav({ unread = 0 }: { unread?: number }) {
   const { tab, setTab, overlays } = useAppNav();
   const [mounted, setMounted] = useState(false);
   const createOpen = overlays.some((o) => o.type === "create");
-  const fullscreen =
-    overlays.some((o) => o.type === "story") || overlays.some((o) => o.type === "chat");
+  const storyFull = overlays.some((o) => o.type === "story" && o.mode !== "banner");
+  const fullscreen = storyFull || overlays.some((o) => o.type === "chat");
 
   useEffect(() => {
     setMounted(true);
@@ -46,6 +46,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
                 t.id === "create" && "mode-tab-create",
                 active && "is-active",
               )}
+              style={{ "--tab-accent": t.accent } as CSSProperties}
               aria-label={t.label}
               aria-current={active ? "page" : undefined}
             >
