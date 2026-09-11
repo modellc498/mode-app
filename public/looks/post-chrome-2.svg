@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="900" viewBox="0 0 720 900" preserveAspectRatio="xMidYMid slice">
+
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#16181c"/>
+      <stop offset="1" stop-color="#0b0b0c"/>
+    </linearGradient>
+  </defs>
+  <rect width="720" height="900" fill="url(#g)"/>
+  <circle cx="619.2" cy="108.0" r="201.60000000000002" fill="#e8e8ea" opacity="0.18"/>
+  <circle cx="86.39999999999999" cy="792.0" r="158.4" fill="#8aa0b8" opacity="0.22"/>
+  <path d="M201.60000000000002 216.0 L158.4 774.0 H561.6 L518.4 216.0 L417.59999999999997 252.00000000000003 V198.0 H302.4 V252.00000000000003 Z" fill="#e8e8ea"/><ellipse cx="360.0" cy="162.0" rx="43.199999999999996" ry="43.2" fill="#111"/>
+  <text x="28" y="852" fill="#f5f5f2" font-family="Georgia, serif" font-size="22" letter-spacing="3">SCULPTURAL</text>
+  <text x="28" y="876" fill="#e8b84a" font-family="system-ui, sans-serif" font-size="11" letter-spacing="4">SILVER</text>
+
+</svg>

@@ -1,18 +1,23 @@
 "use client";
 
-import { Heart, MessageCircle, Send, ShoppingBag } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Heart, MessageCircle, Send, ShoppingBag, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
+import { FashionImg } from "@/components/FashionImg";
+import { computeAura } from "@/lib/fashion-engine";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
+import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
 import { COMMISSION_RATE } from "@/lib/constants";
 import { getDataLayer } from "@/lib/data-layer";
-import { paths } from "@/lib/paths";
+import { auraId, paths } from "@/lib/paths";
 import type {
+  AuraScore,
+  ClosetItem,
   Comment,
   EarningsSummary,
   Post,
@@ -103,7 +108,7 @@ export function StoryTray() {
           >
             <div className="relative aspect-square overflow-hidden rounded-[22px] bg-[var(--bg-elevated)]">
               { }
-              <img src={cover} alt="" className="h-full w-full object-cover" />
+              <FashionImg src={cover} alt="" className="h-full w-full" />
               <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
               <span className="absolute left-2 top-2">
                 <Avatar
@@ -134,6 +139,10 @@ export function FeedTab() {
     { type: "orderBy", field: "createdAt", dir: "desc" },
   ]);
   const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
+  const { docs: closet } = useLiveCollection<ClosetItem>(
+    user ? paths.closetCol(user.uid) : null,
+  );
+  const { docs: auras } = useLiveCollection<AuraScore>(paths.auraScores());
   const following = useMemo(
     () =>
       new Set(
@@ -148,6 +157,17 @@ export function FeedTab() {
       ),
     [posts, following, user],
   );
+
+  useEffect(() => {
+    if (!user || !closet.length) return;
+    for (const post of feed.slice(0, 12)) {
+      const id = auraId(post.id, user.uid);
+      const existing = auras.find((a) => a.id === id);
+      if (existing && Date.now() - existing.updatedAt < 60_000) continue;
+      const next = computeAura(post, closet, user.uid);
+      void getDataLayer().setDoc(paths.auraScore(id), next);
+    }
+  }, [user, closet, feed, auras]);
 
   if (!ready || !relReady) return <MagSpinner />;
 
@@ -182,9 +202,12 @@ export function FeedTab() {
               me={user?.uid ?? ""}
               myName={profile?.displayName || "You"}
               myPhoto={profile?.photoURL || "/mode-logo.png"}
+              aura={auras.find((a) => a.id === auraId(post.id, user?.uid ?? ""))}
               onOpenShop={() => push({ type: "shop", postId: post.id })}
               onOpenUser={() => push({ type: "user", userId: post.userId })}
               onComments={() => push({ type: "comments", postId: post.id })}
+              onAura={() => push({ type: "aura", postId: post.id })}
+              onAlchemy={() => push({ type: "alchemy", postId: post.id })}
               onLike={async () => {
                 if (!user) return;
                 const likes = post.likes?.includes(user.uid)
@@ -218,9 +241,12 @@ function PostCard({
   me,
   myName,
   myPhoto,
+  aura,
   onOpenShop,
   onOpenUser,
   onComments,
+  onAura,
+  onAlchemy,
   onLike,
 }: {
   post: Post;
@@ -228,9 +254,12 @@ function PostCard({
   me: string;
   myName: string;
   myPhoto: string;
+  aura?: AuraScore;
   onOpenShop: () => void;
   onOpenUser: () => void;
   onComments: () => void;
+  onAura: () => void;
+  onAlchemy: () => void;
   onLike: () => Promise<void>;
 }) {
   const liked = post.likes?.includes(me);
@@ -252,8 +281,14 @@ function PostCard({
         </div>
       </button>
       <div className="relative">
-        { }
-        <img src={post.imageUrl} alt="" className="aspect-[4/5] w-full object-cover" />
+        <FashionImg src={post.imageUrl} alt="" className="aspect-[4/5] w-full" />
+        <button
+          type="button"
+          onClick={onAura}
+          className="absolute left-3 top-3 rounded-full border border-white/20 bg-black/45 px-3 py-1.5 text-[11px] uppercase tracking-[0.16em] text-white backdrop-blur-md"
+        >
+          Aura {aura?.score ?? "—"}
+        </button>
         {post.shoppable && (
           <button
             type="button"
@@ -280,6 +315,9 @@ function PostCard({
           </button>
           <button type="button" onClick={onComments} aria-label="Comments">
             <MessageCircle className="h-5 w-5" />
+          </button>
+          <button type="button" onClick={onAlchemy} aria-label="Recreate" className="text-[var(--accent-gold)]">
+            <Sparkles className="h-5 w-5" />
           </button>
           {post.shoppable && (
             <button type="button" onClick={onOpenShop} className="ml-auto text-[11px] uppercase tracking-[0.2em] text-[var(--accent-gold)]">
@@ -379,6 +417,7 @@ function useLiveDocPost(id: string) {
 
 export function ShopSheet({ postId, onClose }: { postId: string; onClose: () => void }) {
   const { user } = useAuth();
+  const { show } = useModal();
   const { docs } = useLiveCollection<Post>(paths.posts());
   const { doc: earnings } = useLiveDoc<EarningsSummary>(
     user ? paths.earnings(user.uid) : null,
@@ -402,8 +441,13 @@ export function ShopSheet({ postId, onClose }: { postId: string; onClose: () => 
         ...(cur?.events ?? []),
       ].slice(0, 40),
     });
-    window.open(tag.sourcingUrl, "_blank", "noopener,noreferrer");
     onClose();
+    await show({
+      title: "Affiliate click filed",
+      message: `${tag.label} · estimated commission $${amount.toFixed(2)} is on your earnings page.`,
+      variant: "success",
+    });
+    window.open(tag.sourcingUrl, "_blank", "noopener,noreferrer");
   }
 
   return (

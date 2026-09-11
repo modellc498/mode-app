@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, Settings2 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -14,15 +14,22 @@ import { dataMode } from "@/lib/data-layer";
 import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
 import { paths } from "@/lib/paths";
+import { FashionImg } from "@/components/FashionImg";
+import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
+import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
 import type {
+  ClimateEstimate,
   ClosetItem,
+  ConflictRadarResult,
   EarningsSummary,
   OutfitMatchResult,
   Post,
   Relationship,
+  SavedOutfit,
+  SonicVibeId,
   UserProfile,
 } from "@/lib/types";
-import { cn, timeAgo } from "@/lib/utils";
+import { cn, timeAgo, uid } from "@/lib/utils";
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
@@ -70,9 +77,18 @@ export function ProfileTab({ userId }: { userId?: string }) {
             </p>
           )}
           {isOwner && !userId && (
-            <button type="button" onClick={() => push({ type: "settings" })} aria-label="Settings">
-              <Settings2 className="h-5 w-5" />
-            </button>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                onClick={() => push({ type: "atelier" })}
+                className="rounded-full px-2 py-1 text-[10px] uppercase tracking-[0.16em] text-[var(--accent-gold)]"
+              >
+                Atelier
+              </button>
+              <button type="button" onClick={() => push({ type: "settings" })} aria-label="Settings">
+                <Settings2 className="h-5 w-5" />
+              </button>
+            </div>
           )}
         </div>
         <div className="mt-4 flex items-center gap-4">
@@ -182,7 +198,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
           {mine.map((p) => (
             <div key={p.id} className="aspect-square overflow-hidden">
               { }
-              <img src={p.imageUrl} alt="" className="h-full w-full object-cover" />
+              <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
             </div>
           ))}
         </div>
@@ -196,10 +212,11 @@ export function ProfileTab({ userId }: { userId?: string }) {
               />
             </div>
           )}
+          <SavedLooks />
           {closet.map((item) => (
             <div key={item.id} className="overflow-hidden rounded-[22px] border border-[var(--line)]">
               { }
-              <img src={item.imageUrl} alt={item.name} className="aspect-square w-full object-cover" />
+              <FashionImg src={item.imageUrl} alt={item.name} className="aspect-square w-full" />
               <div className="p-3">
                 <div className="flex items-center gap-2">
                   <span
@@ -218,6 +235,14 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   onClick={() => push({ type: "outfit", itemId: item.id })}
                 >
                   Outfit Match
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="mt-1 w-full"
+                  onClick={() => push({ type: "dna", itemId: item.id })}
+                >
+                  Garment DNA
                 </Button>
               </div>
             </div>
@@ -239,17 +264,73 @@ export function ProfileTab({ userId }: { userId?: string }) {
   );
 }
 
+function SavedLooks() {
+  const { user } = useAuth();
+  const { docs } = useLiveCollection<SavedOutfit>(
+    user ? paths.savedOutfits(user.uid) : null,
+  );
+  if (!docs.length) return null;
+  return (
+    <div className="col-span-2 mb-1">
+      <p className="mb-2 text-[10px] uppercase tracking-[0.24em] text-[var(--text-muted)]">
+        Filed matches
+      </p>
+      <div className="space-y-2">
+        {docs.slice(0, 4).map((o) => (
+          <div key={o.id} className="rounded-2xl border border-[var(--line)] px-3 py-2">
+            <p className="text-sm">{o.name}</p>
+            <p className="text-[11px] text-[var(--text-muted)]">
+              {o.occasion} · {o.weaveIndex ?? "balanced"} · {o.score}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose: () => void }) {
   const { user } = useAuth();
+  const { profile } = useAppNav();
   const { show } = useModal();
   const { docs: closet } = useLiveCollection<ClosetItem>(
     user ? paths.closetCol(user.uid) : null,
   );
   const item = closet.find((c) => c.id === itemId);
+  const [selected, setSelected] = useState<string[]>([itemId]);
   const [prompt, setPrompt] = useState("Casual look");
   const [result, setResult] = useState<OutfitMatchResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [stub, setStub] = useState(false);
+  const [climateOn, setClimateOn] = useState(false);
+  const [climate, setClimate] = useState<ClimateEstimate | null>(null);
+  const [sonic, setSonic] = useState<SonicVibeId | "">("");
+  const [radar, setRadar] = useState<ConflictRadarResult | null>(null);
+  const [pendingSave, setPendingSave] = useState(false);
+
+  useEffect(() => {
+    setSelected((s) => (s.includes(itemId) ? s : [itemId, ...s]));
+  }, [itemId]);
+
+  async function toggleClimate() {
+    const next = !climateOn;
+    setClimateOn(next);
+    if (!next) {
+      setClimate(null);
+      return;
+    }
+    const city = profile && "city" in profile ? (profile as UserProfile).city : "Paris";
+    const apply = (lat?: number, lon?: number) => {
+      setClimate(estimateClimate({ lat, lon, city, now: new Date() }));
+    };
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => apply(pos.coords.latitude, pos.coords.longitude),
+        () => apply(),
+        { timeout: 4000 },
+      );
+    } else apply();
+  }
 
   async function run() {
     if (!item) return;
@@ -260,8 +341,10 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           items: closet,
-          selectedId: item.id,
+          selectedIds: selected.length ? selected : [item.id],
           prompt,
+          climate: climateOn ? climate : null,
+          sonicVibe: sonic || null,
         }),
       }).then((r) => r.json());
       if (res.error && !res.description) throw new Error(res.error);
@@ -278,17 +361,74 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
     }
   }
 
+  function resultItems(): ClosetItem[] {
+    if (!result) return [];
+    return (result.items ?? [])
+      .map((row) => closet.find((c) => c.id === row.id))
+      .filter((x): x is ClosetItem => Boolean(x));
+  }
+
+  async function saveMatch() {
+    if (!user || !result) return;
+    const pieces = resultItems();
+    const scan = detectConflicts(pieces, prompt);
+    if (scan.findings.length && !pendingSave) {
+      setRadar(scan);
+      setPendingSave(true);
+      return;
+    }
+    const id = uid("outfit");
+    await getDataLayer().setDoc(paths.savedOutfit(user.uid, id), {
+      id,
+      userId: user.uid,
+      name: prompt || "Untitled match",
+      occasion: prompt,
+      itemIds: (result.items ?? []).map((r) => r.id),
+      description: result.description,
+      score: result.score ?? scanScore(scan),
+      weaveIndex: result.weaveIndex,
+      climateBand: result.climateBand,
+      sonicVibe: sonic || undefined,
+      createdAt: Date.now(),
+    } satisfies SavedOutfit);
+    setRadar(null);
+    setPendingSave(false);
+    await show({
+      title: "Look filed",
+      message: "Saved to your private matches. Garment DNA will cite these pairings.",
+      variant: "success",
+    });
+  }
+
+  function applySoften() {
+    if (!result) return;
+    const pieces = resultItems();
+    const scan = detectConflicts(pieces, prompt);
+    const next = softenOutfit(pieces, closet, scan);
+    setResult({
+      ...result,
+      items: next.map((c, idx) => ({
+        id: c.id,
+        role: result.items?.[idx]?.role || "Support",
+        reason: `Softened · ${c.dominantHexCode} · ${c.materialComposition}`,
+      })),
+    });
+    setRadar(detectConflicts(next, prompt));
+  }
+
   if (!item) {
     return (
       <div className="absolute inset-0 z-50 bg-[var(--bg)] p-6">
-        <button type="button" onClick={onClose}>
+        <EmptyState title="Piece missing" body="This closet item is no longer on the rack." />
+        <Button className="mt-4" onClick={onClose}>
           Close
-        </button>
+        </Button>
       </div>
     );
   }
 
   const byId = new Map(closet.map((c) => [c.id, c]));
+  const palette = sonic ? sonicById(sonic) : null;
 
   return (
     <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pb-10">
@@ -299,19 +439,88 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
         </button>
       </div>
       <div className="px-5">
-        { }
-        <img src={item.imageUrl} alt="" className="aspect-square w-full rounded-[28px] object-cover" />
+        <FashionImg src={item.imageUrl} alt="" className="aspect-square w-full rounded-[28px]" />
         <p className="mt-3 text-sm text-[var(--text-muted)]">
           {item.name} · {item.dominantHexCode} · {item.materialComposition}
         </p>
+        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-[var(--text-muted)]">
+          Multi-select closet
+        </p>
+        <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto">
+          {closet.map((c) => {
+            const on = selected.includes(c.id);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() =>
+                  setSelected((s) =>
+                    on ? s.filter((x) => x !== c.id) : [...s, c.id],
+                  )
+                }
+                className={cn(
+                  "w-16 shrink-0 overflow-hidden rounded-2xl border",
+                  on ? "border-[var(--accent-gold)]" : "border-[var(--line)]",
+                )}
+              >
+                <FashionImg src={c.imageUrl} alt={c.name} className="aspect-square w-full" />
+              </button>
+            );
+          })}
+        </div>
         <Input
           className="mt-4"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
-          placeholder="Casual look, black-tie, rain city…"
+          placeholder="Occasion — gallery, rain city, black-tie…"
         />
-        <Button className="mt-3 w-full" disabled={busy} onClick={() => void run()}>
-          {busy ? "Cross-referencing…" : "Generate outfit"}
+        <button
+          type="button"
+          onClick={() => void toggleClimate()}
+          className={cn(
+            "mt-3 w-full rounded-2xl border px-3 py-3 text-left text-sm",
+            climateOn ? "border-[var(--accent-teal)]" : "border-[var(--line)]",
+          )}
+        >
+          <span className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
+            Climate Weave
+          </span>
+          <span className="mt-1 block">
+            {climateOn
+              ? climate?.label || "Reading local weather band…"
+              : "Off — tap to bias breathability from time and place"}
+          </span>
+        </button>
+        <p className="mt-4 text-[10px] uppercase tracking-[0.22em] text-[var(--text-muted)]">
+          Sonic Palette
+        </p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {SONIC_PALETTES.map((s) => (
+            <button
+              key={s.vibe}
+              type="button"
+              onClick={() => setSonic(sonic === s.vibe ? "" : s.vibe)}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-[11px] uppercase tracking-[0.14em]",
+                sonic === s.vibe
+                  ? "border-[var(--accent-gold)]"
+                  : "border-[var(--line)] text-[var(--text-muted)]",
+              )}
+            >
+              {s.label}
+            </button>
+          ))}
+        </div>
+        {palette && (
+          <div className="mt-3 flex items-center gap-2">
+            {palette.accentHexes.map((h) => (
+              <span key={h} className="h-5 w-5 rounded-full border border-white/15" style={{ background: h }} />
+            ))}
+            <p className="text-xs text-[var(--text-muted)]">{palette.note}</p>
+          </div>
+        )}
+        <Button className="mt-4 w-full" disabled={busy} onClick={() => void run()}>
+          {busy ? "Cross-referencing…" : "Generate scored looks"}
         </Button>
         {stub && (
           <p className="mt-2 text-[11px] text-[var(--accent-gold)]">
@@ -320,15 +529,24 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
         )}
         {result && (
           <div className="mt-6 space-y-4">
+            <div className="flex items-end justify-between">
+              <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--accent-teal)]">
+                Weave {result.weaveIndex ?? "balanced"}
+                {result.score != null ? ` · ${result.score}` : ""}
+              </p>
+            </div>
+            {result.climateNote && (
+              <p className="text-xs text-[var(--text-muted)]">{result.climateNote}</p>
+            )}
+            {result.sonicNote && (
+              <p className="text-xs text-[var(--text-muted)]">{result.sonicNote}</p>
+            )}
             <p className="text-[15px] leading-relaxed">{result.description}</p>
             {result.items?.map((row) => {
               const c = byId.get(row.id);
               return (
                 <div key={row.id} className="flex gap-3 rounded-2xl border border-[var(--line)] p-2">
-                  {c && (
-                     
-                    <img src={c.imageUrl} alt="" className="h-16 w-16 rounded-xl object-cover" />
-                  )}
+                  {c && <FashionImg src={c.imageUrl} alt="" className="h-16 w-16 rounded-xl" />}
                   <div>
                     <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--accent-teal)]">
                       {row.role}
@@ -339,11 +557,59 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
                 </div>
               );
             })}
+            {(result.alternatives ?? []).length > 1 && (
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.22em] text-[var(--text-muted)]">
+                  Scored alternatives
+                </p>
+                <div className="mt-2 space-y-2">
+                  {result.alternatives!.map((alt) => (
+                    <button
+                      key={alt.title}
+                      type="button"
+                      className="w-full rounded-2xl border border-[var(--line)] p-3 text-left"
+                      onClick={() =>
+                        setResult({
+                          ...result,
+                          description: alt.description,
+                          items: alt.items,
+                          score: alt.score,
+                        })
+                      }
+                    >
+                      <p className="text-sm">
+                        {alt.title} · {alt.score}
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)]">{alt.description}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <Button className="w-full" variant="accent" onClick={() => void saveMatch()}>
+              Save match
+            </Button>
           </div>
         )}
       </div>
+      {radar && (
+        <ConflictRadarOverlay
+          radar={radar}
+          onClose={() => {
+            setRadar(null);
+            setPendingSave(false);
+          }}
+          onSoften={applySoften}
+          onProceed={() => void saveMatch()}
+          proceedLabel="Save anyway"
+        />
+      )}
     </div>
   );
+}
+
+function scanScore(scan: ConflictRadarResult) {
+  return scan.score;
 }
 
 export function FollowList({

@@ -3,6 +3,7 @@ import {
   DEMO_EARNINGS,
   DEMO_NOTIFICATIONS,
   DEMO_PROFILE,
+  DEMO_SAVED_OUTFITS,
   SEED_POSTS,
   SEED_RELATIONSHIPS,
   SEED_STORIES,
@@ -14,7 +15,7 @@ import { paths } from "./paths";
 import { uid } from "./utils";
 import type { Constraint, DataLayer, Doc, Unsub } from "./data-types";
 
-const LS_KEY = "mode-demo-db-v1";
+const LS_KEY = "mode-demo-db-v2";
 
 type Store = Record<string, Record<string, unknown>>;
 
@@ -22,9 +23,16 @@ function load(): Store {
   if (typeof window === "undefined") return {};
   try {
     const raw = localStorage.getItem(LS_KEY);
-    if (raw) return JSON.parse(raw) as Store;
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Store;
+    if (!parsed || typeof parsed !== "object") return {};
+    return parsed;
   } catch {
-    /* ignore */
+    try {
+      localStorage.removeItem(LS_KEY);
+    } catch {
+      /* ignore */
+    }
   }
   return {};
 }
@@ -135,6 +143,8 @@ function seedIfNeeded() {
   for (const s of SEED_STORIES) write(paths.story(s.id), { ...s });
   for (const r of SEED_RELATIONSHIPS) write(paths.relationship(r.id), { ...r });
   for (const item of DEMO_CLOSET) write(paths.closetItem(DEMO_USER_ID, item.id), { ...item });
+  for (const o of DEMO_SAVED_OUTFITS)
+    write(paths.savedOutfit(DEMO_USER_ID, o.id), { ...o });
   write(paths.earnings(DEMO_USER_ID), { ...DEMO_EARNINGS });
   for (const n of DEMO_NOTIFICATIONS)
     write(paths.notification(DEMO_USER_ID, n.id), { ...n });

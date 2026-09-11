@@ -24,9 +24,13 @@ export type Overlay =
   | { type: "earnings" }
   | { type: "settings" }
   | { type: "chat"; threadId: string; peerId: string }
-  | { type: "create"; view: "hub" | "post" | "story" | "digitize" }
+      | { type: "create"; view: "hub" | "post" | "story" | "digitize" | "atelier" }
   | { type: "shop"; postId: string }
-  | { type: "comments"; postId: string };
+  | { type: "comments"; postId: string }
+  | { type: "dna"; itemId: string }
+  | { type: "aura"; postId: string }
+  | { type: "alchemy"; postId: string }
+  | { type: "atelier"; boardId?: string };
 
 type AppCtx = {
   tab: TabId;

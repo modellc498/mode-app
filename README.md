@@ -1,6 +1,6 @@
 # MODE — Matching Outfit Design Engine
 
-Mobile-first fashion atelier. Digitize garments with Gemini, match outfits by color theory, follow houses, and shop tagged editorials — with real-time Firestore (`onSnapshot`) on every list.
+Mobile-first fashion atelier. Digitize garments, match outfits by color theory and climate, follow houses, and shop tagged editorials. Demo mode uses a local real-time store behind the same `/artifacts/{appId}/…` paths as Firestore.
 
 The official logo (metallic lens + plume) is used on the splash, login, tab chrome, and as the PWA/favicon set.
 
@@ -14,7 +14,9 @@ npm run dev
 
 Dev server: [http://127.0.0.1:43123](http://127.0.0.1:43123)
 
-Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` behind the same `/artifacts/{appId}/…` paths. Email signup still shows the non-dismissible **Pending Verification** gate (use “Open demo verification letter”).
+Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v2`). Editorial images are local `/looks/*.svg` assets so Feed and Profile never show broken placeholders.
+
+Email signup still shows the non-dismissible **Pending Verification** gate (use “Open demo verification letter”).
 
 ## Environment
 
@@ -24,40 +26,51 @@ See `.env.example`.
 |---|---|---|
 | `NEXT_PUBLIC_APP_ID` | no (default `mode-v1`) | First segment after `artifacts` in every Firestore path |
 | `NEXT_PUBLIC_FIREBASE_*` | for live backend | Web SDK config |
-| `GEMINI_API_KEY` | for live Fashion Sense + Outfit Match | Server-only, Google AI Studio |
-| `GOOGLE_LENS_API_KEY` | optional | When absent, product URLs are simulated affiliate links (Net-a-Porter, Farfetch, SSENSE, …) |
+| `GEMINI_API_KEY` | for live Fashion Sense, Outfit Match, Aura, Alchemy | Server-only, Google AI Studio |
+| `GOOGLE_LENS_API_KEY` | optional | When absent, product URLs are simulated affiliate links |
 
 Gemini model: **`gemini-2.5-flash-preview-09-2025`**.
 
-Digitize JSON: `{"dominantHexCode":"#…","materialComposition":"…","itemCategory":"…"}`  
-Outfit JSON: `{"description":"…","items":[{"id","role","reason"}]}`
+When `GEMINI_API_KEY` is unset, every generative surface falls back to offline heuristics (color theory, material affinity, climate band, sonic palettes). Demo mode still shows the full product.
+
+Digitize JSON: `{"dominantHexCode":"#…","materialComposition":"…","itemCategory":"…"}` — editable before save.  
+Outfit JSON: `{"description":"…","items":[{"id","role","reason"}],"alternatives":[…],"weaveIndex":"cool|balanced|cocoon"}`
+
+## Novel features
+
+All seven nest inside the existing five tabs (sheets, Create hub, Profile tools, post menus). No sixth tab.
+
+1. **Aura Match** — Floating 0–100 on follow-feed posts, comparing their tagged colors/materials to *your* Digital Closet. Tap for a sheet of complete vs clash pieces with reasons. Scores persist under `public/data/auraScores`.
+2. **Garment DNA** — Magazine dossier on each closet item: hex timeline, material, inferred occasions, “paired well with” from saved Outfit Matches, provenance (digitized date + sourcingUrl).
+3. **Climate Weave** — Outfit Match toggle. Uses geolocation + time (fallback city from profile, default Paris) to estimate a weather band and bias breathability/insulation. Surfaces a weave index: cool / balanced / cocoon.
+4. **Look Thief → Closet Alchemy** — From Feed (sparkle) or Explore (sparkle on masonry): recreate the seen look using only owned pieces; list gaps with simulated Lens URLs.
+5. **Atelier Sync** — Create hub or Profile → Atelier. Live shared styling board with a unique share code, drag-from-closet canvas, presence cursors, whisper line. Demo: invite Luna as a partner. Firebase: `public/data/atelierBoards`.
+6. **Conflict Radar** — Frosted overlay before publishing a post or saving an Outfit Match. Pattern scale, color dissonance, formal/casual mix — with one-tap auto-soften.
+7. **Sonic Palette** — Mood chips on Outfit Match (Nocturne, Bossa, Chamber, Pulse, Rain, Salt). Energy/valence maps to accent hexes and accessory density. Magazine, not neon DJ.
+
+## Core flows
+
+- **Digitize** — Camera or library, then edit returned JSON + live hex swatch before filing.
+- **Outfit Match** — Multi-select closet + occasion prompt, scored alternatives, Climate Weave, Sonic Palette, save matches.
+- **Feed** — Shoppable tags; Shop Now writes affiliate clicks into `/earnings/summary`.
+- **Explore** — Search users, hashtags, closet names. Trending tags filter the masonry (including houses you already follow).
+- **Stories** — Open/close, page-turn between users, reply → DM, heart → notification (glass modal, never `alert()`).
+- **Theme** — Dark / Light / Auto (sunrise/sunset).
 
 ## Firebase console
 
 1. Create a Firebase project and a **Web** app. Copy the SDK keys into `.env.local`.
-2. **Authentication → Sign-in method**: enable **Google** and **Email/Password**. Under Email, turn on **email link / verification** (MODE calls `sendEmailVerification` on register).
-3. Authorized domains: `localhost` plus your deploy host.
-4. **Firestore**: create database (production or test mode, then paste `firestore.rules`).
-5. First authenticated visit seeds public `creators`, `posts`, `stories`, and `relationships` if those collections are empty (rules must allow that write — the shipped rules do for signed-in users). Suggested houses also live in the client seed module for onboarding.
-6. Optional: Firebase Storage if you later replace data-URL images with uploads. v1 compresses photos client-side and stores them on the document (keep under Firestore’s 1MB doc limit).
+2. **Authentication → Sign-in method**: enable **Google** and **Email/Password**.
+3. **Firestore**: create database, then paste `firestore.rules`.
+4. First authenticated visit seeds public `creators`, `posts`, `stories`, and `relationships` if empty.
 
 ### Path sketch
 
 Private: `/artifacts/{appId}/users/{userId}/`  
-`profile/userInfo` · `closetItems` · `earnings/summary` · `notifications` · `messages/{threadId}/items`
+`profile/userInfo` · `closetItems` · `savedOutfits` · `earnings/summary` · `notifications` · `messages/{threadId}/items`
 
 Public: `/artifacts/{appId}/public/data/`  
-`posts` · `relationships` · `stories` (24h `expiresAt`) · `creators` (public profile mirror)
-
-The Firebase **uid is the userId** on every relationship.
-
-## App map
-
-- **Splash** — charcoal velvet/liquid-metal radial motion; “MATCHING OUTFIT DESIGN ENGINE” letter-fades to **MODE**; logo locked up.
-- **Theme** (Settings) — Dark (Latin charcoal), Light (soft white), Auto (client sunrise/sunset via SunCalc + geolocation, 6:30–19:25 fallback).
-- **Tabs** — Feed (stories + follow-only desk), Explore (search + masonry of *not* followed, style-tag ranked), Create (full-screen: post / story / digitize), Inbox (DMs | notifications), Profile (editorials + private closet + Outfit Match).
-- **Stories** — large square tray; Your Story index 0; unread glow ring; full-screen autoplay; **3D magazine page-turn** when changing users; reply → DM; heart → notification.
-- Modals are custom glass overlays. The app never calls `alert()` or `confirm()`.
+`posts` · `relationships` · `stories` · `creators` · `auraScores` · `atelierBoards`
 
 ## Stack
 
@@ -66,3 +79,10 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 ## PWA
 
 `public/manifest.json` + Apple touch icon. Add to Home Screen from mobile Safari/Chrome for a standalone shell.
+
+## What changed in this pass
+
+- Replaced failing Unsplash seed URLs with local `/looks/*.svg` editorial assets; bumped demo store to `mode-demo-db-v2`.
+- Hardened the local real-time store (corrupt-cache reset, saved outfits seeded).
+- Deepened digitize / outfit / explore / shop / stories.
+- Shipped the seven novel features above, all demonstrable without API keys.

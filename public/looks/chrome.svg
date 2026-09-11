@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400" preserveAspectRatio="xMidYMid slice">
+
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1a1220"/>
+      <stop offset="1" stop-color="#0b0b0c"/>
+    </linearGradient>
+  </defs>
+  <rect width="400" height="400" fill="url(#g)"/>
+  <circle cx="344.0" cy="48.0" r="112.00000000000001" fill="#8aa0b8" opacity="0.18"/>
+  <circle cx="48.0" cy="352.0" r="88.0" fill="#e23e8c" opacity="0.22"/>
+  <ellipse cx="200.0" cy="168.0" rx="112.00000000000001" ry="112.00000000000001" fill="#8aa0b8"/><ellipse cx="200.0" cy="144.0" rx="48.0" ry="56.00000000000001" fill="#e23e8c"/><path d="M128.0 312.0 C144.0 231.99999999999997,256.0 231.99999999999997,272.0 312.0" fill="#e23e8c"/>
+  <text x="28" y="352" fill="#f5f5f2" font-family="Georgia, serif" font-size="22" letter-spacing="3">NYX</text>
+  <text x="28" y="376" fill="#e8b84a" font-family="system-ui, sans-serif" font-size="11" letter-spacing="4">GARDEN</text>
+
+</svg>

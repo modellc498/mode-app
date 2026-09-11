@@ -21,6 +21,7 @@ import {
   DEMO_EARNINGS,
   DEMO_NOTIFICATIONS,
   DEMO_PROFILE,
+  DEMO_SAVED_OUTFITS,
   SEED_POSTS,
   SEED_RELATIONSHIPS,
   SEED_STORIES,
@@ -69,6 +70,8 @@ async function seedFirebaseIfEmpty(layer: DataLayer) {
       await layer.setDoc(paths.relationship(r.id), { ...r });
     for (const item of DEMO_CLOSET)
       await layer.setDoc(paths.closetItem(DEMO_USER_ID, item.id), { ...item });
+    for (const o of DEMO_SAVED_OUTFITS)
+      await layer.setDoc(paths.savedOutfit(DEMO_USER_ID, o.id), { ...o });
     await layer.setDoc(paths.earnings(DEMO_USER_ID), { ...DEMO_EARNINGS });
     for (const n of DEMO_NOTIFICATIONS)
       await layer.setDoc(paths.notification(DEMO_USER_ID, n.id), { ...n });

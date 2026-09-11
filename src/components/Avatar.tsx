@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 export function Avatar({
@@ -17,6 +18,7 @@ export function Avatar({
   unread?: boolean;
   className?: string;
 }) {
+  const [broken, setBroken] = useState(false);
   const initials = name
     .split(" ")
     .slice(0, 2)
@@ -33,12 +35,13 @@ export function Avatar({
       {ring && !unread && (
         <span className="absolute -inset-[2px] rounded-full bg-[var(--line)]" />
       )}
-      {src ? (
-         
+      {src && !broken ? (
+        // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
           alt={name}
           className="relative h-full w-full rounded-full object-cover"
+          onError={() => setBroken(true)}
         />
       ) : (
         <span className="relative flex h-full w-full items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[10px] tracking-widest">

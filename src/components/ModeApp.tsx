@@ -16,6 +16,10 @@ import { FeedTab, CommentsSheet, ShopSheet } from "@/features/feed/FeedTab";
 import { StoryViewer } from "@/features/feed/StoryViewer";
 import { ExploreTab } from "@/features/explore/ExploreTab";
 import { CreateHub, DigitizeFlow, NewPostFlow, NewStoryFlow } from "@/features/create/CreateHub";
+import { AuraSheet } from "@/features/aura/AuraSheet";
+import { AlchemySheet } from "@/features/alchemy/AlchemySheet";
+import { GarmentDnaScreen } from "@/features/dna/GarmentDna";
+import { AtelierSyncScreen } from "@/features/atelier/AtelierSync";
 import { InboxTab, ChatScreen } from "@/features/inbox/InboxTab";
 import {
   EarningsScreen,
@@ -113,6 +117,15 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       {overlay?.type === "create" && overlay.view === "digitize" && <DigitizeFlow />}
       {overlay?.type === "create" && overlay.view === "post" && <NewPostFlow />}
       {overlay?.type === "create" && overlay.view === "story" && <NewStoryFlow />}
+      {overlay?.type === "create" && overlay.view === "atelier" && (
+        <AtelierSyncScreen onClose={pop} />
+      )}
+      {overlay?.type === "atelier" && (
+        <AtelierSyncScreen boardId={overlay.boardId} onClose={pop} />
+      )}
+      {overlay?.type === "dna" && <GarmentDnaScreen itemId={overlay.itemId} onClose={pop} />}
+      {overlay?.type === "aura" && <AuraSheet postId={overlay.postId} onClose={pop} />}
+      {overlay?.type === "alchemy" && <AlchemySheet postId={overlay.postId} onClose={pop} />}
       {overlay?.type === "story" && (
         <StoryViewer userIds={overlay.userIds} index={overlay.index} onClose={pop} />
       )}

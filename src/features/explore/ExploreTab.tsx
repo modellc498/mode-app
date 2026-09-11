@@ -1,8 +1,9 @@
 "use client";
 
-import { Search } from "lucide-react";
+import { Search, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
+import { FashionImg } from "@/components/FashionImg";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
@@ -35,16 +36,17 @@ export function ExploreTab() {
 
   const discovery = useMemo(() => {
     const myTags = profile?.styleTags ?? [];
-    const unseen = posts.filter(
-      (p) => p.userId !== user?.uid && !following.has(p.userId),
-    );
-    const scored = unseen.map((p) => {
+    const pool = tag
+      ? posts
+      : posts.filter((p) => p.userId !== user?.uid && !following.has(p.userId));
+    const scored = pool.map((p) => {
       const author = creators.find((c) => c.userId === p.userId);
       const overlap =
         author?.styleTags?.filter((t) => myTags.includes(t as never)).length ?? 0;
       const tagHit = tag
         ? p.hashtags?.some((h) => h.toLowerCase() === tag.toLowerCase()) ||
-          author?.styleTags?.some((t) => t.toLowerCase() === tag.toLowerCase())
+          author?.styleTags?.some((t) => t.toLowerCase() === tag.toLowerCase()) ||
+          p.caption?.toLowerCase().includes(tag.toLowerCase())
         : true;
       return { p, overlap, tagHit };
     });
@@ -151,7 +153,7 @@ export function ExploreTab() {
                     className="overflow-hidden rounded-2xl"
                   >
                     { }
-                    <img src={i.imageUrl} alt={i.name} className="aspect-square w-full object-cover" />
+                    <FashionImg src={i.imageUrl} alt={i.name} className="aspect-square w-full" />
                   </button>
                 ))}
               </div>
@@ -164,6 +166,7 @@ export function ExploreTab() {
                 const p = posts.find((x) => x.id === id);
                 if (p) push({ type: "user", userId: p.userId });
               }}
+              onAlchemy={(id) => push({ type: "alchemy", postId: id })}
             />
           )}
           {people.length + closetHits.length + hashtagHits.length === 0 && (
@@ -199,6 +202,7 @@ export function ExploreTab() {
                   const p = posts.find((x) => x.id === id);
                   if (p) push({ type: "user", userId: p.userId });
                 }}
+                onAlchemy={(id) => push({ type: "alchemy", postId: id })}
               />
             )}
           </div>
@@ -236,26 +240,32 @@ function Chip({
 function Masonry({
   posts,
   onOpen,
+  onAlchemy,
 }: {
   posts: Post[];
   onOpen: (id: string) => void;
+  onAlchemy: (id: string) => void;
 }) {
   return (
     <div className="columns-2 gap-2">
       {posts.map((p, i) => (
-        <button
-          key={p.id}
-          type="button"
-          onClick={() => onOpen(p.id)}
-          className="mb-2 w-full break-inside-avoid overflow-hidden rounded-2xl"
-        >
-          { }
-          <img
-            src={p.imageUrl}
-            alt=""
-            className={cn("w-full object-cover", i % 3 === 0 ? "aspect-[3/4]" : "aspect-square")}
-          />
-        </button>
+        <div key={p.id} className="relative mb-2 break-inside-avoid overflow-hidden rounded-2xl">
+          <button type="button" onClick={() => onOpen(p.id)} className="w-full">
+            <FashionImg
+              src={p.imageUrl}
+              alt=""
+              className={cn("w-full", i % 3 === 0 ? "aspect-[3/4]" : "aspect-square")}
+            />
+          </button>
+          <button
+            type="button"
+            onClick={() => onAlchemy(p.id)}
+            className="absolute bottom-2 right-2 rounded-full bg-black/45 p-1.5 text-white backdrop-blur-md"
+            aria-label="Recreate with my closet"
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+          </button>
+        </div>
       ))}
     </div>
   );

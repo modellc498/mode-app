@@ -20,6 +20,10 @@ export const paths = {
     `artifacts/${APP_ID}/users/${uid}/messages/${threadId}/items`,
   messageItem: (uid: string, threadId: string, id: string) =>
     `artifacts/${APP_ID}/users/${uid}/messages/${threadId}/items/${id}`,
+  savedOutfits: (uid: string) =>
+    `artifacts/${APP_ID}/users/${uid}/savedOutfits`,
+  savedOutfit: (uid: string, id: string) =>
+    `artifacts/${APP_ID}/users/${uid}/savedOutfits/${id}`,
   publicData: () => `artifacts/${APP_ID}/public/data`,
   posts: () => `artifacts/${APP_ID}/public/data/posts`,
   post: (id: string) => `artifacts/${APP_ID}/public/data/posts/${id}`,
@@ -30,6 +34,12 @@ export const paths = {
   story: (id: string) => `artifacts/${APP_ID}/public/data/stories/${id}`,
   creators: () => `artifacts/${APP_ID}/public/data/creators`,
   creator: (uid: string) => `artifacts/${APP_ID}/public/data/creators/${uid}`,
+  auraScores: () => `artifacts/${APP_ID}/public/data/auraScores`,
+  auraScore: (id: string) =>
+    `artifacts/${APP_ID}/public/data/auraScores/${id}`,
+  atelierBoards: () => `artifacts/${APP_ID}/public/data/atelierBoards`,
+  atelierBoard: (id: string) =>
+    `artifacts/${APP_ID}/public/data/atelierBoards/${id}`,
 };
 
 export function splitPath(path: string): string[] {
@@ -38,4 +48,8 @@ export function splitPath(path: string): string[] {
 
 export function isDocPath(path: string): boolean {
   return splitPath(path).length % 2 === 0;
+}
+
+export function auraId(postId: string, viewerId: string) {
+  return `${postId}__${viewerId}`;
 }

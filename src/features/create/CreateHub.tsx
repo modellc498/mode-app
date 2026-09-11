@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, ImagePlus, Sparkles, X } from "lucide-react";
+import { Camera, ImagePlus, Sparkles, Users, X } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -8,10 +8,12 @@ import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection } from "@/hooks/use-collection";
+import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { STORY_TTL_MS } from "@/lib/constants";
 import { getDataLayer } from "@/lib/data-layer";
+import { detectConflicts } from "@/lib/fashion-engine";
 import { paths } from "@/lib/paths";
-import type { ClosetItem, DigitizeResult } from "@/lib/types";
+import type { ClosetItem, ConflictRadarResult, DigitizeResult } from "@/lib/types";
 import { compressImage, fileToDataUrl, uid } from "@/lib/utils";
 
 export function CreateHub() {
@@ -37,6 +39,12 @@ export function CreateHub() {
           title="Digitize Item"
           copy="Fashion Sense AI. Color, cloth, category — then a sourcing URL."
           onClick={() => replace({ type: "create", view: "digitize" })}
+        />
+        <CreateCard
+          icon={<Users className="h-5 w-5" />}
+          title="Atelier Sync"
+          copy="A two-person live board. Share a code, drag cloth, whisper."
+          onClick={() => replace({ type: "atelier" })}
         />
       </div>
     </Full>
@@ -84,6 +92,7 @@ export function DigitizeFlow() {
 
   async function analyze(file: File) {
     setBusy(true);
+    setResult(null);
     try {
       const image = await compressImage(file);
       setPreview(image);
@@ -93,20 +102,21 @@ export function DigitizeFlow() {
         body: JSON.stringify({ imageBase64: image, mimeType: file.type }),
       }).then((r) => r.json());
       if (dig.error && !dig.dominantHexCode) throw new Error(dig.error);
-      setResult({
+      const next = {
         dominantHexCode: dig.dominantHexCode,
         materialComposition: dig.materialComposition,
         itemCategory: dig.itemCategory,
-      });
+      };
+      setResult(next);
       setStub(Boolean(dig.stub));
       setName(dig.itemCategory || "Garment");
       const lens = await fetch("/api/lens", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          itemCategory: dig.itemCategory,
-          dominantHexCode: dig.dominantHexCode,
-          materialComposition: dig.materialComposition,
+          itemCategory: next.itemCategory,
+          dominantHexCode: next.dominantHexCode,
+          materialComposition: next.materialComposition,
           imageBase64: image,
         }),
       }).then((r) => r.json());
@@ -124,13 +134,26 @@ export function DigitizeFlow() {
 
   async function save() {
     if (!user || !preview || !result) return;
+    if (!/^#?[0-9a-fA-F]{6}$/.test(result.dominantHexCode.trim())) {
+      await show({
+        title: "Hex needed",
+        message: "dominantHexCode must be a six-digit hex, e.g. #3A3A3C.",
+        variant: "error",
+      });
+      return;
+    }
+    const hex = result.dominantHexCode.startsWith("#")
+      ? result.dominantHexCode
+      : `#${result.dominantHexCode}`;
     const id = uid("closet");
     await getDataLayer().setDoc(paths.closetItem(user.uid, id), {
       id,
       userId: user.uid,
       imageUrl: preview,
       name: name || result.itemCategory,
-      ...result,
+      dominantHexCode: hex,
+      materialComposition: result.materialComposition,
+      itemCategory: result.itemCategory,
       sourcingUrl: url,
       createdAt: Date.now(),
     });
@@ -147,50 +170,86 @@ export function DigitizeFlow() {
   return (
     <Full>
       <Top onClose={pop} title="Digitize Item" />
-      <div className="px-5">
+      <div className="px-5 pb-8">
         <p className="text-sm text-[var(--text-muted)]">
-          Photograph one garment, isolated. Gemini reads hue, hand, and category.
+          Isolate one garment. Camera or library — then edit the Fashion Sense JSON before it files.
         </p>
-        <label className="mt-5 flex aspect-[3/4] cursor-pointer items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)] bg-[var(--bg-elevated)]">
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <label className="flex cursor-pointer items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl">
+            Camera
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              className="hidden"
+              onChange={(e) => e.target.files?.[0] && void analyze(e.target.files[0])}
+            />
+          </label>
+          <label className="flex cursor-pointer items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl">
+            Library
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => e.target.files?.[0] && void analyze(e.target.files[0])}
+            />
+          </label>
+        </div>
+        <div className="mt-5 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)] bg-[var(--bg-elevated)]">
           {preview ? (
-             
+            // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt="" className="h-full w-full object-cover" />
           ) : (
             <span className="px-8 text-center text-sm text-[var(--text-muted)]">
-              Tap to shoot or upload
+              {busy ? "Reading the cloth…" : "No frame yet"}
             </span>
           )}
-          <input
-            type="file"
-            accept="image/*"
-            capture="environment"
-            className="hidden"
-            onChange={(e) => e.target.files?.[0] && void analyze(e.target.files[0])}
-          />
-        </label>
-        {busy && <p className="mt-4 text-center text-sm text-[var(--accent-gold)]">Reading the cloth…</p>}
+        </div>
+        {busy && (
+          <p className="mt-4 text-center text-sm text-[var(--accent-gold)]">
+            Fashion Sense is reading hue, hand, and category…
+          </p>
+        )}
         {result && (
-          <div className="mt-5 space-y-3 rounded-[24px] border border-[var(--line)] p-4">
+          <div className="mt-5 space-y-3 rounded-[24px] border border-[var(--line)] bg-[var(--glass)] p-4 backdrop-blur-xl">
+            <p className="text-[10px] uppercase tracking-[0.24em] text-[var(--text-muted)]">
+              Returned JSON · editable
+            </p>
             <div className="flex items-center gap-3">
               <span
-                className="h-10 w-10 rounded-full border border-white/20"
+                className="h-12 w-12 rounded-full border border-white/20 shadow-inner"
                 style={{ background: result.dominantHexCode }}
               />
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-[var(--text-muted)]">
+              <div className="flex-1">
+                <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
                   dominantHexCode
                 </p>
-                <p>{result.dominantHexCode}</p>
+                <Input
+                  value={result.dominantHexCode}
+                  onChange={(e) =>
+                    setResult({ ...result, dominantHexCode: e.target.value })
+                  }
+                />
               </div>
             </div>
-            <p className="text-sm">
-              <span className="text-[var(--text-muted)]">Material · </span>
-              {result.materialComposition}
-            </p>
-            <p className="text-sm">
-              <span className="text-[var(--text-muted)]">Category · </span>
-              {result.itemCategory}
-            </p>
+            <label className="block text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
+              materialComposition
+              <Input
+                className="mt-1"
+                value={result.materialComposition}
+                onChange={(e) =>
+                  setResult({ ...result, materialComposition: e.target.value })
+                }
+              />
+            </label>
+            <label className="block text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
+              itemCategory
+              <Input
+                className="mt-1"
+                value={result.itemCategory}
+                onChange={(e) => setResult({ ...result, itemCategory: e.target.value })}
+              />
+            </label>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name in closet" />
             <p className="break-all text-[11px] text-[var(--accent-teal)]">{url}</p>
             <Button className="w-full" onClick={() => void save()}>
@@ -214,16 +273,10 @@ export function NewPostFlow() {
   const [caption, setCaption] = useState("");
   const [itemId, setItemId] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  const [radar, setRadar] = useState<ConflictRadarResult | null>(null);
 
-  async function publish() {
-    if (!user || !image) {
-      await show({
-        title: "Need a frame",
-        message: "Upload a photograph before publishing.",
-        variant: "error",
-      });
-      return;
-    }
+  async function commitPublish() {
+    if (!user || !image) return;
     setBusy(true);
     const item = closet.find((c) => c.id === itemId);
     const hashtags = [...caption.matchAll(/#(\w+)/g)].map((m) => m[1].toLowerCase());
@@ -237,6 +290,9 @@ export function NewPostFlow() {
       likes: [],
       comments: [],
       createdAt: Date.now(),
+      lookHex: item?.dominantHexCode,
+      lookMaterial: item?.materialComposition,
+      lookCategory: item?.itemCategory,
       ...(item
         ? {
             shoppable: {
@@ -252,12 +308,31 @@ export function NewPostFlow() {
     });
     void profile;
     setBusy(false);
+    setRadar(null);
     await show({
       title: "Published",
       message: "Your editorial is on the desk for everyone who follows you.",
       variant: "success",
     });
     pop();
+  }
+
+  async function publish() {
+    if (!user || !image) {
+      await show({
+        title: "Need a frame",
+        message: "Upload a photograph before publishing.",
+        variant: "error",
+      });
+      return;
+    }
+    const item = closet.find((c) => c.id === itemId);
+    const scan = detectConflicts(item ? [item] : [], caption);
+    if (scan.findings.length) {
+      setRadar(scan);
+      return;
+    }
+    await commitPublish();
   }
 
   return (
@@ -313,6 +388,14 @@ export function NewPostFlow() {
           Publish editorial
         </Button>
       </div>
+      {radar && (
+        <ConflictRadarOverlay
+          radar={radar}
+          onClose={() => setRadar(null)}
+          onProceed={() => void commitPublish()}
+          proceedLabel="Publish anyway"
+        />
+      )}
     </Full>
   );
 }

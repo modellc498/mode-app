@@ -3,9 +3,11 @@
 import { Heart, Send, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
+import { FashionImg } from "@/components/FashionImg";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
+import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection } from "@/hooks/use-collection";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
@@ -22,7 +24,8 @@ export function StoryViewer({
   onClose: () => void;
 }) {
   const { user } = useAuth();
-  const { profile, push } = useAppNav();
+  const { profile, push, pop } = useAppNav();
+  const { show } = useModal();
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
   const [userIndex, setUserIndex] = useState(index);
@@ -132,6 +135,12 @@ export function StoryViewer({
       unread: 1,
     });
     setReply("");
+    await show({
+      title: "Sent to inbox",
+      message: "Your reply is a whisper in their DMs.",
+      variant: "success",
+    });
+    pop();
     push({ type: "chat", threadId: tid, peerId: peer });
   }
 
@@ -147,12 +156,18 @@ export function StoryViewer({
       createdAt: Date.now(),
       read: false,
     });
+    await show({
+      title: "Heart sent",
+      message: "They’ll see it in notifications — not as a public like.",
+      variant: "success",
+    });
   }
 
   if (!current) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black text-white">
-        <button type="button" onClick={onClose}>
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black text-white">
+        <p className="mb-4 text-sm text-white/70">This story has left the issue.</p>
+        <button type="button" onClick={onClose} className="rounded-full border border-white/30 px-4 py-2">
           Close
         </button>
       </div>
@@ -187,7 +202,7 @@ export function StoryViewer({
             />
           ) : (
              
-            <img src={current.mediaUrl} alt="" className="h-full w-full object-cover" />
+            <FashionImg src={current.mediaUrl} alt="" className="h-full w-full" />
           )}
           <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
           <div className="absolute left-0 right-0 top-0 flex gap-1 px-3 pt-3">

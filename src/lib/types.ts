@@ -54,6 +54,7 @@ export type UserProfile = {
   themePreference: ThemePreference;
   createdAt: number;
   suggested?: boolean;
+  city?: string;
 };
 
 export type ClosetItem = {
@@ -96,6 +97,9 @@ export type Post = {
   comments: Comment[];
   shoppable?: ShoppableTag;
   createdAt: number;
+  lookHex?: string;
+  lookMaterial?: string;
+  lookCategory?: string;
 };
 
 export type Story = {
@@ -158,13 +162,166 @@ export type EarningsSummary = {
   events: { id: string; label: string; amount: number; at: number }[];
 };
 
+export type OutfitLine = {
+  id: string;
+  role: string;
+  reason: string;
+};
+
+export type OutfitAlternative = {
+  score: number;
+  title: string;
+  description: string;
+  items: OutfitLine[];
+};
+
+export type WeaveIndex = "cool" | "balanced" | "cocoon";
+
 export type OutfitMatchResult = {
   description: string;
-  items: { id: string; role: string; reason: string }[];
+  items: OutfitLine[];
+  alternatives?: OutfitAlternative[];
+  score?: number;
+  weaveIndex?: WeaveIndex;
+  climateBand?: string;
+  climateNote?: string;
+  sonicNote?: string;
 };
 
 export type DigitizeResult = {
   dominantHexCode: string;
   materialComposition: string;
   itemCategory: string;
+};
+
+export type SavedOutfit = {
+  id: string;
+  userId: string;
+  name: string;
+  occasion: string;
+  itemIds: string[];
+  description: string;
+  score: number;
+  weaveIndex?: WeaveIndex;
+  climateBand?: string;
+  sonicVibe?: string;
+  createdAt: number;
+};
+
+export type AuraPairing = {
+  itemId: string;
+  name: string;
+  imageUrl: string;
+  hex: string;
+  reason: string;
+};
+
+export type AuraScore = {
+  id: string;
+  postId: string;
+  viewerId: string;
+  score: number;
+  reasons: string[];
+  complete: AuraPairing[];
+  clash: AuraPairing[];
+  updatedAt: number;
+};
+
+export type AlchemyGap = {
+  role: string;
+  note: string;
+  sourcingUrl: string;
+};
+
+export type AlchemyResult = {
+  description: string;
+  items: OutfitLine[];
+  gaps: AlchemyGap[];
+};
+
+export type ClimateEstimate = {
+  city: string;
+  band: "hot" | "mild" | "cool" | "cold";
+  label: string;
+  hour: number;
+  weaveBias: WeaveIndex;
+};
+
+export type SonicVibeId =
+  | "nocturne"
+  | "bossa"
+  | "chamber"
+  | "pulse"
+  | "rain"
+  | "salt";
+
+export type SonicPalette = {
+  vibe: SonicVibeId;
+  label: string;
+  energy: number;
+  valence: number;
+  accentHexes: string[];
+  accessoryDensity: "sparse" | "edited" | "layered";
+  note: string;
+};
+
+export type ConflictFinding = {
+  id: string;
+  severity: "soft" | "mid" | "hard";
+  kind: "pattern" | "color" | "formality";
+  title: string;
+  detail: string;
+  soften: string;
+};
+
+export type ConflictRadarResult = {
+  findings: ConflictFinding[];
+  score: number;
+};
+
+export type GarmentDna = {
+  itemId: string;
+  hexTimeline: { hex: string; at: number; note: string }[];
+  occasions: string[];
+  pairedWith: { id: string; name: string; imageUrl: string; hex: string; count: number }[];
+  provenance: { digitizedAt: number; sourcingUrl: string };
+};
+
+export type AtelierPiece = {
+  id: string;
+  itemId: string;
+  ownerId: string;
+  x: number;
+  y: number;
+  imageUrl: string;
+  name: string;
+  hex: string;
+};
+
+export type AtelierCursor = {
+  userId: string;
+  name: string;
+  x: number;
+  y: number;
+  at: number;
+};
+
+export type AtelierWhisper = {
+  id: string;
+  userId: string;
+  name: string;
+  text: string;
+  at: number;
+};
+
+export type AtelierBoard = {
+  id: string;
+  code: string;
+  hostId: string;
+  partnerId?: string;
+  partnerName?: string;
+  pieces: AtelierPiece[];
+  cursors: AtelierCursor[];
+  whispers: AtelierWhisper[];
+  updatedAt: number;
 };

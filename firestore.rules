@@ -15,6 +15,9 @@ service cloud.firestore {
     match /artifacts/{appId}/users/{userId}/closetItems/{itemId} {
       allow read, write: if isSelf(userId);
     }
+    match /artifacts/{appId}/users/{userId}/savedOutfits/{outfitId} {
+      allow read, write: if isSelf(userId);
+    }
     match /artifacts/{appId}/users/{userId}/earnings/{docId} {
       allow read, write: if isSelf(userId);
     }
@@ -53,6 +56,14 @@ service cloud.firestore {
     match /artifacts/{appId}/public/data/creators/{userId} {
       allow read: if true;
       allow write: if signedIn() && (request.auth.uid == userId || request.auth.uid != null);
+    }
+    match /artifacts/{appId}/public/data/auraScores/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn();
+    }
+    match /artifacts/{appId}/public/data/atelierBoards/{id} {
+      allow read: if signedIn();
+      allow write: if signedIn();
     }
   }
 }
