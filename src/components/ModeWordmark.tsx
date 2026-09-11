@@ -1,4 +1,46 @@
+import { useId } from "react";
 import { cn } from "@/lib/utils";
+
+function ModeIris() {
+  const uid = useId().replace(/:/g, "");
+  return (
+    <svg viewBox="0 0 36 36" className="mode-iris" aria-hidden>
+      <defs>
+        <linearGradient id={`${uid}-ring`} x1="10%" y1="0%" x2="90%" y2="100%">
+          <stop offset="0%" stopColor="#e8e2d6" />
+          <stop offset="42%" stopColor="#c9a227" />
+          <stop offset="100%" stopColor="#8a8070" />
+        </linearGradient>
+        <radialGradient id={`${uid}-glass`} cx="34%" cy="30%" r="70%">
+          <stop offset="0%" stopColor="rgba(246,243,238,0.4)" />
+          <stop offset="55%" stopColor="rgba(30,77,183,0.14)" />
+          <stop offset="100%" stopColor="rgba(12,12,14,0.48)" />
+        </radialGradient>
+      </defs>
+      <circle cx="18" cy="18" r="13.05" fill={`url(#${uid}-glass)`} />
+      <g className="mode-iris-leaves">
+        {Array.from({ length: 6 }, (_, i) => (
+          <path
+            key={i}
+            className="mode-iris-blade"
+            d="M18 18 L18 5.15 Q24.9 6.35 29.85 12.15 Z"
+            transform={`rotate(${i * 60} 18 18)`}
+          />
+        ))}
+      </g>
+      <circle
+        className="mode-iris-ring"
+        cx="18"
+        cy="18"
+        r="15.55"
+        fill="none"
+        stroke={`url(#${uid}-ring)`}
+        strokeWidth="2.2"
+      />
+      <circle className="mode-iris-spark" cx="18" cy="18" r="1.1" />
+    </svg>
+  );
+}
 
 export function ModeWordmark({
   size = "md",
@@ -10,16 +52,16 @@ export function ModeWordmark({
   sheen?: boolean;
 }) {
   const scale = {
-    sm: "text-[15px] tracking-[0.42em]",
-    md: "text-[22px] tracking-[0.38em]",
-    lg: "text-[34px] tracking-[0.34em]",
-    hero: "text-[48px] tracking-[0.32em] sm:text-[56px]",
+    sm: "text-[15px] tracking-[0.34em]",
+    md: "text-[22px] tracking-[0.3em]",
+    lg: "text-[34px] tracking-[0.26em]",
+    hero: "text-[48px] tracking-[0.24em] sm:text-[56px]",
   }[size];
 
   return (
     <span
       className={cn(
-        "mode-wordmark relative inline-flex items-baseline select-none",
+        "mode-wordmark relative inline-flex items-center select-none",
         scale,
         sheen && "mode-sheen",
         className,
@@ -27,7 +69,9 @@ export function ModeWordmark({
       aria-label="MODE"
     >
       <span className="mode-letter mode-m">M</span>
-      <span className="mode-letter mode-o">O</span>
+      <span className="mode-letter mode-o">
+        <ModeIris />
+      </span>
       <span className="mode-letter mode-d">D</span>
       <span className="mode-letter mode-e">E</span>
     </span>

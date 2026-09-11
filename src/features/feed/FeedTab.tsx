@@ -4,7 +4,6 @@ import { Heart, MessageCircle, Send, ShoppingBag, Sparkles } from "lucide-react"
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
-import { ModeMark } from "@/components/ModeMark";
 import { ModeWordmark } from "@/components/ModeWordmark";
 import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
 import { ColorScanner } from "@/components/ColorScanner";
@@ -220,18 +219,9 @@ export function FeedTab() {
     <div className="relative pb-28">
       <StoryGhostLayer />
       <header className="desk-masthead relative z-10">
-        <div className="desk-masthead-meta">
-          <span>Vol. I</span>
-          <span className="desk-rule" />
-          <span>The issue</span>
-        </div>
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <ModeWordmark size="sm" />
-            <h1 className="desk-title">The Desk</h1>
-          </div>
-          <ModeMark size={52} className="desk-mark" />
-        </div>
+        <h1 className="desk-wordmark">
+          <ModeWordmark size="md" />
+        </h1>
       </header>
       <div className="relative z-10">
         <StoryTray />
