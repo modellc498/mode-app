@@ -8,6 +8,7 @@ import type {
   Relationship,
   SavedOutfit,
   Story,
+  StoryClock,
   StyleTag,
   ThreadMeta,
   UserProfile,
@@ -491,7 +492,7 @@ export const SEED_STORIES: Story[] = [
     userId: DEMO_USER_ID,
     mediaUrl: clip("atelier"),
     mediaType: "video",
-    createdAt: now - 1200000,
+    createdAt: now - 400000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: ["creator-luna"],
   },
@@ -504,6 +505,20 @@ export const SEED_STORIES: Story[] = [
     expiresAt: now + STORY_TTL_MS,
     viewedBy: [],
   },
+];
+
+function clockSeed(userId: string, storyId: string): StoryClock {
+  return { userId, storyId, epoch: Date.now() - 1200, durationMs: 0 };
+}
+
+export const SEED_CLOCKS: StoryClock[] = [
+  clockSeed(DEMO_USER_ID, "story-demo-1"),
+  clockSeed("creator-luna", "story-luna-2"),
+  clockSeed("creator-neon", "story-neon-1"),
+  clockSeed("creator-silk", "story-silk-1"),
+  clockSeed("creator-noir", "story-noir-1"),
+  clockSeed("creator-coast", "story-coast-1"),
+  clockSeed("creator-chrome", "story-chrome-1"),
 ];
 
 export const SEED_RELATIONSHIPS: Relationship[] = [

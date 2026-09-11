@@ -14,7 +14,7 @@ npm run dev
 
 Dev server: [http://127.0.0.1:43123](http://127.0.0.1:43123)
 
-Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v5`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4` so Feed, Stories, and Profile never show broken placeholders.
+Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v6`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4` so Feed, Stories, and Profile never show broken placeholders.
 
 Email signup still shows the non-dismissible **Pending Verification** gate (use “Open demo verification letter”).
 
@@ -84,7 +84,9 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 
 ## What changed in this pass
 
-- Real fashion photos (`/looks/*.jpg`) and demo story MP4s (`/stories/*.mp4`); demo store `mode-demo-db-v5`.
+- Real fashion photos (`/looks/*.jpg`) and demo story MP4s (`/stories/*.mp4`); demo store `mode-demo-db-v6`.
+- One story clock: upload once (Create / Your Story / Profile) and Feed tray + Profile theater play the same item at the same offset; fullscreen resumes the shared position.
+- Couture-tech chrome: engraved tab rail, magazine Desk masthead, asymmetric story tiles, editorial pages — not a social-app clone.
 - Storybook page-turn with translucent veil / chroma / ink-bleed between users.
 - Header-only stories: muted tile + ghost playback; fullscreen watch mode.
 - Transparent logo mark; redesigned MODE wordmark.

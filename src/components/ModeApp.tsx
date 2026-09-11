@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ModalHost } from "@/components/ModalHost";
 import { SplashScreen, markSplashDone, splashAlreadyDone } from "@/components/SplashScreen";
 import { BottomNav } from "@/components/BottomNav";
+import { StoryClockDirector } from "@/components/StoryClockDirector";
 import { MagSpinner } from "@/components/Avatar";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { ThemeProvider, useTheme } from "@/contexts/theme-context";
@@ -96,7 +97,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
 
   return (
     <>
-    <div className="relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[var(--bg)] shadow-[0_0_80px_rgba(0,0,0,0.35)]">
+    <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden">
       {dataMode() === "demo" && demoChip && (
         <button
           type="button"
@@ -107,11 +108,16 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
         </button>
       )}
       <main className="mode-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        {tab === "feed" && <FeedTab />}
+        <div hidden={tab !== "feed"}>
+          <FeedTab />
+        </div>
         {tab === "explore" && <ExploreTab />}
         {tab === "inbox" && <InboxTab />}
-        {tab === "profile" && <ProfileTab />}
+        <div hidden={tab !== "profile"}>
+          <ProfileTab />
+        </div>
       </main>
+      <StoryClockDirector />
 
       {overlay?.type === "create" && overlay.view === "hub" && <CreateHub />}
       {overlay?.type === "create" && overlay.view === "digitize" && <DigitizeFlow />}

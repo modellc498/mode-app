@@ -6,6 +6,7 @@ import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { ModeMark } from "@/components/ModeMark";
 import { ModeWordmark } from "@/components/ModeWordmark";
+import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
 import { ColorScanner } from "@/components/ColorScanner";
 import { computeAura } from "@/lib/fashion-engine";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -53,19 +54,8 @@ function StoryGhostLayer() {
   }, [stories, following, user]);
   if (!lead) return null;
   return (
-    <div className="ghost-layer pointer-events-none absolute inset-x-0 top-0 z-0 h-[340px] overflow-hidden opacity-[0.22]">
-      {lead.mediaType === "video" ? (
-        <video
-          src={lead.mediaUrl}
-          className="h-full w-full object-cover"
-          muted
-          loop
-          playsInline
-          autoPlay
-        />
-      ) : (
-        <FashionImg src={lead.mediaUrl} alt="" className="h-full w-full" />
-      )}
+    <div className="ghost-layer pointer-events-none absolute inset-x-0 top-0 z-0 h-[360px] overflow-hidden opacity-[0.18]">
+      <SyncedStoryMedia userId={lead.userId} className="absolute inset-0" />
     </div>
   );
 }
@@ -123,21 +113,19 @@ export function StoryTray() {
   }
 
   return (
-    <div className="no-scrollbar flex gap-3 overflow-x-auto px-4 pb-2 pt-3">
-      {orderedIds.map((id) => {
+    <div className="story-rail no-scrollbar">
+      {orderedIds.map((id, i) => {
         const list = groups.map.get(id) ?? [];
         const c = creator(id);
         const unread =
           id !== user?.uid &&
           list.some((s) => !s.viewedBy?.includes(user?.uid ?? ""));
-        const lead = list[0];
-        const cover = lead?.mediaUrl || c?.photoURL || "/mode-mark.png";
         const isYou = id === user?.uid;
         return (
           <button
             key={id}
             type="button"
-            className="w-[108px] shrink-0 text-left"
+            className={cn("story-tile shrink-0 text-left", isYou && "story-tile-you")}
             onClick={() => {
               if (isYou && list.length === 0) {
                 push({ type: "create", view: "story" });
@@ -150,31 +138,26 @@ export function StoryTray() {
               push({ type: "story", userIds: withStories, index: idx });
             }}
           >
-            <div className="relative aspect-square overflow-hidden rounded-[22px] bg-[var(--bg-elevated)]">
-              {lead?.mediaType === "video" ? (
-                <video
-                  src={lead.mediaUrl}
-                  className="h-full w-full object-cover"
-                  muted
-                  loop
-                  playsInline
-                  autoPlay
+            <div className="story-tile-crop">
+              {list.length > 0 ? (
+                <SyncedStoryMedia
+                  userId={id}
+                  fallback={c?.photoURL}
+                  className="absolute inset-0"
                 />
               ) : (
-                <FashionImg src={cover} alt="" className="h-full w-full" />
-              )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
-              <span className="absolute left-2 top-2">
-                <Avatar
-                  src={c?.photoURL}
-                  name={c?.displayName || "You"}
-                  size={28}
-                  unread={unread}
+                <FashionImg
+                  src={c?.photoURL || "/looks/avery.jpg"}
+                  alt=""
+                  className="absolute inset-0 h-full w-full"
                 />
-              </span>
-              <span className="absolute bottom-2 left-2 right-2 truncate text-[10px] uppercase tracking-[0.14em] text-white">
+              )}
+              <div className="story-tile-veil" />
+              <span className="story-tile-index">{isYou ? "00" : String(i + 1).padStart(2, "0")}</span>
+              <span className="story-tile-label">
                 {isYou ? "Your Story" : c?.displayName?.split(" ")[0]}
               </span>
+              {unread && <span className="story-tile-live" />}
             </div>
           </button>
         );
@@ -228,14 +211,19 @@ export function FeedTab() {
   return (
     <div className="relative pb-28">
       <StoryGhostLayer />
-      <header className="relative z-10 flex items-center justify-between px-5 pb-1 pt-4">
-        <div>
-          <ModeWordmark size="sm" />
-          <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl tracking-[0.16em]">
-            The Desk
-          </h1>
+      <header className="desk-masthead relative z-10">
+        <div className="desk-masthead-meta">
+          <span>Vol. I</span>
+          <span className="desk-rule" />
+          <span>The issue</span>
         </div>
-        <ModeMark size={44} className="h-11 w-11" />
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <ModeWordmark size="sm" />
+            <h1 className="desk-title">The Desk</h1>
+          </div>
+          <ModeMark size={52} className="desk-mark" />
+        </div>
       </header>
       <div className="relative z-10">
         <StoryTray />
@@ -246,7 +234,7 @@ export function FeedTab() {
           body="Follow houses in Explore or onboarding. The desk only prints people you follow."
         />
       ) : (
-        <div className="space-y-8 px-4 pt-2">
+        <div className="editorial-stack px-4 pt-3">
           {feed.map((post) => (
             <PostCard
               key={post.id}
@@ -322,22 +310,24 @@ function PostCard({
   void myName;
   void myPhoto;
   return (
-    <article className="overflow-hidden rounded-[28px] border border-[var(--line)] bg-[var(--bg-elevated)]">
+    <article className="editorial-page">
       <button
         type="button"
         onClick={onOpenUser}
-        className="flex w-full items-center gap-3 px-4 py-3 text-left"
+        className="editorial-byline"
       >
         <Avatar src={author?.photoURL} name={author?.displayName || "Editor"} size={36} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm">{author?.displayName}</p>
-          <p className="text-[11px] text-[var(--text-muted)]">
+          <p className="truncate font-[family-name:var(--font-display)] text-xl leading-none tracking-tight">
+            {author?.displayName}
+          </p>
+          <p className="mt-1 text-[10px] uppercase tracking-[0.22em] text-[var(--text-muted)]">
             @{author?.handle} · {timeAgo(post.createdAt)}
           </p>
         </div>
       </button>
-      <div className="relative">
-        <FashionImg src={post.imageUrl} alt="" className="aspect-[4/5] w-full" />
+      <div className="editorial-crop">
+        <FashionImg src={post.imageUrl} alt="" className="h-full w-full" />
         <ColorScanner
           imageUrl={post.imageUrl}
           seed={post.scanHexes}
@@ -367,7 +357,7 @@ function PostCard({
           </button>
         )}
       </div>
-      <div className="px-4 py-3">
+      <div className="editorial-footer">
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => void onLike()} aria-label="Like">
             <Heart

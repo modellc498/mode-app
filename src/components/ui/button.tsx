@@ -13,7 +13,7 @@ const buttonVariants = cva(
         default:
           "bg-[var(--text)] text-[var(--bg)] hover:opacity-90 shadow-[0_10px_30px_rgba(0,0,0,0.18)]",
         accent:
-          "text-white bg-gradient-to-r from-[var(--accent-blue)] via-[var(--accent-teal)] to-[var(--accent-magenta)] hover:brightness-110",
+          "text-[#14110c] bg-[var(--accent-gold)] hover:brightness-105 shadow-[0_0_24px_rgba(201,162,39,0.22)]",
         ghost:
           "bg-transparent text-[var(--text)] hover:bg-[var(--text)]/6",
         outline:

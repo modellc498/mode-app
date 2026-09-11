@@ -32,6 +32,9 @@ export const paths = {
     `artifacts/${APP_ID}/public/data/relationships/${id}`,
   stories: () => `artifacts/${APP_ID}/public/data/stories`,
   story: (id: string) => `artifacts/${APP_ID}/public/data/stories/${id}`,
+  storyClocks: () => `artifacts/${APP_ID}/public/data/storyClocks`,
+  storyClock: (userId: string) =>
+    `artifacts/${APP_ID}/public/data/storyClocks/${userId}`,
   creators: () => `artifacts/${APP_ID}/public/data/creators`,
   creator: (uid: string) => `artifacts/${APP_ID}/public/data/creators/${uid}`,
   auraScores: () => `artifacts/${APP_ID}/public/data/auraScores`,

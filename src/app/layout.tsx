@@ -48,7 +48,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${display.variable} h-full antialiased`} data-theme="dark" suppressHydrationWarning>
-      <body className="min-h-full bg-[var(--bg)] text-[var(--text)]">{children}</body>
+      <body className="atelier-field min-h-full bg-[var(--bg)] text-[var(--text)]">{children}</body>
     </html>
   );
 }

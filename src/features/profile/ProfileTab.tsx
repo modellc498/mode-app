@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, Settings2 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,9 +13,10 @@ import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
 import { dataMode } from "@/lib/data-layer";
 import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
-import { headerReelFor } from "@/lib/seed-data";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
+import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
+import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
 import type {
@@ -32,79 +33,6 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { cn, timeAgo, uid } from "@/lib/utils";
-
-type HeaderClip = { url: string; type: "video" | "image" };
-
-function ProfileHeaderStage({
-  clips,
-  fallbackPhoto,
-}: {
-  clips: HeaderClip[];
-  fallbackPhoto?: string | null;
-}) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [index, setIndex] = useState(0);
-  const current = clips[index];
-
-  useEffect(() => {
-    const node = videoRef.current;
-    if (!node || current?.type !== "video") return;
-    node.muted = true;
-    node.playsInline = true;
-    const play = () => {
-      void node.play().catch(() => undefined);
-    };
-    play();
-    node.addEventListener("canplay", play);
-    return () => node.removeEventListener("canplay", play);
-  }, [current?.url, current?.type]);
-
-  useEffect(() => {
-    if (!current || current.type === "video") return;
-    if (clips.length < 2) return;
-    const id = window.setTimeout(() => {
-      setIndex((n) => (n + 1) % clips.length);
-    }, 5600);
-    return () => window.clearTimeout(id);
-  }, [current, clips.length]);
-
-  if (!current) {
-    return (
-      <FashionImg
-        src={fallbackPhoto}
-        alt=""
-        className="absolute inset-0 h-full w-full"
-      />
-    );
-  }
-
-  if (current.type === "video") {
-    return (
-      <video
-        ref={videoRef}
-        key={current.url}
-        src={current.url}
-        poster={fallbackPhoto || undefined}
-        className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-        muted
-        playsInline
-        autoPlay
-        loop={clips.length === 1}
-        preload="auto"
-        data-profile-header-video="1"
-        onEnded={() => setIndex((n) => (n + 1) % clips.length)}
-      />
-    );
-  }
-
-  return (
-    <FashionImg
-      src={current.url}
-      alt=""
-      className="absolute inset-0 h-full w-full"
-    />
-  );
-}
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
@@ -124,31 +52,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const [seg, setSeg] = useState<"editorials" | "closet">("editorials");
-  const headerClips = useMemo(() => {
-    const now = Date.now();
-    const mineStories = stories
-      .filter((s) => s.userId === viewingId)
-      .sort((a, b) => b.createdAt - a.createdAt);
-    const live = mineStories.filter((s) => s.expiresAt > now);
-    const pool = live.length ? live : mineStories;
-    const seen = new Set<string>();
-    const items: { url: string; type: "video" | "image" }[] = [];
-    const add = (url?: string | null, type: "video" | "image" = "video") => {
-      if (!url || seen.has(url)) return;
-      seen.add(url);
-      items.push({ url, type });
-    };
-    for (const s of pool) {
-      if (s.mediaType === "video") add(s.mediaUrl, "video");
-    }
-    add(person?.headerMediaUrl, person?.headerMediaType ?? "video");
-    add(headerReelFor(viewingId), "video");
-    for (const s of pool) {
-      if (s.mediaType !== "video") add(s.mediaUrl, "image");
-    }
-    return items;
-  }, [stories, viewingId, person?.headerMediaUrl, person?.headerMediaType]);
-  const hasLiveMedia = headerClips.length > 0;
+  const hasLiveMedia = liveStoriesFor(stories, viewingId).length > 0;
 
   const mine = posts.filter((p) => p.userId === viewingId);
   const followers = rels.filter((r) => r.followingId === viewingId);
@@ -167,7 +71,12 @@ export function ProfileTab({ userId }: { userId?: string }) {
   return (
     <div className={cn("pb-28", userId && "absolute inset-0 z-40 overflow-y-auto bg-[var(--bg)]")}>
       <div className="profile-stage relative isolate min-h-[340px] overflow-hidden">
-        <ProfileHeaderStage clips={headerClips} fallbackPhoto={person.photoURL} />
+        <SyncedStoryMedia
+          userId={viewingId}
+          fallback={person.photoURL}
+          theater
+          className="pointer-events-none absolute inset-0"
+        />
         <div className="profile-scrim absolute inset-0" />
         <header className="relative z-10 px-5 pt-4 pb-6" style={{ color: "var(--profile-ink)" }}>
         <div className="flex items-start justify-between gap-3">

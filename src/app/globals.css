@@ -1,28 +1,32 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #f6f3ee;
-  --bg-elevated: #fffcf8;
-  --text: #141414;
-  --text-muted: #6b6560;
-  --line: rgba(20, 20, 20, 0.1);
-  --glass: rgba(255, 252, 248, 0.62);
-  --glass-strong: rgba(255, 252, 248, 0.78);
+  --bg: #efe8dc;
+  --bg-elevated: #f7f1e8;
+  --text: #12110f;
+  --text-muted: #6a635a;
+  --line: rgba(18, 17, 15, 0.12);
+  --glass: rgba(247, 241, 232, 0.58);
+  --glass-strong: rgba(250, 246, 238, 0.78);
+  --metal: linear-gradient(160deg, #f4efe6, #c8c0b2 42%, #ece6db 70%, #b9b0a0);
   --accent-blue: #1e4db7;
   --accent-teal: #2ec4b6;
-  --accent-gold: #e8b84a;
+  --accent-gold: #c9a227;
   --accent-orange: #f26a3a;
   --accent-magenta: #e23e8c;
+  --jewel: rgba(201, 162, 39, 0.55);
 }
 
 html[data-theme="dark"] {
-  --bg: #0b0b0c;
-  --bg-elevated: #141416;
-  --text: #f5f5f2;
-  --text-muted: #a3a29e;
-  --line: rgba(255, 255, 255, 0.1);
-  --glass: rgba(18, 18, 20, 0.55);
-  --glass-strong: rgba(16, 16, 18, 0.72);
+  --bg: #070708;
+  --bg-elevated: #101012;
+  --text: #f3efe6;
+  --text-muted: #9a958c;
+  --line: rgba(243, 239, 230, 0.1);
+  --glass: rgba(16, 16, 18, 0.52);
+  --glass-strong: rgba(12, 12, 14, 0.78);
+  --metal: linear-gradient(160deg, #2a2a2e, #0c0c0e 45%, #3a3834 78%, #161618);
+  --jewel: rgba(201, 162, 39, 0.45);
 }
 
 html,
@@ -516,4 +520,273 @@ html[data-theme="dark"] .profile-scrim {
   to {
     opacity: 1;
   }
+}
+
+/* ——— Futuristic Prada / fashion OS ——— */
+
+.atelier-field {
+  background:
+    radial-gradient(900px 520px at 12% 0%, rgba(30, 77, 183, 0.07), transparent 50%),
+    radial-gradient(700px 480px at 100% 80%, rgba(201, 162, 39, 0.06), transparent 46%),
+    var(--bg);
+}
+
+html[data-theme="dark"] .atelier-field {
+  background:
+    radial-gradient(80% 50% at 50% -10%, rgba(30, 77, 183, 0.16), transparent 50%),
+    radial-gradient(60% 40% at 100% 100%, rgba(226, 62, 140, 0.08), transparent 46%),
+    linear-gradient(180deg, #08080a, #0b0b0c);
+}
+
+.mode-shell {
+  background: var(--bg);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 40px 120px rgba(0, 0, 0, 0.28);
+}
+
+.mode-shell::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+  mix-blend-mode: overlay;
+}
+
+.desk-masthead {
+  padding: 1.35rem 1.25rem 0.35rem;
+}
+
+.desk-masthead-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.85rem;
+  font-size: 9px;
+  letter-spacing: 0.34em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.desk-rule {
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+}
+
+.desk-title {
+  margin-top: 0.15rem;
+  font-family: var(--font-display), serif;
+  font-size: 3.15rem;
+  font-weight: 300;
+  font-style: italic;
+  letter-spacing: -0.03em;
+  line-height: 0.9;
+}
+
+.desk-mark {
+  height: 3.1rem;
+  width: 3.1rem;
+  opacity: 0.92;
+  filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.18));
+}
+
+.story-rail {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.7rem;
+  overflow-x: auto;
+  padding: 0.85rem 1.15rem 0.4rem;
+}
+
+.story-tile {
+  width: 92px;
+}
+
+.story-tile-you {
+  width: 124px;
+}
+
+.story-tile-crop {
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--line);
+  clip-path: polygon(0 0, 100% 4%, 100% 100%, 0 96%);
+}
+
+.story-tile-you .story-tile-crop {
+  aspect-ratio: 4 / 5;
+  clip-path: polygon(0 6%, 100% 0, 100% 94%, 0 100%);
+}
+
+.story-tile-veil {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 40%, rgba(0, 0, 0, 0.55));
+}
+
+.story-tile-index {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  font-size: 8px;
+  letter-spacing: 0.22em;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.story-tile-label {
+  position: absolute;
+  right: 7px;
+  bottom: 8px;
+  left: 7px;
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fff;
+}
+
+.story-tile-live {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: 5px;
+  width: 5px;
+  border-radius: 99px;
+  background: var(--accent-gold);
+  box-shadow: 0 0 8px var(--jewel);
+}
+
+.editorial-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2.75rem;
+}
+
+.editorial-page {
+  background: transparent;
+}
+
+.editorial-byline {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.85rem;
+  padding: 0 0.15rem 0.7rem;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.editorial-crop {
+  position: relative;
+  margin-top: 0.85rem;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  clip-path: polygon(0 0, 100% 0, 100% 97%, 8% 100%, 0 92%);
+}
+
+.editorial-page:nth-child(even) .editorial-crop {
+  aspect-ratio: 5 / 6;
+  clip-path: polygon(0 3%, 100% 0, 100% 100%, 0 97%);
+}
+
+.editorial-footer {
+  padding: 0.85rem 0.1rem 0;
+}
+
+.mode-tabrail {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: end;
+  padding: 0.45rem 0.55rem 0.4rem;
+  background: var(--glass-strong);
+  backdrop-filter: blur(22px) saturate(1.1);
+  -webkit-backdrop-filter: blur(22px) saturate(1.1);
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  box-shadow:
+    0 16px 40px rgba(0, 0, 0, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  clip-path: polygon(3% 0, 97% 0, 100% 70%, 97% 100%, 3% 100%, 0 70%);
+}
+
+.mode-tab {
+  position: relative;
+  display: flex;
+  min-height: 48px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.15rem;
+  color: var(--text-muted);
+  transition: color 0.45s ease, letter-spacing 0.45s ease;
+}
+
+.mode-tab-mark {
+  font-family: var(--font-display), serif;
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  opacity: 0.55;
+}
+
+.mode-tab-label {
+  font-size: 8px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.mode-tab.is-active {
+  color: var(--text);
+}
+
+.mode-tab.is-active .mode-tab-mark {
+  opacity: 1;
+}
+
+.mode-tab.is-active::after {
+  content: "";
+  position: absolute;
+  bottom: 2px;
+  left: 28%;
+  right: 28%;
+  height: 1px;
+  background: var(--accent-gold);
+  box-shadow: 0 0 8px var(--jewel);
+}
+
+.mode-tab-create .mode-tab-mark {
+  display: flex;
+  height: 28px;
+  width: 28px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--accent-gold) 70%, transparent);
+  color: var(--accent-gold);
+  font-size: 16px;
+  letter-spacing: 0;
+  opacity: 1;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.mode-tab-create.is-active .mode-tab-mark {
+  background: color-mix(in srgb, var(--accent-gold) 18%, transparent);
+  box-shadow: 0 0 16px var(--jewel);
+}
+
+.mode-tab-dot {
+  position: absolute;
+  top: 4px;
+  right: 18%;
+  height: 5px;
+  width: 5px;
+  border-radius: 99px;
+  background: var(--accent-gold);
+}
+
+.profile-stage h1 {
+  font-size: 2.65rem;
+  font-weight: 300;
+  letter-spacing: -0.03em;
 }

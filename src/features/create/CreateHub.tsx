@@ -11,6 +11,7 @@ import { useLiveCollection } from "@/hooks/use-collection";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { STORY_TTL_MS } from "@/lib/constants";
 import { getDataLayer } from "@/lib/data-layer";
+import { publishStory } from "@/lib/story-sync";
 import { detectConflicts } from "@/lib/fashion-engine";
 import { paths } from "@/lib/paths";
 import type { ClosetItem, ConflictRadarResult, DigitizeResult } from "@/lib/types";
@@ -417,20 +418,10 @@ export function NewStoryFlow() {
       });
       return;
     }
-    const id = uid("story");
-    const now = Date.now();
-    await getDataLayer().setDoc(paths.story(id), {
-      id,
-      userId: user.uid,
-      mediaUrl: media.url,
-      mediaType: media.type,
-      createdAt: now,
-      expiresAt: now + STORY_TTL_MS,
-      viewedBy: [user.uid],
-    });
+    await publishStory(user.uid, media, STORY_TTL_MS);
     await show({
       title: "Story live",
-      message: "It expires in 24 hours and syncs with Your Story on Profile.",
+      message: "The same page is now on Your Story and the Profile theater — one clock.",
       variant: "success",
     });
     pop();

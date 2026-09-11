@@ -5,6 +5,7 @@ import {
   DEMO_PROFILE,
   DEMO_SAVED_OUTFITS,
   HEADER_REELS,
+  SEED_CLOCKS,
   SEED_POSTS,
   SEED_RELATIONSHIPS,
   SEED_STORIES,
@@ -16,7 +17,7 @@ import { paths } from "./paths";
 import { uid } from "./utils";
 import type { Constraint, DataLayer, Doc, Unsub } from "./data-types";
 
-const LS_KEY = "mode-demo-db-v5";
+const LS_KEY = "mode-demo-db-v6";
 
 type Store = Record<string, Record<string, unknown>>;
 
@@ -143,6 +144,7 @@ function seedIfNeeded() {
   write(paths.profile(DEMO_USER_ID), { ...DEMO_PROFILE });
   for (const p of SEED_POSTS) write(paths.post(p.id), { ...p });
   for (const s of SEED_STORIES) write(paths.story(s.id), { ...s });
+  for (const c of SEED_CLOCKS) write(paths.storyClock(c.userId), { ...c }, true, false);
   for (const r of SEED_RELATIONSHIPS) write(paths.relationship(r.id), { ...r });
   for (const item of DEMO_CLOSET) write(paths.closetItem(DEMO_USER_ID, item.id), { ...item });
   for (const o of DEMO_SAVED_OUTFITS)
@@ -186,6 +188,11 @@ function hydrateHeaderReels() {
     const exp = Number((data as { expiresAt?: number }).expiresAt);
     if (Number.isFinite(exp) && exp < Date.now() + 60 * 60 * 1000) {
       write(path, { expiresAt: fresh }, true, false);
+    }
+  }
+  for (const c of SEED_CLOCKS) {
+    if (!store[paths.storyClock(c.userId)]) {
+      write(paths.storyClock(c.userId), { ...c, epoch: Date.now() - 800 }, true, false);
     }
   }
   save(store);

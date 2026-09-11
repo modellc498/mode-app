@@ -9,23 +9,47 @@ import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection } from "@/hooks/use-collection";
+import { useStoryClock } from "@/hooks/use-story-clock";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
+import { clockOffset, reportClockDuration, startClock } from "@/lib/story-sync";
 import { threadIdFor, uid } from "@/lib/utils";
 import type { Story, UserProfile } from "@/lib/types";
 
 function StoryMedia({
   story,
   muted,
+  seekMs,
+  clock,
   onEnded,
 }: {
   story: Story;
   muted?: boolean;
+  seekMs?: number;
+  clock?: { userId: string; storyId: string; epoch: number; durationMs: number } | null;
   onEnded?: () => void;
 }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || story.mediaType !== "video") return;
+    const apply = () => {
+      if (clock) void reportClockDuration(clock, (node.duration || 0) * 1000);
+      if (seekMs != null && node.duration > 0) {
+        const t = Math.min(seekMs / 1000, Math.max(0, node.duration - 0.05));
+        if (Math.abs(node.currentTime - t) > 0.25) node.currentTime = t;
+      }
+      void node.play().catch(() => undefined);
+    };
+    apply();
+    node.addEventListener("loadedmetadata", apply);
+    return () => node.removeEventListener("loadedmetadata", apply);
+  }, [story.id, seekMs, clock, story.mediaType]);
+
   if (story.mediaType === "video") {
     return (
       <video
+        ref={ref}
         key={story.id}
         src={story.mediaUrl}
         className="h-full w-full object-cover"
@@ -74,8 +98,19 @@ export function StoryViewer({
   }, [stories]);
 
   const uidAt = userIds[userIndex];
+  const { clock } = useStoryClock(uidAt);
   const list = groups.get(uidAt) ?? [];
   const current = list[storyIndex];
+  const seekMs = clock && current && clock.storyId === current.id
+    ? clockOffset(clock).offsetMs
+    : 0;
+
+  useEffect(() => {
+    if (!clock) return;
+    const i = list.findIndex((s) => s.id === clock.storyId);
+    if (i >= 0 && i !== storyIndex) setStoryIndex(i);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clock?.storyId, uidAt]);
   const author =
     creators.find((c) => c.userId === uidAt) ??
     (uidAt === user?.uid ? profile : null);
@@ -90,7 +125,9 @@ export function StoryViewer({
     if (flipping.current) return;
     if (dir === 1) {
       if (storyIndex + 1 < list.length) {
+        const next = list[storyIndex + 1];
         setStoryIndex((n) => n + 1);
+        if (next && uidAt) void startClock(uidAt, next.id, next.mediaType === "image" ? 5500 : 0);
         return;
       }
       if (userIndex + 1 < userIds.length) {
@@ -105,7 +142,9 @@ export function StoryViewer({
       } else onClose();
     } else {
       if (storyIndex > 0) {
+        const prev = list[storyIndex - 1];
         setStoryIndex((n) => n - 1);
+        if (prev && uidAt) void startClock(uidAt, prev.id, prev.mediaType === "image" ? 5500 : 0);
         return;
       }
       if (userIndex > 0) {
@@ -235,7 +274,13 @@ export function StoryViewer({
           </div>
         )}
         <div className="magazine-page relative h-full w-full overflow-hidden bg-black">
-          <StoryMedia story={current} muted={muted} onEnded={() => go(1)} />
+          <StoryMedia
+            story={current}
+            muted={muted}
+            seekMs={seekMs}
+            clock={clock}
+            onEnded={() => go(1)}
+          />
           <div className="page-veil" />
           <div className="page-chroma" />
           <div className="page-ink" />

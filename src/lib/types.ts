@@ -115,6 +115,14 @@ export type Story = {
   viewedBy: string[];
 };
 
+/** Shared playback clock — Feed tray and Profile header slave to this. */
+export type StoryClock = {
+  userId: string;
+  storyId: string;
+  epoch: number;
+  durationMs: number;
+};
+
 export type Relationship = {
   id: string;
   followerId: string;

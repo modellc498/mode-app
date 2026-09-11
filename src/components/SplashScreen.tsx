@@ -107,7 +107,7 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
           <ModeWordmark size="lg" />
         </div>
         <p className="mt-3 text-[11px] uppercase tracking-[0.42em] text-white/40">
-          Matching Outfit Design Engine
+          Atelier OS · Twenty Thirty
         </p>
         <p className="mt-10 text-[10px] uppercase tracking-[0.32em] text-white/35">
           Tap to enter
