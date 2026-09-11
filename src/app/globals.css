@@ -574,23 +574,47 @@ html[data-theme="dark"] .profile-scrim {
 }
 
 .profile-halo {
+  --halo-inset: 4px;
   --profile-halo-well: var(--bg-elevated);
   position: relative;
-  display: inline-flex;
+  display: inline-block;
+  box-sizing: border-box;
   flex-shrink: 0;
+  border-radius: 50%;
+  overflow: visible;
+  vertical-align: middle;
+}
+
+.profile-halo.is-idle {
+  --halo-inset: 3px;
+}
+
+.profile-halo.is-compact {
+  --halo-inset: 2.5px;
 }
 
 .profile-halo-ring {
   position: absolute;
   inset: 0;
-  border-radius: 999px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  pointer-events: none;
   background: linear-gradient(
     160deg,
     rgba(255, 255, 255, 0.42),
     rgba(180, 176, 168, 0.55) 45%,
     rgba(40, 38, 34, 0.28)
   );
-  box-shadow: none;
+  -webkit-mask-image: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--halo-inset)),
+    #000 calc(100% - var(--halo-inset) + 0.6px)
+  );
+  mask-image: radial-gradient(
+    farthest-side,
+    transparent calc(100% - var(--halo-inset)),
+    #000 calc(100% - var(--halo-inset) + 0.6px)
+  );
   animation: none;
 }
 
@@ -604,47 +628,33 @@ html[data-theme="dark"] .profile-scrim {
     #e23e8c 288deg,
     #1e4db7 360deg
   );
+  transform-origin: 50% 50%;
   animation: profileHaloSpin 3.6s linear infinite;
-  box-shadow:
-    0 0 12px rgba(30, 77, 183, 0.5),
-    0 0 22px rgba(226, 62, 140, 0.32),
-    0 0 18px rgba(232, 184, 74, 0.22);
 }
 
-.profile-halo-ring::after {
-  content: "";
-  position: absolute;
-  inset: 5px;
-  border-radius: inherit;
-  background: var(--profile-halo-well);
-}
-
-.profile-halo.is-idle .profile-halo-ring::after {
-  inset: 3px;
-}
-
-.profile-halo.is-compact .profile-halo-ring::after {
-  inset: 2px;
-}
-
-.profile-halo.is-compact .profile-halo-photo {
-  inset: 3.5px;
+.profile-halo.is-live {
+  filter:
+    drop-shadow(0 0 6px rgba(30, 77, 183, 0.45))
+    drop-shadow(0 0 10px rgba(226, 62, 140, 0.28));
 }
 
 .profile-halo-photo {
   position: absolute;
-  inset: 8px;
-  z-index: 1;
-  height: auto;
-  width: auto;
-  border-radius: 999px;
+  box-sizing: border-box;
+  top: var(--halo-inset);
+  left: var(--halo-inset);
+  width: calc(100% - 2 * var(--halo-inset));
+  height: calc(100% - 2 * var(--halo-inset));
+  border-radius: 50%;
   object-fit: cover;
+  z-index: 1;
 }
 
 .profile-halo-fallback {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   background: var(--profile-halo-well);
   color: var(--profile-ink);
   font-size: 13px;

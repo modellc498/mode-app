@@ -27,7 +27,7 @@ export function ProfileHalo({
         live ? "is-live" : "is-idle",
         size < 40 && "is-compact",
       )}
-      style={{ width: size, height: size }}
+      style={{ width: size, height: size, boxSizing: "border-box" }}
     >
       <span className="profile-halo-ring" aria-hidden />
       {src && !broken ? (
