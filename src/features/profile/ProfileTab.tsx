@@ -70,7 +70,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
 
   return (
     <div className={cn("pb-28", userId && "absolute inset-0 z-40 overflow-y-auto bg-[var(--bg)]")}>
-      <div className="profile-stage relative isolate min-h-[340px] overflow-hidden">
+      <div className="profile-stage relative isolate overflow-hidden">
         <SyncedStoryMedia
           userId={viewingId}
           fallback={person.photoURL}
@@ -78,11 +78,11 @@ export function ProfileTab({ userId }: { userId?: string }) {
           className="pointer-events-none absolute inset-0"
         />
         <div className="profile-scrim absolute inset-0" />
-        <header className="relative z-10 px-5 pt-4 pb-6" style={{ color: "var(--profile-ink)" }}>
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+        <header className="relative z-10 px-4 pt-3 pb-3" style={{ color: "var(--profile-ink)" }}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             {userId && (
-              <button type="button" onClick={pop} aria-label="Back" className="mt-1">
+              <button type="button" onClick={pop} aria-label="Back" className="mt-0.5">
                 <ChevronLeft />
               </button>
             )}
@@ -95,7 +95,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 src={person.photoURL}
                 name={person.displayName}
                 live={hasLiveMedia}
-                size={96}
+                size={56}
               />
             </button>
           </div>
@@ -115,24 +115,24 @@ export function ProfileTab({ userId }: { userId?: string }) {
             </div>
           )}
         </div>
-        <div className="mt-5 min-w-0">
-            <h1 className="truncate font-[family-name:var(--font-display)] text-3xl tracking-tight">
+        <div className="mt-2 min-w-0">
+            <h1 className="truncate font-[family-name:var(--font-display)] text-2xl tracking-tight">
               {person.displayName}
             </h1>
-            <p className="truncate text-xs" style={{ color: "var(--profile-ink-muted)" }}>
+            <p className="truncate text-[11px]" style={{ color: "var(--profile-ink-muted)" }}>
               @{person.handle}
             </p>
             <p
-              className="mt-1 break-all font-mono text-[11px]"
+              className="mt-0.5 break-all font-mono text-[10px]"
               style={{ color: "var(--profile-ink-soft)" }}
             >
               userId {person.userId}
             </p>
         </div>
-        <p className="mt-4 text-sm leading-relaxed" style={{ color: "var(--profile-ink-muted)" }}>
+        <p className="mt-1.5 text-[13px] leading-snug" style={{ color: "var(--profile-ink-muted)" }}>
           {person.bio}
         </p>
-        <div className="mt-4 flex gap-6 text-sm">
+        <div className="mt-2 flex gap-4 text-sm">
           <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}>
             <span className="text-lg">{followers.length}</span>
             <span className="ml-1" style={{ color: "var(--profile-ink-soft)" }}>Followers</span>
@@ -147,7 +147,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
           </span>
         </div>
         {person.styleTags?.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-1.5">
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
             {person.styleTags.map((t) => (
               <span
                 key={t}
@@ -164,7 +164,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
         )}
         {!isOwner && user && (
           <Button
-            className="mt-4 w-full"
+            className="mt-2 w-full"
             variant={iFollow ? "outline" : "accent"}
             onClick={async () => {
               const id = `${user.uid}__${viewingId}`;
