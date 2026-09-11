@@ -4,6 +4,9 @@ import { Heart, MessageCircle, Send, ShoppingBag, Sparkles } from "lucide-react"
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
+import { ModeMark } from "@/components/ModeMark";
+import { ModeWordmark } from "@/components/ModeWordmark";
+import { ColorScanner } from "@/components/ColorScanner";
 import { computeAura } from "@/lib/fashion-engine";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/ui/button";
@@ -26,6 +29,46 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { cn, timeAgo, uid } from "@/lib/utils";
+
+function StoryGhostLayer() {
+  const { user } = useAuth();
+  const { docs: stories } = useLiveCollection<Story>(paths.stories());
+  const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
+  const following = useMemo(() => {
+    const s = new Set(
+      rels.filter((r) => r.followerId === user?.uid).map((r) => r.followingId),
+    );
+    if (user) s.add(user.uid);
+    return s;
+  }, [rels, user]);
+  const lead = useMemo(() => {
+    const now = Date.now();
+    return stories.find(
+      (st) =>
+        st.expiresAt > now &&
+        following.has(st.userId) &&
+        st.mediaType === "video" &&
+        st.userId !== user?.uid,
+    ) ?? stories.find((st) => st.expiresAt > now && following.has(st.userId));
+  }, [stories, following, user]);
+  if (!lead) return null;
+  return (
+    <div className="ghost-layer pointer-events-none absolute inset-x-0 top-0 z-0 h-[340px] overflow-hidden opacity-[0.22]">
+      {lead.mediaType === "video" ? (
+        <video
+          src={lead.mediaUrl}
+          className="h-full w-full object-cover"
+          muted
+          loop
+          playsInline
+          autoPlay
+        />
+      ) : (
+        <FashionImg src={lead.mediaUrl} alt="" className="h-full w-full" />
+      )}
+    </div>
+  );
+}
 
 export function StoryTray() {
   const { user, profile } = { ...useAuth(), ...useAppNav() };
@@ -87,7 +130,8 @@ export function StoryTray() {
         const unread =
           id !== user?.uid &&
           list.some((s) => !s.viewedBy?.includes(user?.uid ?? ""));
-        const cover = list[0]?.mediaUrl || c?.photoURL || "/mode-logo.png";
+        const lead = list[0];
+        const cover = lead?.mediaUrl || c?.photoURL || "/mode-mark.png";
         const isYou = id === user?.uid;
         return (
           <button
@@ -107,8 +151,18 @@ export function StoryTray() {
             }}
           >
             <div className="relative aspect-square overflow-hidden rounded-[22px] bg-[var(--bg-elevated)]">
-              { }
-              <FashionImg src={cover} alt="" className="h-full w-full" />
+              {lead?.mediaType === "video" ? (
+                <video
+                  src={lead.mediaUrl}
+                  className="h-full w-full object-cover"
+                  muted
+                  loop
+                  playsInline
+                  autoPlay
+                />
+              ) : (
+                <FashionImg src={cover} alt="" className="h-full w-full" />
+              )}
               <div className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
               <span className="absolute left-2 top-2">
                 <Avatar
@@ -172,18 +226,20 @@ export function FeedTab() {
   if (!ready || !relReady) return <MagSpinner />;
 
   return (
-    <div className="pb-28">
-      <header className="flex items-center justify-between px-5 pb-1 pt-4">
+    <div className="relative pb-28">
+      <StoryGhostLayer />
+      <header className="relative z-10 flex items-center justify-between px-5 pb-1 pt-4">
         <div>
-          <p className="text-[10px] uppercase tracking-[0.38em] text-[var(--text-muted)]">
-            MODE
-          </p>
-          <h1 className="text-xl tracking-[0.12em]">The Desk</h1>
+          <ModeWordmark size="sm" />
+          <h1 className="mt-1 font-[family-name:var(--font-display)] text-2xl tracking-[0.16em]">
+            The Desk
+          </h1>
         </div>
-        { }
-        <img src="/mode-logo.png" alt="" className="h-10 w-10 object-contain" />
+        <ModeMark size={44} className="h-11 w-11" />
       </header>
-      <StoryTray />
+      <div className="relative z-10">
+        <StoryTray />
+      </div>
       {feed.length === 0 ? (
         <EmptyState
           title="A quiet issue"
@@ -282,6 +338,11 @@ function PostCard({
       </button>
       <div className="relative">
         <FashionImg src={post.imageUrl} alt="" className="aspect-[4/5] w-full" />
+        <ColorScanner
+          imageUrl={post.imageUrl}
+          seed={post.scanHexes}
+          lookHex={post.lookHex}
+        />
         <button
           type="button"
           onClick={onAura}

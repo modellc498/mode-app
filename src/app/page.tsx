@@ -33,7 +33,7 @@ export default function Home() {
       fallback={
         <div className="flex min-h-[100dvh] items-center justify-center bg-[#0B0B0C]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/mode-logo.png" alt="MODE" className="h-24 w-24 object-contain" />
+          <img src="/mode-mark.png" alt="MODE" className="h-24 w-24 bg-transparent object-contain" />
         </div>
       }
     >

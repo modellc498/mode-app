@@ -1,6 +1,6 @@
 "use client";
 
-import { Heart, Send, X } from "lucide-react";
+import { Heart, Send, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
@@ -13,6 +13,31 @@ import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
 import { threadIdFor, uid } from "@/lib/utils";
 import type { Story, UserProfile } from "@/lib/types";
+
+function StoryMedia({
+  story,
+  muted,
+  onEnded,
+}: {
+  story: Story;
+  muted?: boolean;
+  onEnded?: () => void;
+}) {
+  if (story.mediaType === "video") {
+    return (
+      <video
+        key={story.id}
+        src={story.mediaUrl}
+        className="h-full w-full object-cover"
+        autoPlay
+        playsInline
+        muted={muted}
+        onEnded={onEnded}
+      />
+    );
+  }
+  return <FashionImg src={story.mediaUrl} alt="" className="h-full w-full" />;
+}
 
 export function StoryViewer({
   userIds,
@@ -32,7 +57,9 @@ export function StoryViewer({
   const [storyIndex, setStoryIndex] = useState(0);
   const [flip, setFlip] = useState<"idle" | "next" | "prev">("idle");
   const [reply, setReply] = useState("");
+  const [muted, setMuted] = useState(false);
   const startX = useRef<number | null>(null);
+  const flipping = useRef(false);
 
   const groups = useMemo(() => {
     const now = Date.now();
@@ -53,19 +80,28 @@ export function StoryViewer({
     creators.find((c) => c.userId === uidAt) ??
     (uidAt === user?.uid ? profile : null);
 
+  const incomingId =
+    flip === "prev"
+      ? userIds[userIndex - 1]
+      : userIds[Math.min(userIds.length - 1, userIndex + 1)];
+  const incoming = (groups.get(incomingId) ?? [])[0];
+
   const go = (dir: 1 | -1) => {
+    if (flipping.current) return;
     if (dir === 1) {
       if (storyIndex + 1 < list.length) {
         setStoryIndex((n) => n + 1);
         return;
       }
       if (userIndex + 1 < userIds.length) {
+        flipping.current = true;
         setFlip("next");
-        setTimeout(() => {
+        window.setTimeout(() => {
           setUserIndex((n) => n + 1);
           setStoryIndex(0);
           setFlip("idle");
-        }, 520);
+          flipping.current = false;
+        }, 720);
       } else onClose();
     } else {
       if (storyIndex > 0) {
@@ -73,12 +109,14 @@ export function StoryViewer({
         return;
       }
       if (userIndex > 0) {
+        flipping.current = true;
         setFlip("prev");
-        setTimeout(() => {
+        window.setTimeout(() => {
           setUserIndex((n) => n - 1);
           setStoryIndex(0);
           setFlip("idle");
-        }, 520);
+          flipping.current = false;
+        }, 720);
       } else onClose();
     }
   };
@@ -150,7 +188,7 @@ export function StoryViewer({
       type: "story_reaction",
       fromUserId: user.uid,
       fromName: profile?.displayName || "Someone",
-      fromPhoto: profile?.photoURL || "/mode-logo.png",
+      fromPhoto: profile?.photoURL || "/mode-mark.png",
       text: "reacted ♥ to your story",
       storyId: current.id,
       createdAt: Date.now(),
@@ -165,7 +203,7 @@ export function StoryViewer({
 
   if (!current) {
     return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black text-white">
+      <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-black text-white">
         <p className="mb-4 text-sm text-white/70">This story has left the issue.</p>
         <button type="button" onClick={onClose} className="rounded-full border border-white/30 px-4 py-2">
           Close
@@ -175,9 +213,9 @@ export function StoryViewer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black">
+    <div className="fixed inset-0 z-[80] bg-black">
       <div
-        className={`magazine-stage h-full w-full ${
+        className={`magazine-stage relative h-full w-full ${
           flip === "next" ? "flip-next" : flip === "prev" ? "flip-prev" : ""
         }`}
         onPointerDown={(e) => {
@@ -191,19 +229,17 @@ export function StoryViewer({
           else if (dx > 50) go(-1);
         }}
       >
+        {incoming && flip !== "idle" && (
+          <div className="magazine-under overflow-hidden bg-black">
+            <StoryMedia story={incoming} muted />
+          </div>
+        )}
         <div className="magazine-page relative h-full w-full overflow-hidden bg-black">
-          {current.mediaType === "video" ? (
-            <video
-              src={current.mediaUrl}
-              className="h-full w-full object-cover"
-              autoPlay
-              playsInline
-              onEnded={() => go(1)}
-            />
-          ) : (
-             
-            <FashionImg src={current.mediaUrl} alt="" className="h-full w-full" />
-          )}
+          <StoryMedia story={current} muted={muted} onEnded={() => go(1)} />
+          <div className="page-veil" />
+          <div className="page-chroma" />
+          <div className="page-ink" />
+          <div className="page-curl" />
           <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
           <div className="absolute left-0 right-0 top-0 flex gap-1 px-3 pt-3">
             {list.map((s, i) => (
@@ -222,7 +258,20 @@ export function StoryViewer({
             <Avatar src={author?.photoURL} name={author?.displayName || ""} size={32} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm">{author?.displayName}</p>
+              <p className="text-[10px] uppercase tracking-[0.16em] text-white/50">
+                Watch mode
+              </p>
             </div>
+            {current.mediaType === "video" && (
+              <button
+                type="button"
+                onClick={() => setMuted((m) => !m)}
+                className="rounded-full p-1"
+                aria-label={muted ? "Unmute" : "Mute"}
+              >
+                {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+              </button>
+            )}
             <button type="button" onClick={onClose} aria-label="Close">
               <X />
             </button>
@@ -255,7 +304,6 @@ export function StoryViewer({
             </button>
           </div>
         </div>
-        <div className="page-curl" />
       </div>
     </div>
   );

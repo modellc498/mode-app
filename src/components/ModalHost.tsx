@@ -50,7 +50,7 @@ export function ModalHost() {
               )}
             />
             <div className="p-6">
-              <p className="text-[11px] uppercase tracking-[0.28em] text-[var(--text-muted)]">
+              <p className="font-[family-name:var(--font-display)] text-[13px] tracking-[0.38em] text-[var(--text-muted)]">
                 MODE
               </p>
               <h2 className="mt-2 font-[family-name:var(--font-display)] text-2xl tracking-tight">

@@ -13,7 +13,8 @@ import type {
   UserProfile,
 } from "./types";
 
-const look = (name: string) => `/looks/${name}.svg`;
+const look = (name: string) => `/looks/${name}.jpg`;
+const clip = (name: string) => `/stories/${name}.mp4`;
 
 export const SUGGESTED_CREATORS: UserProfile[] = [
   {
@@ -379,12 +380,26 @@ export const SEED_POSTS: Post[] = [
   },
 ];
 
+for (const p of SEED_POSTS) {
+  const extra =
+    p.lookMaterial === "silk"
+      ? ["#F4EFE6", "#8C2F3B", "#E8B84A"]
+      : p.lookMaterial === "linen"
+        ? ["#E8E0D4", "#6B7C4A", "#C8B89A"]
+        : p.lookMaterial === "leather"
+          ? ["#1C1C1E", "#E23E8C", "#C0C4C8"]
+          : p.lookMaterial === "nylon"
+            ? ["#0C0C10", "#C2185B", "#C0C4C8"]
+            : ["#1C1C1E", "#C4A574", "#E8B84A"];
+  p.scanHexes = [p.lookHex || "#3A3A3C", ...extra].slice(0, 5);
+}
+
 export const SEED_STORIES: Story[] = [
   {
     id: "story-luna-1",
     userId: "creator-luna",
-    mediaUrl: look("post-silk-1"),
-    mediaType: "image",
+    mediaUrl: clip("walk"),
+    mediaType: "video",
     createdAt: now - 3600000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: [],
@@ -401,8 +416,8 @@ export const SEED_STORIES: Story[] = [
   {
     id: "story-neon-1",
     userId: "creator-neon",
-    mediaUrl: look("post-neon-1"),
-    mediaType: "image",
+    mediaUrl: clip("runway"),
+    mediaType: "video",
     createdAt: now - 900000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: [],
@@ -410,8 +425,8 @@ export const SEED_STORIES: Story[] = [
   {
     id: "story-silk-1",
     userId: "creator-silk",
-    mediaUrl: look("post-silk-2"),
-    mediaType: "image",
+    mediaUrl: clip("silk"),
+    mediaType: "video",
     createdAt: now - 7200000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: [],
@@ -419,8 +434,8 @@ export const SEED_STORIES: Story[] = [
   {
     id: "story-noir-1",
     userId: "creator-noir",
-    mediaUrl: look("post-noir-1"),
-    mediaType: "image",
+    mediaUrl: clip("night"),
+    mediaType: "video",
     createdAt: now - 5400000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: [DEMO_USER_ID],
@@ -428,8 +443,8 @@ export const SEED_STORIES: Story[] = [
   {
     id: "story-coast-1",
     userId: "creator-coast",
-    mediaUrl: look("post-coast-1"),
-    mediaType: "image",
+    mediaUrl: clip("city"),
+    mediaType: "video",
     createdAt: now - 2400000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: [],
@@ -437,8 +452,8 @@ export const SEED_STORIES: Story[] = [
   {
     id: "story-chrome-1",
     userId: "creator-chrome",
-    mediaUrl: look("post-chrome-1"),
-    mediaType: "image",
+    mediaUrl: clip("runway"),
+    mediaType: "video",
     createdAt: now - 600000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: [],
@@ -446,8 +461,8 @@ export const SEED_STORIES: Story[] = [
   {
     id: "story-demo-1",
     userId: DEMO_USER_ID,
-    mediaUrl: look("post-demo-1"),
-    mediaType: "image",
+    mediaUrl: clip("atelier"),
+    mediaType: "video",
     createdAt: now - 1200000,
     expiresAt: now + STORY_TTL_MS,
     viewedBy: ["creator-luna"],

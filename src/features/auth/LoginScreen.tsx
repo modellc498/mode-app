@@ -5,6 +5,8 @@ import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ModeMark } from "@/components/ModeMark";
+import { ModeWordmark } from "@/components/ModeWordmark";
 
 export function LoginScreen() {
   const { auth, mode } = useAuth();
@@ -36,13 +38,13 @@ export function LoginScreen() {
       <div className="relative z-10 flex flex-1 flex-col px-6 pb-10 pt-14">
         <div className="flex flex-col items-center text-center">
           { }
-          <img src="/mode-logo.png" alt="MODE" className="h-24 w-24 object-contain" />
+          <ModeMark size={104} className="h-24 w-24" />
           <p className="mt-6 text-[11px] uppercase tracking-[0.42em] text-[var(--text-muted)]">
             Matching Outfit Design Engine
           </p>
-          <h1 className="mt-3 font-[family-name:var(--font-display)] text-4xl tracking-[0.08em]">
-            MODE
-          </h1>
+          <div className="mt-3">
+            <ModeWordmark size="hero" />
+          </div>
           <p className="mt-3 max-w-xs text-sm leading-relaxed text-[var(--text-muted)]">
             A private atelier for dressing, digitizing, and discovering — in real time.
           </p>

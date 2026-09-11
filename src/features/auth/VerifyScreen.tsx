@@ -21,7 +21,7 @@ export function VerifyScreen() {
     <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-[var(--bg)] px-7 text-center">
       <div className="velvet-shift pointer-events-none absolute inset-0 opacity-50" />
       { }
-      <img src="/mode-logo.png" alt="" className="relative h-20 w-20 object-contain" />
+      <img src="/mode-mark.png" alt="" className="relative h-20 w-20 bg-transparent object-contain" />
       <p className="relative mt-8 text-[11px] uppercase tracking-[0.4em] text-[var(--accent-gold)]">
         Pending Verification
       </p>

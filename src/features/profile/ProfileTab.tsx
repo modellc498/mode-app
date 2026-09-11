@@ -15,6 +15,7 @@ import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
+import { ModeWordmark } from "@/components/ModeWordmark";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
 import type {
@@ -27,6 +28,7 @@ import type {
   Relationship,
   SavedOutfit,
   SonicVibeId,
+  Story,
   UserProfile,
 } from "@/lib/types";
 import { cn, timeAgo, uid } from "@/lib/utils";
@@ -47,7 +49,14 @@ export function ProfileTab({ userId }: { userId?: string }) {
     isOwner && user ? paths.closetCol(user.uid) : null,
   );
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
+  const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const [seg, setSeg] = useState<"editorials" | "closet">("editorials");
+  const liveStory = useMemo(() => {
+    const now = Date.now();
+    return stories
+      .filter((s) => s.userId === viewingId && s.expiresAt > now)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+  }, [stories, viewingId]);
 
   const mine = posts.filter((p) => p.userId === viewingId);
   const followers = rels.filter((r) => r.followingId === viewingId);
@@ -65,16 +74,40 @@ export function ProfileTab({ userId }: { userId?: string }) {
 
   return (
     <div className={cn("pb-28", userId && "absolute inset-0 z-40 overflow-y-auto bg-[var(--bg)]")}>
-      <header className="px-5 pt-4">
+      <div className="relative isolate min-h-[280px] overflow-hidden">
+        {liveStory ? (
+          liveStory.mediaType === "video" ? (
+            <video
+              src={liveStory.mediaUrl}
+              className="absolute inset-0 h-full w-full object-cover"
+              muted
+              loop
+              playsInline
+              autoPlay
+            />
+          ) : (
+            <FashionImg
+              src={liveStory.mediaUrl}
+              alt=""
+              className="absolute inset-0 h-full w-full"
+            />
+          )
+        ) : (
+          <FashionImg
+            src={person.photoURL}
+            alt=""
+            className="absolute inset-0 h-full w-full opacity-50"
+          />
+        )}
+        <div className="profile-scrim absolute inset-0" />
+        <header className="relative z-10 px-5 pt-4 pb-6 text-white">
         <div className="flex items-center justify-between">
           {userId ? (
             <button type="button" onClick={pop} aria-label="Back">
               <ChevronLeft />
             </button>
           ) : (
-            <p className="text-[10px] uppercase tracking-[0.38em] text-[var(--text-muted)]">
-              Profile
-            </p>
+            <ModeWordmark size="sm" />
           )}
           {isOwner && !userId && (
             <div className="flex gap-1">
@@ -98,33 +131,35 @@ export function ProfileTab({ userId }: { userId?: string }) {
           >
             <Avatar src={person.photoURL} name={person.displayName} size={84} unread={isOwner} />
           </button>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-2xl tracking-tight">{person.displayName}</h1>
-            <p className="truncate text-xs text-[var(--text-muted)]">@{person.handle}</p>
+          <div className="min-w-0 flex-1 text-white">
+            <h1 className="truncate font-[family-name:var(--font-display)] text-3xl tracking-tight">
+              {person.displayName}
+            </h1>
+            <p className="truncate text-xs text-white/65">@{person.handle}</p>
             <p className="mt-1 break-all font-mono text-[11px] text-[var(--accent-gold)]">
               userId {person.userId}
             </p>
           </div>
         </div>
-        <p className="mt-4 text-sm leading-relaxed text-[var(--text-muted)]">{person.bio}</p>
-        <div className="mt-4 flex gap-6 text-sm">
+        <p className="mt-4 text-sm leading-relaxed text-white/75">{person.bio}</p>
+        <div className="mt-4 flex gap-6 text-sm text-white">
           <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}>
             <span className="text-lg">{followers.length}</span>
-            <span className="ml-1 text-[var(--text-muted)]">Followers</span>
+            <span className="ml-1 text-white/55">Followers</span>
           </button>
           <button type="button" onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}>
             <span className="text-lg">{following.length}</span>
-            <span className="ml-1 text-[var(--text-muted)]">Following</span>
+            <span className="ml-1 text-white/55">Following</span>
           </button>
           <span>
             <span className="text-lg">{mine.length}</span>
-            <span className="ml-1 text-[var(--text-muted)]">Pages</span>
+            <span className="ml-1 text-white/55">Pages</span>
           </span>
         </div>
         {person.styleTags?.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {person.styleTags.map((t) => (
-              <span key={t} className="rounded-full border border-[var(--line)] px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-[var(--text-muted)]">
+              <span key={t} className="rounded-full border border-white/20 px-2 py-0.5 text-[10px] uppercase tracking-[0.14em] text-white/70">
                 {t}
               </span>
             ))}
@@ -188,6 +223,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
           </button>
         </div>
       </header>
+      </div>
       {seg === "editorials" ? (
         <div className="mt-4 grid grid-cols-3 gap-1 px-1">
           {mine.length === 0 && (

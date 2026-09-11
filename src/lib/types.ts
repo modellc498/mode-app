@@ -100,6 +100,7 @@ export type Post = {
   lookHex?: string;
   lookMaterial?: string;
   lookCategory?: string;
+  scanHexes?: string[];
 };
 
 export type Story = {

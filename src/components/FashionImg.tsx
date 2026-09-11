@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
-const FALLBACK = "/looks/avery.svg";
+const FALLBACK = "/looks/avery.jpg";
 
 export function FashionImg({
   src,

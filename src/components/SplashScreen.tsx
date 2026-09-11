@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect } from "react";
+import { ModeMark } from "@/components/ModeMark";
+import { ModeWordmark } from "@/components/ModeWordmark";
 
 const PHRASE = ["MATCHING", "OUTFIT", "DESIGN", "ENGINE"] as const;
 
@@ -78,13 +80,9 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
         <div className="absolute left-[20%] bottom-[10%] h-[40%] w-[50%] rounded-full bg-[radial-gradient(circle,rgba(232,184,74,0.18),transparent_60%)] blur-2xl" />
       </div>
 
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        src="/mode-logo.png"
-        alt="MODE"
-        width={168}
-        height={168}
-        className="splash-logo relative z-10 mb-10 h-40 w-40 object-contain drop-shadow-[0_20px_50px_rgba(0,0,0,0.55)]"
+      <ModeMark
+        size={168}
+        className="splash-logo relative z-10 mb-10 h-40 w-40 drop-shadow-[0_20px_50px_rgba(0,0,0,0.35)]"
       />
 
       <div className="relative z-10 px-6 text-center">
@@ -105,7 +103,10 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
             </span>
           ))}
         </div>
-        <p className="splash-sub mt-8 text-[11px] uppercase tracking-[0.42em] text-white/40">
+        <div className="splash-sub mt-8">
+          <ModeWordmark size="lg" />
+        </div>
+        <p className="mt-3 text-[11px] uppercase tracking-[0.42em] text-white/40">
           Matching Outfit Design Engine
         </p>
         <p className="mt-10 text-[10px] uppercase tracking-[0.32em] text-white/35">

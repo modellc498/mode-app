@@ -2,7 +2,7 @@
 
 Mobile-first fashion atelier. Digitize garments, match outfits by color theory and climate, follow houses, and shop tagged editorials. Demo mode uses a local real-time store behind the same `/artifacts/{appId}/…` paths as Firestore.
 
-The official logo (metallic lens + plume) is used on the splash, login, tab chrome, and as the PWA/favicon set.
+The official logo (metallic lens + plume) is knocked out to a **transparent** plate (`/mode-mark.png`) — no opaque black box. The **MODE** wordmark is a high-fashion lockup (Cormorant Garamond, weight contrast, metal sheen in logo hues) on splash, login, and The Desk.
 
 ## Run locally
 
@@ -14,7 +14,7 @@ npm run dev
 
 Dev server: [http://127.0.0.1:43123](http://127.0.0.1:43123)
 
-Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v2`). Editorial images are local `/looks/*.svg` assets so Feed and Profile never show broken placeholders.
+Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v3`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4` so Feed, Stories, and Profile never show broken placeholders.
 
 Email signup still shows the non-dismissible **Pending Verification** gate (use “Open demo verification letter”).
 
@@ -54,7 +54,9 @@ All seven nest inside the existing five tabs (sheets, Create hub, Profile tools,
 - **Outfit Match** — Multi-select closet + occasion prompt, scored alternatives, Climate Weave, Sonic Palette, save matches.
 - **Feed** — Shoppable tags; Shop Now writes affiliate clicks into `/earnings/summary`.
 - **Explore** — Search users, hashtags, closet names. Trending tags filter the masonry (including houses you already follow).
-- **Stories** — Open/close, page-turn between users, reply → DM, heart → notification (glass modal, never `alert()`).
+- **Stories** — Header tray only (large square tiles with **muted in-tray video**). Optional ghost playback sits softly behind the desk. Tap a tile for **fullscreen watch** (unmute optional). Swiping between *houses* is a storybook page-turn with frosted glass, chromatic fringe, and ink-bleed — not a flat carousel. Reply → DM; heart → notification.
+- **Color Scanner** — Every feed post sweeps the photograph, then settles into pixel dots + hex combinations (canvas heuristic; Gemini when `GEMINI_API_KEY` is set).
+- **Profile theater** — Active/recent story loops muted under a gray charcoal scrim; name and bio sit on the veil.
 - **Theme** — Dark / Light / Auto (sunrise/sunset).
 
 ## Firebase console
@@ -82,7 +84,9 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 
 ## What changed in this pass
 
-- Replaced failing Unsplash seed URLs with local `/looks/*.svg` editorial assets; bumped demo store to `mode-demo-db-v2`.
-- Hardened the local real-time store (corrupt-cache reset, saved outfits seeded).
-- Deepened digitize / outfit / explore / shop / stories.
-- Shipped the seven novel features above, all demonstrable without API keys.
+- Real fashion photos (`/looks/*.jpg`) and demo story MP4s (`/stories/*.mp4`); demo store `mode-demo-db-v3`.
+- Storybook page-turn with translucent veil / chroma / ink-bleed between users.
+- Header-only stories: muted tile + ghost playback; fullscreen watch mode.
+- Transparent logo mark; redesigned MODE wordmark.
+- Per-post Color Scanner (dots + hex codes).
+- Profile gray-scrim story theater.
