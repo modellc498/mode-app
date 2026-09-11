@@ -1,0 +1,76 @@
+"use client";
+
+import { cn } from "@/lib/utils";
+
+export function Avatar({
+  src,
+  name,
+  size = 40,
+  ring = false,
+  unread = false,
+  className,
+}: {
+  src?: string | null;
+  name: string;
+  size?: number;
+  ring?: boolean;
+  unread?: boolean;
+  className?: string;
+}) {
+  const initials = name
+    .split(" ")
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .join("");
+  return (
+    <span
+      className={cn("relative inline-flex shrink-0 rounded-full", className)}
+      style={{ width: size, height: size }}
+    >
+      {unread && (
+        <span className="glow-ring absolute -inset-1 rounded-full" />
+      )}
+      {ring && !unread && (
+        <span className="absolute -inset-[2px] rounded-full bg-[var(--line)]" />
+      )}
+      {src ? (
+         
+        <img
+          src={src}
+          alt={name}
+          className="relative h-full w-full rounded-full object-cover"
+        />
+      ) : (
+        <span className="relative flex h-full w-full items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[10px] tracking-widest">
+          {initials}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function EmptyState({
+  title,
+  body,
+}: {
+  title: string;
+  body: string;
+}) {
+  return (
+    <div className="flex flex-col items-center px-8 py-16 text-center">
+      <div className="h-px w-12 bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-magenta)]" />
+      <h3 className="mt-5 text-lg tracking-tight">{title}</h3>
+      <p className="mt-2 max-w-xs text-sm leading-relaxed text-[var(--text-muted)]">
+        {body}
+      </p>
+    </div>
+  );
+}
+
+export function MagSpinner() {
+  return (
+    <div className="flex h-40 items-center justify-center">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-[var(--line)] border-t-[var(--accent-gold)]" />
+    </div>
+  );
+}

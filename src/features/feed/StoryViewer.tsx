@@ -1,0 +1,247 @@
+"use client";
+
+import { Heart, Send, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Avatar } from "@/components/Avatar";
+import { Input } from "@/components/ui/input";
+import { useAppNav } from "@/contexts/app-nav-context";
+import { useAuth } from "@/contexts/auth-context";
+import { useLiveCollection } from "@/hooks/use-collection";
+import { getDataLayer } from "@/lib/data-layer";
+import { paths } from "@/lib/paths";
+import { threadIdFor, uid } from "@/lib/utils";
+import type { Story, UserProfile } from "@/lib/types";
+
+export function StoryViewer({
+  userIds,
+  index,
+  onClose,
+}: {
+  userIds: string[];
+  index: number;
+  onClose: () => void;
+}) {
+  const { user } = useAuth();
+  const { profile, push } = useAppNav();
+  const { docs: stories } = useLiveCollection<Story>(paths.stories());
+  const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
+  const [userIndex, setUserIndex] = useState(index);
+  const [storyIndex, setStoryIndex] = useState(0);
+  const [flip, setFlip] = useState<"idle" | "next" | "prev">("idle");
+  const [reply, setReply] = useState("");
+  const startX = useRef<number | null>(null);
+
+  const groups = useMemo(() => {
+    const now = Date.now();
+    const map = new Map<string, Story[]>();
+    for (const st of stories.filter((s) => s.expiresAt > now)) {
+      const arr = map.get(st.userId) ?? [];
+      arr.push(st);
+      map.set(st.userId, arr);
+    }
+    for (const arr of map.values()) arr.sort((a, b) => a.createdAt - b.createdAt);
+    return map;
+  }, [stories]);
+
+  const uidAt = userIds[userIndex];
+  const list = groups.get(uidAt) ?? [];
+  const current = list[storyIndex];
+  const author =
+    creators.find((c) => c.userId === uidAt) ??
+    (uidAt === user?.uid ? profile : null);
+
+  const go = (dir: 1 | -1) => {
+    if (dir === 1) {
+      if (storyIndex + 1 < list.length) {
+        setStoryIndex((n) => n + 1);
+        return;
+      }
+      if (userIndex + 1 < userIds.length) {
+        setFlip("next");
+        setTimeout(() => {
+          setUserIndex((n) => n + 1);
+          setStoryIndex(0);
+          setFlip("idle");
+        }, 520);
+      } else onClose();
+    } else {
+      if (storyIndex > 0) {
+        setStoryIndex((n) => n - 1);
+        return;
+      }
+      if (userIndex > 0) {
+        setFlip("prev");
+        setTimeout(() => {
+          setUserIndex((n) => n - 1);
+          setStoryIndex(0);
+          setFlip("idle");
+        }, 520);
+      } else onClose();
+    }
+  };
+
+  useEffect(() => {
+    if (!current || !user) return;
+    if (!current.viewedBy?.includes(user.uid)) {
+      void getDataLayer().setDoc(paths.story(current.id), {
+        viewedBy: [...(current.viewedBy ?? []), user.uid],
+      });
+    }
+  }, [current, user]);
+
+  useEffect(() => {
+    if (!current || current.mediaType === "video") return;
+    const t = setTimeout(() => go(1), 4200);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id]);
+
+  async function sendReply() {
+    if (!user || !current || !reply.trim()) return;
+    const peer = current.userId;
+    if (peer === user.uid) {
+      setReply("");
+      return;
+    }
+    const tid = threadIdFor(user.uid, peer);
+    const layer = getDataLayer();
+    const msg = {
+      id: uid("m"),
+      threadId: tid,
+      fromUserId: user.uid,
+      text: reply.trim(),
+      storyId: current.id,
+      createdAt: Date.now(),
+    };
+    await layer.setDoc(paths.messageItem(user.uid, tid, msg.id), msg);
+    await layer.setDoc(paths.messageItem(peer, tid, msg.id), msg);
+    await layer.setDoc(paths.thread(user.uid, tid), {
+      peerId: peer,
+      peerName: author?.displayName,
+      peerPhoto: author?.photoURL,
+      lastText: msg.text,
+      lastAt: msg.createdAt,
+      unread: 0,
+    });
+    await layer.setDoc(paths.thread(peer, tid), {
+      peerId: user.uid,
+      peerName: profile?.displayName,
+      peerPhoto: profile?.photoURL,
+      lastText: msg.text,
+      lastAt: msg.createdAt,
+      unread: 1,
+    });
+    setReply("");
+    push({ type: "chat", threadId: tid, peerId: peer });
+  }
+
+  async function heart() {
+    if (!user || !current || current.userId === user.uid) return;
+    await getDataLayer().addDoc(paths.notifications(current.userId), {
+      type: "story_reaction",
+      fromUserId: user.uid,
+      fromName: profile?.displayName || "Someone",
+      fromPhoto: profile?.photoURL || "/mode-logo.png",
+      text: "reacted ♥ to your story",
+      storyId: current.id,
+      createdAt: Date.now(),
+      read: false,
+    });
+  }
+
+  if (!current) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black text-white">
+        <button type="button" onClick={onClose}>
+          Close
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 bg-black">
+      <div
+        className={`magazine-stage h-full w-full ${
+          flip === "next" ? "flip-next" : flip === "prev" ? "flip-prev" : ""
+        }`}
+        onPointerDown={(e) => {
+          startX.current = e.clientX;
+        }}
+        onPointerUp={(e) => {
+          if (startX.current == null) return;
+          const dx = e.clientX - startX.current;
+          startX.current = null;
+          if (dx < -50) go(1);
+          else if (dx > 50) go(-1);
+        }}
+      >
+        <div className="magazine-page relative h-full w-full overflow-hidden bg-black">
+          {current.mediaType === "video" ? (
+            <video
+              src={current.mediaUrl}
+              className="h-full w-full object-cover"
+              autoPlay
+              playsInline
+              onEnded={() => go(1)}
+            />
+          ) : (
+             
+            <img src={current.mediaUrl} alt="" className="h-full w-full object-cover" />
+          )}
+          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
+          <div className="absolute left-0 right-0 top-0 flex gap-1 px-3 pt-3">
+            {list.map((s, i) => (
+              <span
+                key={s.id}
+                className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/30"
+              >
+                <span
+                  className="block h-full bg-white"
+                  style={{ width: i < storyIndex ? "100%" : i === storyIndex ? "70%" : "0%" }}
+                />
+              </span>
+            ))}
+          </div>
+          <div className="absolute left-3 right-3 top-7 flex items-center gap-2 text-white">
+            <Avatar src={author?.photoURL} name={author?.displayName || ""} size={32} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm">{author?.displayName}</p>
+            </div>
+            <button type="button" onClick={onClose} aria-label="Close">
+              <X />
+            </button>
+          </div>
+          <button
+            type="button"
+            className="absolute inset-y-24 left-0 w-1/3"
+            onClick={() => go(-1)}
+            aria-label="Previous"
+          />
+          <button
+            type="button"
+            className="absolute inset-y-24 right-0 w-1/3"
+            onClick={() => go(1)}
+            aria-label="Next"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+            <Input
+              className="border-white/20 bg-white/10 text-white placeholder:text-white/50"
+              placeholder="Reply…"
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && void sendReply()}
+            />
+            <button type="button" onClick={() => void sendReply()} className="text-white" aria-label="Send reply">
+              <Send className="h-5 w-5" />
+            </button>
+            <button type="button" onClick={() => void heart()} className="text-white" aria-label="Heart">
+              <Heart className="h-5 w-5" />
+            </button>
+          </div>
+        </div>
+        <div className="page-curl" />
+      </div>
+    </div>
+  );
+}

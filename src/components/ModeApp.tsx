@@ -1,0 +1,145 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { ModalHost } from "@/components/ModalHost";
+import { SplashScreen } from "@/components/SplashScreen";
+import { BottomNav } from "@/components/BottomNav";
+import { MagSpinner } from "@/components/Avatar";
+import { AuthProvider, useAuth } from "@/contexts/auth-context";
+import { ThemeProvider, useTheme } from "@/contexts/theme-context";
+import { ModalProvider } from "@/contexts/modal-context";
+import { AppNavProvider, useAppNav } from "@/contexts/app-nav-context";
+import { LoginScreen } from "@/features/auth/LoginScreen";
+import { VerifyScreen } from "@/features/auth/VerifyScreen";
+import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
+import { FeedTab, CommentsSheet, ShopSheet } from "@/features/feed/FeedTab";
+import { StoryViewer } from "@/features/feed/StoryViewer";
+import { ExploreTab } from "@/features/explore/ExploreTab";
+import { CreateHub, DigitizeFlow, NewPostFlow, NewStoryFlow } from "@/features/create/CreateHub";
+import { InboxTab, ChatScreen } from "@/features/inbox/InboxTab";
+import {
+  EarningsScreen,
+  FollowList,
+  OutfitMatchScreen,
+  ProfileTab,
+  SettingsScreen,
+} from "@/features/profile/ProfileTab";
+import { useLiveCollection } from "@/hooks/use-collection";
+import { dataMode } from "@/lib/data-layer";
+import { paths } from "@/lib/paths";
+import type { NotificationItem, ThreadMeta } from "@/lib/types";
+
+function Gate() {
+  const { user, ready, mode } = useAuth();
+  const { profile, profileReady, tab, overlays, pop } = useAppNav();
+  const { setPreference } = useTheme();
+  const [splash, setSplash] = useState(true);
+  const [demoChip, setDemoChip] = useState(true);
+
+  useEffect(() => {
+    if (sessionStorage.getItem("mode-splash-done") === "1") setSplash(false);
+  }, []);
+
+  const finishSplash = useCallback(() => {
+    sessionStorage.setItem("mode-splash-done", "1");
+    setSplash(false);
+  }, []);
+
+  useEffect(() => {
+    if (profile?.themePreference) setPreference(profile.themePreference);
+  }, [profile?.themePreference, setPreference]);
+
+  const { docs: notes } = useLiveCollection<NotificationItem>(
+    user ? paths.notifications(user.uid) : null,
+  );
+  const { docs: threads } = useLiveCollection<ThreadMeta>(
+    user ? paths.messages(user.uid) : null,
+  );
+  const unread =
+    notes.filter((n) => !n.read).length +
+    threads.reduce((a, t) => a + (t.unread ?? 0), 0);
+
+  if (splash) return <SplashScreen onDone={finishSplash} />;
+  if (!ready) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)]">
+        <MagSpinner />
+      </div>
+    );
+  }
+  if (!user) return <LoginScreen />;
+  if (user.provider === "password" && !user.emailVerified) return <VerifyScreen />;
+  if (!profileReady) {
+    return (
+      <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)]">
+        <MagSpinner />
+      </div>
+    );
+  }
+  if (!profile?.onboardingComplete) {
+    return <OnboardingFlow existing={profile} />;
+  }
+
+  const overlay = overlays[overlays.length - 1];
+
+  return (
+    <div className="relative mx-auto min-h-[100dvh] w-full max-w-[430px] overflow-hidden bg-[var(--bg)] shadow-[0_0_80px_rgba(0,0,0,0.35)]">
+      {dataMode() === "demo" && demoChip && (
+        <button
+          type="button"
+          onClick={() => setDemoChip(false)}
+          className="absolute left-3 right-3 top-2 z-30 rounded-full border border-white/10 bg-[var(--glass-strong)] px-3 py-1.5 text-center text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)] backdrop-blur-xl"
+        >
+          Demo mode · local real-time store · tap to hide
+        </button>
+      )}
+      <main className="min-h-[100dvh]">
+        {tab === "feed" && <FeedTab />}
+        {tab === "explore" && <ExploreTab />}
+        {tab === "inbox" && <InboxTab />}
+        {tab === "profile" && <ProfileTab />}
+      </main>
+      <BottomNav unread={unread} />
+
+      {overlay?.type === "create" && overlay.view === "hub" && <CreateHub />}
+      {overlay?.type === "create" && overlay.view === "digitize" && <DigitizeFlow />}
+      {overlay?.type === "create" && overlay.view === "post" && <NewPostFlow />}
+      {overlay?.type === "create" && overlay.view === "story" && <NewStoryFlow />}
+      {overlay?.type === "story" && (
+        <StoryViewer userIds={overlay.userIds} index={overlay.index} onClose={pop} />
+      )}
+      {overlay?.type === "comments" && (
+        <CommentsSheet postId={overlay.postId} onClose={pop} />
+      )}
+      {overlay?.type === "shop" && <ShopSheet postId={overlay.postId} onClose={pop} />}
+      {overlay?.type === "user" && <ProfileTab userId={overlay.userId} />}
+      {overlay?.type === "followers" && (
+        <FollowList userId={overlay.userId} mode={overlay.mode} onClose={pop} />
+      )}
+      {overlay?.type === "outfit" && (
+        <OutfitMatchScreen itemId={overlay.itemId} onClose={pop} />
+      )}
+      {overlay?.type === "settings" && <SettingsScreen onClose={pop} />}
+      {overlay?.type === "earnings" && <EarningsScreen onClose={pop} />}
+      {overlay?.type === "chat" && (
+        <ChatScreen threadId={overlay.threadId} peerId={overlay.peerId} onClose={pop} />
+      )}
+      <span className="hidden">{mode}</span>
+    </div>
+  );
+}
+
+export function ModeApp() {
+  return (
+    <ThemeProvider>
+      <ModalProvider>
+        <AuthProvider>
+          <AppNavProvider>
+            <Gate />
+            <ModalHost />
+          </AppNavProvider>
+        </AuthProvider>
+      </ModalProvider>
+    </ThemeProvider>
+  );
+}
