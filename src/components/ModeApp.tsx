@@ -35,15 +35,31 @@ function Gate() {
   const { setPreference } = useTheme();
   const [splash, setSplash] = useState(true);
   const [demoChip, setDemoChip] = useState(true);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    if (sessionStorage.getItem("mode-splash-done") === "1") setSplash(false);
+    setMounted(true);
+    try {
+      if (sessionStorage.getItem("mode-splash-done") === "1") setSplash(false);
+    } catch {
+      /* private mode */
+    }
   }, []);
 
   const finishSplash = useCallback(() => {
-    sessionStorage.setItem("mode-splash-done", "1");
+    try {
+      sessionStorage.setItem("mode-splash-done", "1");
+    } catch {
+      /* private mode */
+    }
     setSplash(false);
   }, []);
+
+  useEffect(() => {
+    if (!splash) return;
+    const failsafe = window.setTimeout(finishSplash, 6500);
+    return () => window.clearTimeout(failsafe);
+  }, [splash, finishSplash]);
 
   useEffect(() => {
     if (profile?.themePreference) setPreference(profile.themePreference);
@@ -59,7 +75,9 @@ function Gate() {
     notes.filter((n) => !n.read).length +
     threads.reduce((a, t) => a + (t.unread ?? 0), 0);
 
-  if (splash) return <SplashScreen onDone={finishSplash} />;
+  if (!mounted || splash) {
+    return <SplashScreen onDone={finishSplash} />;
+  }
   if (!ready) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)]">

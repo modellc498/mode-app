@@ -23,20 +23,26 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
   }, []);
 
   useEffect(() => {
-    const t1 = setTimeout(() => setPhase("fade"), 1100);
-    const t2 = setTimeout(() => setPhase("mode"), 2800);
-    const t3 = setTimeout(() => setPhase("out"), 4300);
-    const t4 = setTimeout(onDone, 5000);
+    const t1 = window.setTimeout(() => setPhase("fade"), 1100);
+    const t2 = window.setTimeout(() => setPhase("mode"), 2800);
+    const t3 = window.setTimeout(() => setPhase("out"), 4300);
+    const t4 = window.setTimeout(() => onDone(), 5000);
     return () => {
-      clearTimeout(t1);
-      clearTimeout(t2);
-      clearTimeout(t3);
-      clearTimeout(t4);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.clearTimeout(t3);
+      window.clearTimeout(t4);
     };
   }, [onDone]);
 
   return (
-    <div className="relative flex h-full min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-[#0B0B0C] text-white">
+    <div
+      className="relative flex h-full min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-[#0B0B0C] text-white"
+      onClick={onDone}
+      onKeyDown={(e) => e.key === "Enter" && onDone()}
+      role="button"
+      tabIndex={0}
+    >
       <div className="velvet-shift pointer-events-none absolute inset-0" />
       <div className="pointer-events-none absolute inset-0 opacity-40 mix-blend-screen">
         <div className="absolute left-[-20%] top-[-10%] h-[50%] w-[70%] rounded-full bg-[radial-gradient(circle,rgba(30,77,183,0.45),transparent_62%)] blur-2xl" />
@@ -95,10 +101,13 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
         >
           Matching Outfit Design Engine
         </motion.p>
+        <p className="mt-10 text-[10px] uppercase tracking-[0.32em] text-white/35">
+          Tap to enter
+        </p>
       </div>
 
       <motion.div
-        className="absolute inset-0 z-20 bg-[#0B0B0C]"
+        className="pointer-events-none absolute inset-0 z-20 bg-[#0B0B0C]"
         initial={{ opacity: 0 }}
         animate={{ opacity: phase === "out" ? 1 : 0 }}
         transition={{ duration: 0.6 }}
