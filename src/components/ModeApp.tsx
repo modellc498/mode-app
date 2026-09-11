@@ -95,7 +95,8 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
   const overlay = overlays[overlays.length - 1];
 
   return (
-    <div className="relative mx-auto min-h-[100dvh] w-full max-w-[430px] overflow-hidden bg-[var(--bg)] shadow-[0_0_80px_rgba(0,0,0,0.35)]">
+    <>
+    <div className="relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[var(--bg)] shadow-[0_0_80px_rgba(0,0,0,0.35)]">
       {dataMode() === "demo" && demoChip && (
         <button
           type="button"
@@ -105,13 +106,12 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
           Demo mode · local real-time store · tap to hide
         </button>
       )}
-      <main className="min-h-[100dvh]">
+      <main className="mode-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
         {tab === "feed" && <FeedTab />}
         {tab === "explore" && <ExploreTab />}
         {tab === "inbox" && <InboxTab />}
         {tab === "profile" && <ProfileTab />}
       </main>
-      <BottomNav unread={unread} />
 
       {overlay?.type === "create" && overlay.view === "hub" && <CreateHub />}
       {overlay?.type === "create" && overlay.view === "digitize" && <DigitizeFlow />}
@@ -147,6 +147,8 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       )}
       <span className="hidden">{mode}</span>
     </div>
+    <BottomNav unread={unread} />
+    </>
   );
 }
 

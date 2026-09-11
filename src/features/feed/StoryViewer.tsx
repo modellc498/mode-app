@@ -203,7 +203,7 @@ export function StoryViewer({
 
   if (!current) {
     return (
-      <div className="fixed inset-0 z-[80] flex flex-col items-center justify-center bg-black text-white">
+      <div className="fixed inset-0 z-[210] flex flex-col items-center justify-center bg-black text-white">
         <p className="mb-4 text-sm text-white/70">This story has left the issue.</p>
         <button type="button" onClick={onClose} className="rounded-full border border-white/30 px-4 py-2">
           Close
@@ -213,7 +213,7 @@ export function StoryViewer({
   }
 
   return (
-    <div className="fixed inset-0 z-[80] bg-black">
+    <div className="fixed inset-0 z-[210] bg-black">
       <div
         className={`magazine-stage relative h-full w-full ${
           flip === "next" ? "flip-next" : flip === "prev" ? "flip-prev" : ""

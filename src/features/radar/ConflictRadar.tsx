@@ -18,7 +18,7 @@ export function ConflictRadarOverlay({
   proceedLabel?: string;
 }) {
   return (
-    <div className="fixed inset-0 z-[80] flex items-end justify-center">
+    <div className="fixed inset-0 z-[80] flex items-end justify-center pb-24">
       <button
         type="button"
         className="absolute inset-0 bg-black/45 backdrop-blur-md"

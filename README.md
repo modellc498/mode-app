@@ -90,3 +90,4 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 - Transparent logo mark; redesigned MODE wordmark.
 - Per-post Color Scanner (dots + hex codes).
 - Profile gray-scrim story theater.
+- Persistent viewport-fixed tab bar (Feed / Explore / Create / Inbox / Profile) — always tappable on desktop and mobile after scrolling; only fullscreen story/chat hide it (with an obvious close).

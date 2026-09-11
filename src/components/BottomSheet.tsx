@@ -17,7 +17,7 @@ export function BottomSheet({
   return (
     <AnimatePresence>
       {open && (
-        <motion.div className="fixed inset-0 z-[70] flex items-end justify-center">
+        <motion.div className="fixed inset-0 z-[80] flex items-end justify-center pb-24">
           <motion.button
             type="button"
             className="absolute inset-0 bg-black/50 backdrop-blur-sm"
