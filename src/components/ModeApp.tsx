@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { ModalHost } from "@/components/ModalHost";
-import { SplashScreen } from "@/components/SplashScreen";
+import { SplashScreen, markSplashDone, splashAlreadyDone } from "@/components/SplashScreen";
 import { BottomNav } from "@/components/BottomNav";
 import { MagSpinner } from "@/components/Avatar";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
@@ -29,37 +29,27 @@ import { dataMode } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
 import type { NotificationItem, ThreadMeta } from "@/lib/types";
 
-function Gate() {
+function Gate({ skipSplash }: { skipSplash: boolean }) {
   const { user, ready, mode } = useAuth();
   const { profile, profileReady, tab, overlays, pop } = useAppNav();
   const { setPreference } = useTheme();
-  const [splash, setSplash] = useState(true);
+  const [splash, setSplash] = useState(!skipSplash);
   const [demoChip, setDemoChip] = useState(true);
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-    try {
-      if (sessionStorage.getItem("mode-splash-done") === "1") setSplash(false);
-    } catch {
-      /* private mode */
-    }
-  }, []);
 
   const finishSplash = useCallback(() => {
-    try {
-      sessionStorage.setItem("mode-splash-done", "1");
-    } catch {
-      /* private mode */
-    }
+    markSplashDone();
     setSplash(false);
   }, []);
 
   useEffect(() => {
-    if (!splash) return;
-    const failsafe = window.setTimeout(finishSplash, 6500);
-    return () => window.clearTimeout(failsafe);
-  }, [splash, finishSplash]);
+    if (splashAlreadyDone()) {
+      setSplash(false);
+      return;
+    }
+    const onDone = () => setSplash(false);
+    window.addEventListener("mode-splash-done", onDone);
+    return () => window.removeEventListener("mode-splash-done", onDone);
+  }, []);
 
   useEffect(() => {
     if (profile?.themePreference) setPreference(profile.themePreference);
@@ -75,7 +65,7 @@ function Gate() {
     notes.filter((n) => !n.read).length +
     threads.reduce((a, t) => a + (t.unread ?? 0), 0);
 
-  if (!mounted || splash) {
+  if (splash) {
     return <SplashScreen onDone={finishSplash} />;
   }
   if (!ready) {
@@ -147,13 +137,13 @@ function Gate() {
   );
 }
 
-export function ModeApp() {
+export function ModeApp({ skipSplash = false }: { skipSplash?: boolean }) {
   return (
     <ThemeProvider>
       <ModalProvider>
         <AuthProvider>
           <AppNavProvider>
-            <Gate />
+            <Gate skipSplash={skipSplash} />
             <ModalHost />
           </AppNavProvider>
         </AuthProvider>

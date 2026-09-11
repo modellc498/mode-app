@@ -105,9 +105,9 @@ function emitDoc(path: string) {
   colListeners.get(col)?.forEach((cb) => cb(list));
 }
 
-function write(path: string, data: Record<string, unknown>, merge = true) {
+function write(path: string, data: Record<string, unknown>, merge = true, persist = true) {
   store[path] = merge ? { ...(store[path] ?? {}), ...data } : { ...data };
-  save(store);
+  if (persist) save(store);
   emitDoc(path);
 }
 
@@ -126,8 +126,8 @@ function seedIfNeeded() {
     return;
   }
   for (const c of SUGGESTED_CREATORS) {
-    write(paths.creator(c.userId), { ...c });
-    write(paths.profile(c.userId), { ...c });
+    write(paths.creator(c.userId), { ...c }, true, false);
+    write(paths.profile(c.userId), { ...c }, true, false);
   }
   write(paths.creator(DEMO_USER_ID), { ...DEMO_PROFILE });
   write(paths.profile(DEMO_USER_ID), { ...DEMO_PROFILE });
