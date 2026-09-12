@@ -11,6 +11,14 @@ function ModeIris() {
           <stop offset="42%" stopColor="#c9a227" />
           <stop offset="100%" stopColor="#8a8070" />
         </linearGradient>
+        <linearGradient id={`${uid}-prism`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#1e4db7" />
+          <stop offset="22%" stopColor="#2ec4b6" />
+          <stop offset="44%" stopColor="#c9a227" />
+          <stop offset="66%" stopColor="#f26a3a" />
+          <stop offset="88%" stopColor="#e23e8c" />
+          <stop offset="100%" stopColor="#1e4db7" />
+        </linearGradient>
         <radialGradient id={`${uid}-glass`} cx="34%" cy="30%" r="70%">
           <stop offset="0%" stopColor="rgba(246,243,238,0.4)" />
           <stop offset="55%" stopColor="rgba(30,77,183,0.14)" />
@@ -37,6 +45,15 @@ function ModeIris() {
         stroke={`url(#${uid}-ring)`}
         strokeWidth="2.2"
       />
+      <circle
+        className="mode-iris-prism"
+        cx="18"
+        cy="18"
+        r="15.55"
+        fill="none"
+        stroke={`url(#${uid}-prism)`}
+        strokeWidth="2.35"
+      />
       <circle className="mode-iris-flash" cx="18" cy="18" r="15.2" />
       <circle className="mode-iris-spark" cx="18" cy="18" r="1.1" />
     </svg>
@@ -53,10 +70,10 @@ export function ModeWordmark({
   sheen?: boolean;
 }) {
   const scale = {
-    sm: "text-[15px] w-[7.25rem]",
-    md: "text-[22px] w-[11.5rem]",
-    lg: "text-[34px] w-[16.5rem]",
-    hero: "text-[48px] w-[22rem] sm:text-[56px] sm:w-[26rem]",
+    sm: "text-[15px]",
+    md: "text-[22px]",
+    lg: "text-[34px]",
+    hero: "text-[48px] sm:text-[56px]",
   }[size];
 
   return (

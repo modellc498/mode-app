@@ -112,33 +112,66 @@ export function ProfileTab({ userId }: { userId?: string }) {
           )}
           <div className="profile-masthead-spread">
             <div className="profile-identity">
-              <div className="profile-identity-mark">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (hasLiveMedia) {
-                      push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
-                    }
-                  }}
-                  aria-label={`${person.displayName} profile photo`}
-                >
-                  <ProfileHalo
-                    src={person.photoURL}
-                    name={person.displayName}
-                    live={hasLiveMedia}
-                    size={56}
-                  />
-                </button>
-                {isOwner && (
+              <div className="profile-orbit" aria-label="House constellation">
+                <svg className="profile-orbit-svg" viewBox="0 0 136 128" aria-hidden>
+                  <ellipse className="profile-orbit-track" cx="68" cy="64" rx="46" ry="44" />
+                  <path className="profile-orbit-tether" d="M48 48 L22 22" />
+                  <path className="profile-orbit-tether" d="M88 48 L118 20" />
+                  <path className="profile-orbit-tether" d="M68 90 L68 116" />
+                </svg>
+                <div className="profile-identity-mark">
                   <button
                     type="button"
-                    className="profile-upload-btn"
-                    onClick={() => push({ type: "create", view: "story" })}
-                    aria-label="Upload story"
+                    onClick={() => {
+                      if (hasLiveMedia) {
+                        push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
+                      }
+                    }}
+                    aria-label={`${person.displayName} profile photo`}
                   >
-                    <Plus strokeWidth={2.6} />
+                    <ProfileHalo
+                      src={person.photoURL}
+                      name={person.displayName}
+                      live={hasLiveMedia}
+                      size={56}
+                    />
                   </button>
-                )}
+                  {isOwner && (
+                    <button
+                      type="button"
+                      className="profile-upload-btn"
+                      onClick={() => push({ type: "create", view: "story" })}
+                      aria-label="Upload story"
+                    >
+                      <Plus strokeWidth={2.6} />
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="profile-orbit-node"
+                  data-slot="followers"
+                  onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
+                >
+                  <span className="profile-orbit-pip" />
+                  <span className="profile-stat-n">{followers.length}</span>
+                  <span className="profile-stat-k">Followers</span>
+                </button>
+                <button
+                  type="button"
+                  className="profile-orbit-node"
+                  data-slot="following"
+                  onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}
+                >
+                  <span className="profile-orbit-pip" />
+                  <span className="profile-stat-n">{following.length}</span>
+                  <span className="profile-stat-k">Following</span>
+                </button>
+                <span className="profile-orbit-node" data-slot="pages">
+                  <span className="profile-orbit-pip" />
+                  <span className="profile-stat-n">{mine.length}</span>
+                  <span className="profile-stat-k">Pages</span>
+                </span>
               </div>
               <div className="profile-identity-lockup">
                 <h1>{person.displayName}</h1>
@@ -164,26 +197,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 ))}
               </div>
             </div>
-            <aside className="profile-stat-dock" aria-label="House counts">
-              <button
-                type="button"
-                onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
-              >
-                <span className="profile-stat-n">{followers.length}</span>
-                <span className="profile-stat-k">Followers</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}
-              >
-                <span className="profile-stat-n">{following.length}</span>
-                <span className="profile-stat-k">Following</span>
-              </button>
-              <span className="profile-stat">
-                <span className="profile-stat-n">{mine.length}</span>
-                <span className="profile-stat-k">Pages</span>
-              </span>
-            </aside>
           </div>
           {!isOwner && user && (
             <Button

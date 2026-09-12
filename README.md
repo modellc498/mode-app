@@ -84,12 +84,5 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 
 ## What changed in this pass
 
-- Feed **MODE** wordmark: even letter slots, bold sans, shutter iris on **O**, then plume colors light **M / D / E** outward.
-- Feed photos are full-width and centered in the phone shell (no left-biased crop).
-- Color dots no longer sit on the photo by default. A circle-dot toggle in the action row (next to comments) turns them on/off.
-- Shop control lives beside the **Shop** caption label — nothing pinned on the image.
-- Aura badge and score removed from posts.
-- Tab bar: capsule rail, selected tab pops up with a colored halo on icon + label. All five tabs stay fixed and working.
-- Clear **Upload story** controls on the Your Story tile and the Profile header.
-- Profile Editorials: magazine rows (photo | caption, then reversed) with a toggle back to grid.
-- Story **banner mode**: collapse fullscreen watch to a header mini-player (muted, feed scrollable), expand back, no surprise auto-close. Banner survives tab changes.
+- Feed **MODE** wordmark: tighter tracking (no even-spread gaps), bold sans, shutter iris on **O**, then a sequential rainbow wash across **M / D / E**.
+- Profile identity chrome: followers / following / pages sit as an orbital constellation around the halo (not a number row). Video / story stage is unchanged.

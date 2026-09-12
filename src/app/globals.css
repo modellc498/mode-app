@@ -272,19 +272,20 @@ body {
 }
 
 .mode-wordmark {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
+  gap: 0.045em;
   font-family: var(--font-sans), "Inter", "SF Pro Display", system-ui, sans-serif;
-  font-weight: 700;
-  letter-spacing: 0;
+  font-weight: 800;
+  letter-spacing: -0.07em;
   line-height: 1;
 }
 
 .mode-letter {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  flex: 0 0 auto;
   align-items: center;
   justify-content: center;
   min-width: 0;
@@ -294,43 +295,69 @@ body {
 .mode-m,
 .mode-d,
 .mode-e {
+  font-weight: 800;
   color: var(--text);
-  font-weight: 700;
+  background-image: linear-gradient(
+    100deg,
+    #1e4db7 0%,
+    #2ec4b6 18%,
+    #c9a227 36%,
+    #f26a3a 54%,
+    #e23e8c 72%,
+    #7c4dff 88%,
+    #1e4db7 100%
+  );
+  background-size: 280% 100%;
+  background-position: 0% 50%;
+  background-repeat: no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: var(--text);
 }
 
 .mode-m {
-  animation: letterLit 7.5s ease-in-out 1.55s infinite;
-  --letter-lit: #1e4db7;
+  animation: letterRainbow 7.5s ease-in-out 1.55s infinite;
 }
 
 .mode-o {
-  flex: 1 1 0;
+  flex: 0 0 auto;
+  margin: 0 -0.02em;
 }
 
 .mode-d {
-  animation: letterLit 7.5s ease-in-out 1.82s infinite;
-  --letter-lit: #c9a227;
+  animation: letterRainbow 7.5s ease-in-out 1.78s infinite;
 }
 
 .mode-e {
-  animation: letterLit 7.5s ease-in-out 2.12s infinite;
-  --letter-lit: #e23e8c;
+  animation: letterRainbow 7.5s ease-in-out 2.02s infinite;
 }
 
-@keyframes letterLit {
+@keyframes letterRainbow {
   0%,
   8% {
+    background-position: 0% 50%;
+    -webkit-text-fill-color: var(--text);
     color: var(--text);
     text-shadow: none;
+    filter: none;
   }
   22%,
-  62% {
-    color: var(--letter-lit);
-    text-shadow: 0 0 10px color-mix(in srgb, var(--letter-lit) 28%, transparent);
+  58% {
+    background-position: 92% 50%;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
+    text-shadow:
+      0 0 10px rgba(30, 77, 183, 0.28),
+      0 0 16px rgba(226, 62, 140, 0.22),
+      0 0 22px rgba(201, 162, 39, 0.16);
+    filter: drop-shadow(0 0 6px rgba(46, 196, 182, 0.22));
   }
   100% {
+    background-position: 0% 50%;
+    -webkit-text-fill-color: var(--text);
     color: var(--text);
     text-shadow: none;
+    filter: none;
   }
 }
 
@@ -373,6 +400,11 @@ html[data-theme="light"] .mode-iris-blade {
   fill: #2a2724;
 }
 
+.mode-iris-prism {
+  opacity: 0;
+  animation: irisPrism 7.5s ease-in-out infinite;
+}
+
 .mode-iris-flash {
   fill: #f6f3ee;
   opacity: 0;
@@ -410,6 +442,20 @@ html[data-theme="light"] .mode-iris-blade {
   }
 }
 
+@keyframes irisPrism {
+  0%,
+  16% {
+    opacity: 0;
+  }
+  22%,
+  58% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
 @keyframes irisFlash {
   0%,
   15%,
@@ -419,6 +465,11 @@ html[data-theme="light"] .mode-iris-blade {
   }
   18% {
     opacity: 0.42;
+    fill: #f6f3ee;
+  }
+  21% {
+    opacity: 0.28;
+    fill: #e23e8c;
   }
 }
 
@@ -440,6 +491,7 @@ html[data-theme="light"] .mode-iris-blade {
   .mode-iris-leaves,
   .mode-iris-spark,
   .mode-iris-flash,
+  .mode-iris-prism,
   .mode-m,
   .mode-d,
   .mode-e {
@@ -450,16 +502,16 @@ html[data-theme="light"] .mode-iris-blade {
     --iris-hole: 36%;
   }
 
-  .mode-m {
-    color: #1e4db7;
+  .mode-iris-prism {
+    opacity: 1;
   }
 
-  .mode-d {
-    color: #c9a227;
-  }
-
+  .mode-m,
+  .mode-d,
   .mode-e {
-    color: #e23e8c;
+    background-position: 55% 50%;
+    -webkit-text-fill-color: transparent;
+    color: transparent;
   }
 }
 
@@ -1014,35 +1066,153 @@ html[data-theme="dark"] .atelier-field {
 }
 
 .profile-masthead-spread {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  gap: 10px;
-  margin-top: 8px;
+  display: block;
+  margin-top: 6px;
 }
 
 .profile-identity {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   grid-template-areas:
-    "mark lockup"
+    "orbit lockup"
     "bio bio"
     "meta meta";
-  column-gap: 10px;
+  column-gap: 8px;
   row-gap: 8px;
-  align-items: start;
+  align-items: center;
   min-width: 0;
 }
 
-.profile-identity-mark {
-  grid-area: mark;
+.profile-orbit {
+  grid-area: orbit;
   position: relative;
+  width: 136px;
+  height: 128px;
+  flex-shrink: 0;
+}
+
+.profile-orbit-svg {
+  position: absolute;
+  inset: 0;
+  width: 136px;
+  height: 128px;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.profile-orbit-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--profile-ink) 34%, transparent);
+  stroke-width: 1.1;
+  stroke-dasharray: 3.5 5.5;
+  transform-origin: 68px 64px;
+  animation: profileOrbitSpin 18s linear infinite;
+}
+
+.profile-orbit-tether {
+  fill: none;
+  stroke: color-mix(in srgb, var(--profile-ink) 28%, transparent);
+  stroke-width: 0.85;
+}
+
+.profile-identity-mark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+}
+
+.profile-orbit-node {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  cursor: pointer;
+  min-width: 46px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 3px 7px 4px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--profile-ink);
+  background:
+    radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--profile-ink) 16%, transparent), transparent 46%),
+    color-mix(in srgb, var(--profile-halo-well) 72%, transparent);
+  backdrop-filter: blur(14px) saturate(1.35);
+  -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 28%, transparent),
+    0 8px 18px color-mix(in srgb, var(--profile-halo-well) 42%, transparent);
+}
+
+.profile-orbit-node[data-slot="followers"] {
+  top: 0;
+  left: 0;
+}
+
+.profile-orbit-node[data-slot="following"] {
+  top: 0;
+  right: 0;
+}
+
+.profile-orbit-node[data-slot="pages"] {
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.profile-orbit-pip {
+  position: absolute;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.profile-orbit-node[data-slot="followers"] .profile-orbit-pip {
+  background: #1e4db7;
+  color: #1e4db7;
+}
+
+.profile-orbit-node[data-slot="following"] .profile-orbit-pip {
+  background: #e23e8c;
+  color: #e23e8c;
+}
+
+.profile-orbit-node[data-slot="pages"] .profile-orbit-pip {
+  background: #c9a227;
+  color: #c9a227;
+}
+
+@keyframes profileOrbitSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .profile-orbit-track {
+    animation: none;
+  }
+}
+
+.profile-orbit-node:hover,
+.profile-orbit-node:focus-visible {
+  transform: scale(1.06);
+}
+
+.profile-orbit-node[data-slot="pages"]:hover,
+.profile-orbit-node[data-slot="pages"]:focus-visible {
+  transform: translateX(-50%) scale(1.06);
 }
 
 .profile-identity-lockup {
   grid-area: lockup;
   min-width: 0;
-  padding-top: 1px;
+  padding-top: 0;
+  align-self: center;
 }
 
 .profile-stage h1,
@@ -1151,52 +1321,20 @@ html[data-theme="dark"] .atelier-field {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 22%, transparent);
 }
 
-.profile-stat-dock {
-  display: flex;
-  flex-direction: column;
-  align-self: stretch;
-  width: 74px;
-  overflow: hidden;
-  border-radius: 18px;
-  background: color-mix(in srgb, var(--profile-halo-well) 60%, transparent);
-  backdrop-filter: blur(16px) saturate(1.25);
-  -webkit-backdrop-filter: blur(16px) saturate(1.25);
-  box-shadow:
-    inset 0 0 0 1px color-mix(in srgb, var(--profile-ink) 22%, transparent),
-    0 12px 28px color-mix(in srgb, var(--profile-halo-well) 36%, transparent);
-}
-
-.profile-stat-dock button,
-.profile-stat-dock .profile-stat {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 8px 4px 7px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-}
-
-.profile-stat-dock > * + * {
-  border-top: 1px solid color-mix(in srgb, var(--profile-ink) 18%, transparent);
-}
-
 .profile-stat-n {
   font-family: var(--font-display), "Cormorant Garamond", serif;
-  font-size: 1.28rem;
+  font-size: 1.05rem;
   font-weight: 700;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.05em;
   text-shadow: 0 1px 10px color-mix(in srgb, var(--profile-halo-well) 62%, transparent);
 }
 
 .profile-stat-k {
-  margin-top: 3px;
-  font-size: 7px;
+  margin-top: 1px;
+  font-size: 6px;
   font-weight: 800;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--profile-ink);
 }
