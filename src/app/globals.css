@@ -298,37 +298,26 @@ body {
   initial-value: 0;
 }
 
-@property --prism-x {
-  syntax: "<percentage>";
-  inherits: false;
-  initial-value: 0%;
-}
-
 .mode-m,
 .mode-d,
 .mode-e {
   font-weight: 800;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  background-image: linear-gradient(
-    90deg,
-    color-mix(in srgb, #3d7eff calc(var(--lit) * 100%), var(--text)) 0%,
-    color-mix(in srgb, #2ef0d8 calc(var(--lit) * 100%), var(--text)) 16%,
-    color-mix(in srgb, #ffd400 calc(var(--lit) * 100%), var(--text)) 33%,
-    color-mix(in srgb, #ff5c1a calc(var(--lit) * 100%), var(--text)) 50%,
-    color-mix(in srgb, #ff2d95 calc(var(--lit) * 100%), var(--text)) 66%,
-    color-mix(in srgb, #a855ff calc(var(--lit) * 100%), var(--text)) 83%,
-    color-mix(in srgb, #3d7eff calc(var(--lit) * 100%), var(--text)) 100%
-  );
-  background-size: 340% 100%;
-  background-position: var(--prism-x) 50%;
+  background-size: 220% 100%;
+  background-position: 0% 50%;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
 }
 
 .mode-m {
-  --prism-base: 0%;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, #3d7eff calc(var(--lit) * 100%), var(--text)),
+    color-mix(in srgb, #2ef0d8 calc(var(--lit) * 100%), var(--text)),
+    color-mix(in srgb, #ffd400 calc(var(--lit) * 100%), var(--text))
+  );
   animation: letterRainbow 7.5s ease-in-out infinite;
 }
 
@@ -338,34 +327,44 @@ body {
 }
 
 .mode-d {
-  --prism-base: 28%;
-  animation: letterRainbow 7.5s ease-in-out 0.14s infinite;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, #ffd400 calc(var(--lit) * 100%), var(--text)),
+    color-mix(in srgb, #ff5c1a calc(var(--lit) * 100%), var(--text)),
+    color-mix(in srgb, #ff2d95 calc(var(--lit) * 100%), var(--text))
+  );
+  animation: letterRainbow 7.5s ease-in-out 0.12s infinite;
 }
 
 .mode-e {
-  --prism-base: 56%;
-  animation: letterRainbow 7.5s ease-in-out 0.28s infinite;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in srgb, #ff2d95 calc(var(--lit) * 100%), var(--text)),
+    color-mix(in srgb, #a855ff calc(var(--lit) * 100%), var(--text)),
+    color-mix(in srgb, #3d7eff calc(var(--lit) * 100%), var(--text))
+  );
+  animation: letterRainbow 7.5s ease-in-out 0.24s infinite;
 }
 
 @keyframes letterRainbow {
   0%,
   16% {
     --lit: 0;
-    --prism-x: var(--prism-base);
+    background-position: 0% 50%;
     filter: none;
   }
   22%,
   64% {
     --lit: 1;
-    --prism-x: calc(var(--prism-base) + 48%);
+    background-position: 100% 50%;
     filter:
-      drop-shadow(0 0 7px rgba(61, 126, 255, 0.45))
-      drop-shadow(0 0 10px rgba(255, 45, 149, 0.32))
-      drop-shadow(0 0 12px rgba(46, 240, 216, 0.22));
+      drop-shadow(0 0 8px rgba(255, 212, 0, 0.3))
+      drop-shadow(0 0 10px rgba(255, 45, 149, 0.24))
+      drop-shadow(0 0 8px rgba(61, 126, 255, 0.22));
   }
   100% {
     --lit: 0;
-    --prism-x: var(--prism-base);
+    background-position: 0% 50%;
     filter: none;
   }
 }
@@ -501,16 +500,23 @@ html[data-theme="light"] .mode-iris-blade {
   .mode-iris-spark,
   .mode-iris-flash,
   .mode-iris-prism,
-  .mode-wordmark::before,
   .mode-m,
   .mode-d,
   .mode-e {
     animation: none;
+    --lit: 1;
   }
 
-  .mode-wordmark::before {
-    opacity: 0.7;
+  .mode-m {
+    background-position: 0% 50%;
+  }
+
+  .mode-d {
     background-position: 50% 50%;
+  }
+
+  .mode-e {
+    background-position: 100% 50%;
   }
 
   .mode-iris-leaves {
@@ -519,63 +525,6 @@ html[data-theme="light"] .mode-iris-blade {
 
   .mode-iris-prism {
     opacity: 1;
-  }
-
-  .mode-m,
-  .mode-d,
-  .mode-e {
-    --lit: 1;
-  }
-
-  .mode-m {
-    --prism-x: 0%;
-  }
-
-  .mode-d {
-    --prism-x: 32%;
-  }
-
-  .mode-e {
-    --prism-x: 64%;
-  }
-}
-
-.mode-wordmark::before {
-  content: "";
-  pointer-events: none;
-  position: absolute;
-  inset: -8% -12%;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    #3d7eff 14%,
-    #2ef0d8 28%,
-    #ffd400 42%,
-    #ff5c1a 56%,
-    #ff2d95 70%,
-    #a855ff 84%,
-    transparent 100%
-  );
-  background-size: 220% 100%;
-  mix-blend-mode: lighten;
-  opacity: 0;
-  animation: wordRainbowSweep 7.5s ease-in-out infinite;
-}
-
-@keyframes wordRainbowSweep {
-  0%,
-  16% {
-    opacity: 0;
-    background-position: 0% 50%;
-  }
-  22%,
-  60% {
-    opacity: 0.95;
-    background-position: 100% 50%;
-  }
-  100% {
-    opacity: 0;
-    background-position: 140% 50%;
   }
 }
 
