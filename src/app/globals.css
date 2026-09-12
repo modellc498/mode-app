@@ -504,6 +504,11 @@ html[data-theme="light"] .mode-iris-blade {
   .mode-d,
   .mode-e {
     animation: none;
+  }
+
+  .mode-m,
+  .mode-d,
+  .mode-e {
     --lit: 1;
   }
 
