@@ -292,31 +292,44 @@ body {
   text-align: center;
 }
 
+@property --lit {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --prism-x {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
 .mode-m,
 .mode-d,
 .mode-e {
   font-weight: 800;
-  color: var(--text);
+  color: transparent;
+  -webkit-text-fill-color: transparent;
   background-image: linear-gradient(
-    100deg,
-    #1e4db7 0%,
-    #2ec4b6 18%,
-    #c9a227 36%,
-    #f26a3a 54%,
-    #e23e8c 72%,
-    #7c4dff 88%,
-    #1e4db7 100%
+    90deg,
+    color-mix(in srgb, #3d7eff calc(var(--lit) * 100%), var(--text)) 0%,
+    color-mix(in srgb, #2ef0d8 calc(var(--lit) * 100%), var(--text)) 16%,
+    color-mix(in srgb, #ffd400 calc(var(--lit) * 100%), var(--text)) 33%,
+    color-mix(in srgb, #ff5c1a calc(var(--lit) * 100%), var(--text)) 50%,
+    color-mix(in srgb, #ff2d95 calc(var(--lit) * 100%), var(--text)) 66%,
+    color-mix(in srgb, #a855ff calc(var(--lit) * 100%), var(--text)) 83%,
+    color-mix(in srgb, #3d7eff calc(var(--lit) * 100%), var(--text)) 100%
   );
-  background-size: 280% 100%;
-  background-position: 0% 50%;
+  background-size: 340% 100%;
+  background-position: var(--prism-x) 50%;
   background-repeat: no-repeat;
   -webkit-background-clip: text;
   background-clip: text;
-  -webkit-text-fill-color: var(--text);
 }
 
 .mode-m {
-  animation: letterRainbow 7.5s ease-in-out 1.55s infinite;
+  --prism-base: 0%;
+  animation: letterRainbow 7.5s ease-in-out infinite;
 }
 
 .mode-o {
@@ -325,38 +338,34 @@ body {
 }
 
 .mode-d {
-  animation: letterRainbow 7.5s ease-in-out 1.78s infinite;
+  --prism-base: 28%;
+  animation: letterRainbow 7.5s ease-in-out 0.14s infinite;
 }
 
 .mode-e {
-  animation: letterRainbow 7.5s ease-in-out 2.02s infinite;
+  --prism-base: 56%;
+  animation: letterRainbow 7.5s ease-in-out 0.28s infinite;
 }
 
 @keyframes letterRainbow {
   0%,
-  8% {
-    background-position: 0% 50%;
-    -webkit-text-fill-color: var(--text);
-    color: var(--text);
-    text-shadow: none;
+  16% {
+    --lit: 0;
+    --prism-x: var(--prism-base);
     filter: none;
   }
   22%,
-  58% {
-    background-position: 92% 50%;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
-    text-shadow:
-      0 0 10px rgba(30, 77, 183, 0.28),
-      0 0 16px rgba(226, 62, 140, 0.22),
-      0 0 22px rgba(201, 162, 39, 0.16);
-    filter: drop-shadow(0 0 6px rgba(46, 196, 182, 0.22));
+  64% {
+    --lit: 1;
+    --prism-x: calc(var(--prism-base) + 48%);
+    filter:
+      drop-shadow(0 0 7px rgba(61, 126, 255, 0.45))
+      drop-shadow(0 0 10px rgba(255, 45, 149, 0.32))
+      drop-shadow(0 0 12px rgba(46, 240, 216, 0.22));
   }
   100% {
-    background-position: 0% 50%;
-    -webkit-text-fill-color: var(--text);
-    color: var(--text);
-    text-shadow: none;
+    --lit: 0;
+    --prism-x: var(--prism-base);
     filter: none;
   }
 }
@@ -492,10 +501,16 @@ html[data-theme="light"] .mode-iris-blade {
   .mode-iris-spark,
   .mode-iris-flash,
   .mode-iris-prism,
+  .mode-wordmark::before,
   .mode-m,
   .mode-d,
   .mode-e {
     animation: none;
+  }
+
+  .mode-wordmark::before {
+    opacity: 0.7;
+    background-position: 50% 50%;
   }
 
   .mode-iris-leaves {
@@ -509,9 +524,58 @@ html[data-theme="light"] .mode-iris-blade {
   .mode-m,
   .mode-d,
   .mode-e {
-    background-position: 55% 50%;
-    -webkit-text-fill-color: transparent;
-    color: transparent;
+    --lit: 1;
+  }
+
+  .mode-m {
+    --prism-x: 0%;
+  }
+
+  .mode-d {
+    --prism-x: 32%;
+  }
+
+  .mode-e {
+    --prism-x: 64%;
+  }
+}
+
+.mode-wordmark::before {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: -8% -12%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    #3d7eff 14%,
+    #2ef0d8 28%,
+    #ffd400 42%,
+    #ff5c1a 56%,
+    #ff2d95 70%,
+    #a855ff 84%,
+    transparent 100%
+  );
+  background-size: 220% 100%;
+  mix-blend-mode: lighten;
+  opacity: 0;
+  animation: wordRainbowSweep 7.5s ease-in-out infinite;
+}
+
+@keyframes wordRainbowSweep {
+  0%,
+  16% {
+    opacity: 0;
+    background-position: 0% 50%;
+  }
+  22%,
+  60% {
+    opacity: 0.95;
+    background-position: 100% 50%;
+  }
+  100% {
+    opacity: 0;
+    background-position: 140% 50%;
   }
 }
 
@@ -526,18 +590,18 @@ html[data-theme="light"] .mode-iris-blade {
     rgba(255, 255, 255, 0.38) 48%,
     transparent 62%
   );
-  animation: metalSheen 5.5s ease-in-out infinite;
+  animation: metalSheen 7.5s ease-in-out infinite;
   mix-blend-mode: screen;
 }
 
 @keyframes metalSheen {
   0%,
-  55% {
+  68% {
     transform: translateX(-40%);
     opacity: 0;
   }
-  70% {
-    opacity: 0.85;
+  82% {
+    opacity: 0.55;
   }
   100% {
     transform: translateX(40%);
