@@ -33,6 +33,7 @@ export function ProfileHalo({
       style={{ width: size, height: size, boxSizing: "border-box" }}
     >
       <span className="profile-halo-ring" aria-hidden />
+      <span className="profile-halo-spin" aria-hidden />
       {src && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
