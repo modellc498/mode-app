@@ -54,7 +54,7 @@ All seven nest inside the existing five tabs (sheets, Create hub, Profile tools,
 - **Outfit Match** — Multi-select closet + occasion prompt, scored alternatives, Climate Weave, Sonic Palette, save matches.
 - **Feed** — Shoppable tags; Shop Now writes affiliate clicks into `/earnings/summary`.
 - **Explore** — Search users, hashtags, closet names. Trending tags filter the masonry (including houses you already follow).
-- **Stories** — Header tray only (large square tiles with **muted in-tray video**). Optional ghost playback sits softly behind the desk. Tap a tile for **fullscreen watch** (unmute optional). Swiping between *houses* is a magazine page-turn (veil, edge curl, spine depth). Collapse to **banner mode**: a clean video-only strip that *replaces* the story tray — tap to expand, swipe down to close. Reply → DM; heart → notification.
+- **Stories** — **Your Story** stays a separate box on the left (upload +). Everyone else is a **book stack** in recency order: the newest house plays on the front page (icon + name at the bottom), with photo peeks and name tabs for the next houses. Swipe left/right to turn pages. Tap the front page for fullscreen watch. Collapse to **banner mode**: video-only, replacing the whole stories area — tap to expand, swipe down to close.
 - **Color Scanner** — Every feed post sweeps the photograph, then settles into pixel dots + hex combinations (canvas heuristic; Gemini when `GEMINI_API_KEY` is set).
 - **Profile theater** — Active/recent story loops muted under a gray charcoal scrim; name and bio sit on the veil.
 - **Theme** — Dark / Light / Auto (sunrise/sunset).
@@ -91,6 +91,6 @@ See [mobile/README.md](mobile/README.md) for `eas login`, `eas build -p ios`, `e
 ## What changed in this pass
 
 - **Login** — After splash, a dark magazine folio (frosted glass card, editorial type) with three primary actions: Google, Create account, Enter demo. Splash → door is a folio rise, not a cheap sheet.
-- **Banner mode** — Video only. Replaces the stories strip. Tap to expand; swipe down to close. No captions, names, or chrome on the clip.
-- **Story browse** — Stronger page-turn: lower perspective, veil, edge curl, spine, incoming-page depth.
-- **Profile header** — Followers / following stay as bold stats over the video scrim. Orbit graphic, Pages chip, userId, and extra header chips are gone so it reads as one spread.
+- **Stories desk** — Your Story stays left. Other houses are a recency book-stack (playing front page, peek tabs, page-turn).
+- **Banner mode** — Video only. Replaces the stories area. Tap to expand; swipe down to close. No captions, names, or chrome on the clip.
+- **Profile header** — Followers / following stay as bold type over the video, left and right of the avatar. Orbit tracks, Pages chip, userId, and extra header chips are gone. Editorials / Closet tabs stay.

@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleDot, Heart, MessageCircle, Plus, Send, ShoppingBag, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { FollowSigil } from "@/components/FollowSigil";
@@ -61,12 +61,13 @@ function StoryGhostLayer() {
   );
 }
 
+const BOOK_TURN_MS = 620;
+
 export function StoryTray({
   heldAuthors,
-  onFollowToggle,
 }: {
   heldAuthors: Set<string>;
-  onFollowToggle: (targetId: string, linked: boolean) => Promise<void>;
+  onFollowToggle?: (targetId: string, linked: boolean) => Promise<void>;
 }) {
   const { user, profile } = { ...useAuth(), ...useAppNav() };
   const { push } = useAppNav();
@@ -75,6 +76,11 @@ export function StoryTray({
   ]);
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
+  const [deckIndex, setDeckIndex] = useState(0);
+  const [flip, setFlip] = useState<"idle" | "next" | "prev">("idle");
+  const flipping = useRef(false);
+  const startX = useRef<number | null>(null);
+  const dragged = useRef(false);
 
   const following = useMemo(() => {
     const s = new Set(
@@ -95,20 +101,25 @@ export function StoryTray({
       map.set(st.userId, arr);
     }
     for (const arr of map.values()) arr.sort((a, b) => a.createdAt - b.createdAt);
-    const ids = [...map.keys()].sort((a, b) => {
-      if (a === user?.uid) return -1;
-      if (b === user?.uid) return 1;
-      const au = map.get(a)?.some((s) => !s.viewedBy?.includes(user?.uid ?? "")) ? 0 : 1;
-      const bu = map.get(b)?.some((s) => !s.viewedBy?.includes(user?.uid ?? "")) ? 0 : 1;
-      return au - bu;
-    });
-    return { ids, map };
-  }, [stories, following, heldAuthors, user]);
+    return map;
+  }, [stories, following, heldAuthors]);
 
-  const orderedIds = useMemo(() => {
-    const rest = groups.ids.filter((id) => id !== user?.uid);
-    return user ? [user.uid, ...rest] : rest;
-  }, [groups.ids, user]);
+  const mine = groups.get(user?.uid ?? "") ?? [];
+  const others = useMemo(() => {
+    return [...groups.entries()]
+      .filter(([id, list]) => id !== user?.uid && list.length > 0)
+      .sort((a, b) => {
+        const latest = (list: Story[]) => Math.max(...list.map((s) => s.createdAt));
+        return latest(b[1]) - latest(a[1]);
+      })
+      .map(([id]) => id);
+  }, [groups, user?.uid]);
+
+  useEffect(() => {
+    if (deckIndex > Math.max(0, others.length - 1)) {
+      setDeckIndex(Math.max(0, others.length - 1));
+    }
+  }, [deckIndex, others.length]);
 
   function creator(id: string) {
     if (id === user?.uid)
@@ -119,87 +130,204 @@ export function StoryTray({
     return creators.find((c) => c.userId === id || c.id === id);
   }
 
+  function openMine() {
+    if (mine.length === 0 || !user) {
+      push({ type: "create", view: "story" });
+      return;
+    }
+    push({ type: "story", userIds: [user.uid], index: 0, mode: "full" });
+  }
+
+  function openBook(index: number) {
+    if (others.length === 0) return;
+    push({ type: "story", userIds: others, index, mode: "full" });
+  }
+
+  function turn(dir: 1 | -1) {
+    if (flipping.current) return;
+    const next = deckIndex + dir;
+    if (next < 0 || next >= others.length) return;
+    flipping.current = true;
+    setFlip(dir === 1 ? "next" : "prev");
+    window.setTimeout(() => {
+      setDeckIndex(next);
+      setFlip("idle");
+      flipping.current = false;
+    }, BOOK_TURN_MS);
+  }
+
+  const frontId = others[deckIndex];
+  const incomingId =
+    flip === "prev"
+      ? others[deckIndex - 1]
+      : others[Math.min(others.length - 1, deckIndex + 1)];
+  const peekIds = others.slice(deckIndex + 1, deckIndex + 4);
+  const front = frontId ? creator(frontId) : null;
+  const incoming = incomingId ? creator(incomingId) : null;
+
   return (
-    <div className="story-rail no-scrollbar">
-      {orderedIds.map((id, i) => {
-        const list = groups.map.get(id) ?? [];
-        const c = creator(id);
-        const unread =
-          id !== user?.uid &&
-          list.some((s) => !s.viewedBy?.includes(user?.uid ?? ""));
-        const isYou = id === user?.uid;
-        return (
+    <div className="story-desk">
+      <div className="story-tile story-tile-you">
+        <button type="button" className="w-full text-left" onClick={openMine}>
+          <div className="story-tile-crop">
+            {mine.length > 0 ? (
+              <SyncedStoryMedia
+                userId={user?.uid ?? ""}
+                fallback={profile?.photoURL}
+                className="absolute inset-0"
+              />
+            ) : (
+              <FashionImg
+                src={profile?.photoURL || "/looks/avery.jpg"}
+                alt=""
+                className="absolute inset-0 h-full w-full"
+              />
+            )}
+            <div className="story-tile-veil" />
+            <span className="absolute left-1.5 top-1.5">
+              <ProfileHalo
+                src={profile?.photoURL}
+                name={profile?.displayName || "You"}
+                live={mine.length > 0}
+                size={30}
+              />
+            </span>
+            <span className="story-tile-label">Your Story</span>
+          </div>
+        </button>
+        <button
+          type="button"
+          className="story-upload-btn"
+          onClick={() => push({ type: "create", view: "story" })}
+          aria-label="Upload story"
+        >
+          <Plus strokeWidth={2.4} />
+        </button>
+      </div>
+
+      {others.length === 0 ? (
+        <p className="story-book-empty">Follow a house to fill the issue.</p>
+      ) : (
+        <div className="story-book">
           <div
-            key={id}
-            className={cn("story-tile shrink-0", isYou && "story-tile-you")}
+            className={cn(
+              "story-book-stage magazine-stage",
+              flip === "next" && "flip-next",
+              flip === "prev" && "flip-prev",
+            )}
+            onPointerDown={(e) => {
+              startX.current = e.clientX;
+              dragged.current = false;
+            }}
+            onPointerMove={(e) => {
+              if (startX.current == null) return;
+              if (Math.abs(e.clientX - startX.current) > 10) dragged.current = true;
+            }}
+            onPointerUp={(e) => {
+              if (startX.current == null) return;
+              const dx = e.clientX - startX.current;
+              startX.current = null;
+              if (dx < -40) turn(1);
+              else if (dx > 40) turn(-1);
+            }}
           >
-            <button
-              type="button"
-              className="w-full text-left"
-              onClick={() => {
-                if (isYou && list.length === 0) {
-                  push({ type: "create", view: "story" });
-                  return;
-                }
-                const withStories = orderedIds.filter(
-                  (x) => (groups.map.get(x) ?? []).length > 0,
-                );
-                const idx = Math.max(0, withStories.indexOf(id));
-                if (withStories.length === 0) return;
-                push({ type: "story", userIds: withStories, index: idx, mode: "full" });
-              }}
-            >
-              <div className="story-tile-crop">
-                {list.length > 0 ? (
-                  <SyncedStoryMedia
-                    userId={id}
-                    fallback={c?.photoURL}
-                    className="absolute inset-0"
-                  />
-                ) : (
+            {peekIds.map((id, i) => {
+              const c = creator(id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className="story-book-peek"
+                  data-depth={i + 1}
+                  onClick={() => {
+                    const target = deckIndex + 1 + i;
+                    if (target === deckIndex + 1) turn(1);
+                    else setDeckIndex(target);
+                  }}
+                  aria-label={`${c?.displayName || "House"} story`}
+                >
                   <FashionImg
                     src={c?.photoURL || "/looks/avery.jpg"}
                     alt=""
-                    className="absolute inset-0 h-full w-full"
+                    className="h-full w-full"
                   />
-                )}
-                <div className="story-tile-veil" />
-                <span className="absolute left-1.5 top-1.5">
-                  <ProfileHalo
-                    src={c?.photoURL}
-                    name={c?.displayName || "You"}
-                    live={list.length > 0}
-                    size={30}
-                  />
-                </span>
-                <span className="story-tile-index">{isYou ? "00" : String(i + 1).padStart(2, "0")}</span>
-                <span className="story-tile-label">
-                  {isYou ? "Your Story" : c?.displayName?.split(" ")[0]}
-                </span>
-                {unread && <span className="story-tile-live" />}
+                </button>
+              );
+            })}
+            {incoming && incomingId && flip !== "idle" && (
+              <div className="magazine-under story-book-under overflow-hidden">
+                <SyncedStoryMedia
+                  userId={incomingId}
+                  fallback={incoming.photoURL}
+                  className="absolute inset-0"
+                />
               </div>
-            </button>
-            {!isYou && user && (
-              <FollowSigil
-                className="story-follow-sigil"
-                size="sm"
-                linked={following.has(id)}
-                onToggle={() => onFollowToggle(id, following.has(id))}
-              />
             )}
-            {isYou && (
+            {frontId && (
               <button
                 type="button"
-                className="story-upload-btn"
-                onClick={() => push({ type: "create", view: "story" })}
-                aria-label="Upload story"
+                className={cn(
+                  "magazine-page story-book-page",
+                  peekIds.length === 0 && "is-solo",
+                )}
+                onClick={() => {
+                  if (flip !== "idle" || dragged.current) return;
+                  openBook(deckIndex);
+                }}
+                aria-label={`${front?.displayName || "Story"} — open`}
               >
-                <Plus strokeWidth={2.4} />
+                <SyncedStoryMedia
+                  userId={frontId}
+                  fallback={front?.photoURL}
+                  className="absolute inset-0"
+                />
+                <div className="page-veil" />
+                <div className="page-chroma" />
+                <div className="page-ink" />
+                <div className="page-curl" />
+                <div className="page-spine" />
+                <div className="page-corner" />
+                <div className="story-book-byline">
+                  <ProfileHalo
+                    src={front?.photoURL}
+                    name={front?.displayName || ""}
+                    live
+                    size={28}
+                  />
+                  <span>{front?.displayName}</span>
+                </div>
               </button>
             )}
           </div>
-        );
-      })}
+          <div className="story-book-tabs" role="tablist" aria-label="Next houses">
+            {peekIds.map((id, i) => {
+              const c = creator(id);
+              const unread = (groups.get(id) ?? []).some(
+                (s) => !s.viewedBy?.includes(user?.uid ?? ""),
+              );
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  className="story-book-tab"
+                  onClick={() => {
+                    const target = deckIndex + 1 + i;
+                    if (target === deckIndex + 1) turn(1);
+                    else {
+                      setDeckIndex(target);
+                    }
+                  }}
+                >
+                  <Avatar src={c?.photoURL} name={c?.displayName || ""} size={22} />
+                  <span>{c?.displayName?.split(" ")[0]}</span>
+                  {unread && <i className="story-tile-live" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

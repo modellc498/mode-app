@@ -113,15 +113,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
           <div className="profile-masthead-spread">
             <div className="profile-identity">
               <div className="profile-spread-stats" aria-label="House stats">
-                <button
-                  type="button"
-                  className="profile-stat"
-                  data-slot="followers"
-                  onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
-                >
-                  <span className="profile-stat-n">{followers.length}</span>
-                  <span className="profile-stat-k">Followers</span>
-                </button>
                 <div className="profile-identity-mark">
                   <button
                     type="button"
@@ -150,6 +141,15 @@ export function ProfileTab({ userId }: { userId?: string }) {
                     </button>
                   )}
                 </div>
+                <button
+                  type="button"
+                  className="profile-stat"
+                  data-slot="followers"
+                  onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
+                >
+                  <span className="profile-stat-n">{followers.length}</span>
+                  <span className="profile-stat-k">Followers</span>
+                </button>
                 <button
                   type="button"
                   className="profile-stat"
