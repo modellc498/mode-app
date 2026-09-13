@@ -1,7 +1,7 @@
 "use client";
 
 import { ChevronLeft, Columns2, LayoutGrid, Plus, Settings2 } from "lucide-react";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -131,63 +131,33 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   <span className="profile-stat-n">{following.length}</span>
                   <span className="profile-stat-k">Following</span>
                 </button>
-                <div
-                  className="profile-page-orbit"
-                  aria-label={`${mine.length} pages`}
-                >
-                  <span className="profile-page-orbit-halo" aria-hidden />
-                  <div className="profile-page-orbit-spin">
-                    {mine.slice(0, 6).map((p, i) => {
-                      const count = Math.max(mine.slice(0, 6).length, 1);
-                      const angle = (360 / count) * i - 90;
-                      return (
-                        <button
-                          key={p.id}
-                          type="button"
-                          className="profile-page-leaf"
-                          style={{ "--leaf-angle": `${angle}deg` } as CSSProperties}
-                          onClick={() => {
-                            setSeg("editorials");
-                            if (p.shoppable) push({ type: "shop", postId: p.id });
-                            else push({ type: "comments", postId: p.id });
-                          }}
-                          aria-label={p.caption || `Page ${i + 1}`}
-                        >
-                          <span className="profile-page-plate">
-                            <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <div className="profile-identity-mark">
+                <div className="profile-identity-mark">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (hasLiveMedia) {
+                        push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
+                      }
+                    }}
+                    aria-label={`${person.displayName} profile photo`}
+                  >
+                    <ProfileHalo
+                      src={person.photoURL}
+                      name={person.displayName}
+                      live={hasLiveMedia}
+                      size={56}
+                    />
+                  </button>
+                  {isOwner && (
                     <button
                       type="button"
-                      onClick={() => {
-                        if (hasLiveMedia) {
-                          push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
-                        }
-                      }}
-                      aria-label={`${person.displayName} profile photo`}
+                      className="profile-upload-btn"
+                      onClick={() => push({ type: "create", view: "story" })}
+                      aria-label="Upload story"
                     >
-                      <ProfileHalo
-                        src={person.photoURL}
-                        name={person.displayName}
-                        live={hasLiveMedia}
-                        size={56}
-                      />
+                      <Plus strokeWidth={2.6} />
                     </button>
-                    {isOwner && (
-                      <button
-                        type="button"
-                        className="profile-upload-btn"
-                        onClick={() => push({ type: "create", view: "story" })}
-                        aria-label="Upload story"
-                      >
-                        <Plus strokeWidth={2.6} />
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
               </div>
               <div className="profile-identity-lockup">
