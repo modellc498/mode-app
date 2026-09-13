@@ -183,7 +183,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                     src={person.photoURL}
                     name={person.displayName}
                     live={hasLiveMedia}
-                    size={152}
+                    size={164}
                     className="is-orbit"
                   />
                 </button>
