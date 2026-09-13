@@ -40,7 +40,7 @@ The **MODE** lockup lives only on Feed. The O is a camera shutter that opens and
 **Banner mode** replaces the entire top header (wordmark + desk). The video stays **pinned** while the feed scrolls underneath. Swipe down at the top of the page to close; tap to expand.
 
 ### Profile theater
-The top of Profile matches the dark editorial mock: frosted menu / gear, **Modest name** centered (never MODE), ivory halo, wide luminous ellipse, frosted **Following** (left) and **Followers** (right), `@handle` + verified mark, then Vision / Archive / Journal. Upload Story, Create Post, page customization, and Verified Atelier sit **below** that header so the chrome stays clean.
+The profile header follows the later editorial board: translucent runway/video behind a thin gold planet ring, frosted **Followers** (left) and **Following** (right) chips, Modest name + title + online under the avatar. Top chrome shows the Modest name (never MODE) plus Mode Editor. Upload Story / Create Post / Premium sit in that header zone. Customization and Verified Atelier (hex badges) stay on the same board.
 
 ### Closet Alchemy
 Usable demo from Profile → Archive, or the sparkle on Feed / Explore looks. Pick an occasion, watch the match engine score the rack, see owned substitutes and Lens gaps.

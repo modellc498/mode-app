@@ -1,16 +1,19 @@
 "use client";
 
 import {
-  BadgeCheck,
+  Bell,
   Check,
   ChevronLeft,
+  ChevronRight,
   Columns2,
-  ImagePlus,
+  Gem,
   LayoutGrid,
   Menu,
+  Search,
   Settings,
   Sparkles,
   Upload,
+  Users,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
@@ -60,7 +63,7 @@ import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
-  const { profile, push, pop } = useAppNav();
+  const { profile, push, pop, setTab } = useAppNav();
   const viewingId = userId || user?.uid || "";
   const isOwner = viewingId === user?.uid;
   const { doc: other, ready } = useLiveDoc<UserProfile>(
@@ -100,7 +103,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   }
 
   const lockup = houseName(person);
-  const tagline = [person.title, person.city].filter(Boolean).join(". ");
+  const titleLine = [person.title || "House", person.city].filter(Boolean).join(" · ");
 
   async function persistPage(partial: Partial<UserProfile>) {
     if (!user || !isOwner) return;
@@ -129,45 +132,72 @@ export function ProfileTab({ userId }: { userId?: string }) {
           <div className="profile-masthead-tools">
             <div className="profile-masthead-side is-left">
               {userId ? (
-                <button type="button" onClick={pop} aria-label="Back" className="profile-orb-btn">
+                <button type="button" onClick={pop} aria-label="Back" className="profile-ghost-btn">
                   <ChevronLeft />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => push({ type: "settings" })}
-                  className="profile-orb-btn"
+                  className="profile-ghost-btn"
                   aria-label="Menu"
                 >
                   <Menu />
                 </button>
               )}
+              <div className="profile-masthead-lockup">
+                <h1 className="profile-masthead-name">{lockup}</h1>
+                <p className="profile-masthead-kicker">Profile</p>
+              </div>
             </div>
-            <h1 className="profile-masthead-name">{lockup}</h1>
             <div className="profile-masthead-side is-right">
               <button
                 type="button"
+                onClick={() => setTab("explore")}
+                className="profile-ghost-btn"
+                aria-label="Search houses"
+              >
+                <Search />
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab("inbox")}
+                className="profile-ghost-btn"
+                aria-label="Notifications"
+              >
+                <Bell />
+              </button>
+              <button
+                type="button"
                 onClick={() => push({ type: "settings" })}
-                className="profile-orb-btn"
+                className="profile-ghost-btn"
                 aria-label="Settings"
               >
                 <Settings />
+              </button>
+              <button
+                type="button"
+                className="profile-editor-chip"
+                onClick={() => push({ type: "fashionSense" })}
+              >
+                Mode Editor
               </button>
             </div>
           </div>
           <div className="profile-identity">
             <div className="profile-orbit" aria-label={`${person.displayName} house`}>
-              <span className="profile-orbit-ellipse" aria-hidden />
               <button
                 type="button"
-                className="profile-orbit-chip is-following"
+                className="profile-orbit-chip is-followers"
                 onClick={() =>
-                  push({ type: "followers", userId: viewingId, mode: "following" })
+                  push({ type: "followers", userId: viewingId, mode: "followers" })
                 }
               >
-                <span className="profile-orbit-k">Following</span>
-                <span className="profile-orbit-n">{formatCount(following.length)}</span>
-                <span className="profile-orbit-dot" aria-hidden />
+                <span className="profile-orbit-k">Followers</span>
+                <span className="profile-orbit-line">
+                  <span className="profile-orbit-n">{formatCount(followers.length)}</span>
+                  <Users strokeWidth={1.6} />
+                </span>
               </button>
               <div className="profile-identity-mark">
                 <button
@@ -183,163 +213,169 @@ export function ProfileTab({ userId }: { userId?: string }) {
                     src={person.photoURL}
                     name={person.displayName}
                     live={hasLiveMedia}
-                    size={164}
+                    size={132}
                     className="is-orbit"
                   />
                 </button>
               </div>
               <button
                 type="button"
-                className="profile-orbit-chip is-followers"
+                className="profile-orbit-chip is-following"
                 onClick={() =>
-                  push({ type: "followers", userId: viewingId, mode: "followers" })
+                  push({ type: "followers", userId: viewingId, mode: "following" })
                 }
               >
-                <span className="profile-orbit-k">Followers</span>
-                <span className="profile-orbit-n">{formatCount(followers.length)}</span>
-                <span className="profile-orbit-dot" aria-hidden />
+                <span className="profile-orbit-k">Following</span>
+                <span className="profile-orbit-line">
+                  <span className="profile-orbit-n">{formatCount(following.length)}</span>
+                  <ChevronRight strokeWidth={1.8} />
+                </span>
               </button>
             </div>
             <div className="profile-identity-lockup">
-              <p className="profile-handle-row">
-                <span className="profile-handle">@{person.handle}</span>
-                {person.badge ? <BadgeCheck strokeWidth={1.75} aria-label="Verified" /> : null}
+              <p className="profile-identity-name">{lockup}</p>
+              <p className="profile-identity-kicker">{titleLine}</p>
+              <p className="profile-online">
+                <i aria-hidden />
+                {person.online === false ? "Away" : "Online"}
               </p>
-              {tagline ? <p className="profile-bio">{tagline}.</p> : null}
             </div>
           </div>
-          <nav className="profile-rails" aria-label="Profile sections">
-            {(["vision", "archive", "journal"] as const).map((id) => (
+          {isOwner ? (
+            <div className="profile-cta-row">
               <button
-                key={id}
                 type="button"
-                className={cn("profile-rail", seg === id && "is-on")}
-                onClick={() => setSeg(id)}
+                className="profile-cta"
+                onClick={() => push({ type: "create", view: "story" })}
               >
-                {id}
+                <Upload />
+                Upload Story
               </button>
-            ))}
-          </nav>
+              <button
+                type="button"
+                className="profile-cta"
+                onClick={() => push({ type: "create", view: "post" })}
+              >
+                <Sparkles />
+                Create Post
+              </button>
+              <span className="profile-cta is-premium">
+                <Gem />
+                Premium
+              </span>
+            </div>
+          ) : user ? (
+            <Button
+              className="profile-follow-btn"
+              variant={iFollow ? "outline" : "accent"}
+              onClick={async () => {
+                const id = `${user.uid}__${viewingId}`;
+                const layer = getDataLayer();
+                if (iFollow) await layer.deleteDoc(paths.relationship(id));
+                else {
+                  await layer.setDoc(paths.relationship(id), {
+                    id,
+                    followerId: user.uid,
+                    followingId: viewingId,
+                    createdAt: Date.now(),
+                  });
+                  await layer.addDoc(paths.notifications(viewingId), {
+                    type: "follow",
+                    fromUserId: user.uid,
+                    fromName: profile?.displayName,
+                    fromPhoto: profile?.photoURL,
+                    createdAt: Date.now(),
+                    read: false,
+                    text: "started following you",
+                  });
+                }
+              }}
+            >
+              {iFollow ? "Following" : "Follow"}
+            </Button>
+          ) : null}
+          <div className="profile-panels">
+            {isOwner ? (
+              <section className="profile-panel">
+                <h3>Profile customization</h3>
+                <p className="mb-2 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                  Theme accent
+                </p>
+                <div className="profile-swatches">
+                  {PAGE_ACCENTS.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      aria-label={a.label}
+                      className={cn("profile-swatch", page.accent === a.id && "is-on")}
+                      style={{ background: a.hex }}
+                      onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
+                    />
+                  ))}
+                </div>
+                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                  Layout
+                </p>
+                <div className="profile-layout-picks">
+                  {PAGE_LAYOUTS.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      aria-label={l.label}
+                      className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
+                      onClick={() => {
+                        setEdView(l.id);
+                        void persistPage({ pageLayout: l.id as PageLayout });
+                      }}
+                    >
+                      {l.id === "grid" ? <LayoutGrid className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
+                    </button>
+                  ))}
+                </div>
+                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                  Banner style
+                </p>
+                <div className="profile-banner-picks">
+                  {BANNER_STYLES.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={cn("profile-mini-pick", page.banner === b.id && "is-on")}
+                      onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
+                    >
+                      {b.label[0]}
+                    </button>
+                  ))}
+                </div>
+                <p className="profile-saved">
+                  {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
+                </p>
+              </section>
+            ) : (
+              <section className="profile-panel">
+                <h3>House page</h3>
+                <p className="text-[11px] leading-relaxed text-white/65">
+                  {person.title || "Editorial house"} · {page.layout} layout · {page.banner} banner
+                </p>
+              </section>
+            )}
+            <VerifiedAtelier active={person.badge} />
+          </div>
         </header>
       </div>
       <div className="profile-atelier">
-        {isOwner ? (
-          <div className="profile-cta-row">
+        <nav className="profile-rails" aria-label="Profile sections">
+          {(["vision", "archive", "journal"] as const).map((id) => (
             <button
+              key={id}
               type="button"
-              className="profile-cta"
-              onClick={() => push({ type: "create", view: "story" })}
+              className={cn("profile-rail", seg === id && "is-on")}
+              onClick={() => setSeg(id)}
             >
-              <Upload className="h-3.5 w-3.5" />
-              Upload Story
+              {id}
             </button>
-            <button
-              type="button"
-              className="profile-cta is-accent"
-              onClick={() => push({ type: "create", view: "post" })}
-            >
-              <ImagePlus className="h-3.5 w-3.5" />
-              Create Post
-            </button>
-            <span className="profile-cta is-premium">Premium</span>
-          </div>
-        ) : user ? (
-          <Button
-            className="profile-follow-btn"
-            variant={iFollow ? "outline" : "accent"}
-            onClick={async () => {
-              const id = `${user.uid}__${viewingId}`;
-              const layer = getDataLayer();
-              if (iFollow) await layer.deleteDoc(paths.relationship(id));
-              else {
-                await layer.setDoc(paths.relationship(id), {
-                  id,
-                  followerId: user.uid,
-                  followingId: viewingId,
-                  createdAt: Date.now(),
-                });
-                await layer.addDoc(paths.notifications(viewingId), {
-                  type: "follow",
-                  fromUserId: user.uid,
-                  fromName: profile?.displayName,
-                  fromPhoto: profile?.photoURL,
-                  createdAt: Date.now(),
-                  read: false,
-                  text: "started following you",
-                });
-              }
-            }}
-          >
-            {iFollow ? "Following" : "Follow"}
-          </Button>
-        ) : null}
-        <div className="profile-panels">
-          {isOwner ? (
-            <section className="profile-panel">
-              <h3>Profile customization</h3>
-              <p className="mb-2 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                Theme accent
-              </p>
-              <div className="profile-swatches">
-                {PAGE_ACCENTS.map((a) => (
-                  <button
-                    key={a.id}
-                    type="button"
-                    aria-label={a.label}
-                    className={cn("profile-swatch", page.accent === a.id && "is-on")}
-                    style={{ background: a.hex }}
-                    onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
-                  />
-                ))}
-              </div>
-              <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                Layout
-              </p>
-              <div className="profile-layout-picks">
-                {PAGE_LAYOUTS.map((l) => (
-                  <button
-                    key={l.id}
-                    type="button"
-                    aria-label={l.label}
-                    className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
-                    onClick={() => {
-                      setEdView(l.id);
-                      void persistPage({ pageLayout: l.id as PageLayout });
-                    }}
-                  >
-                    {l.id === "grid" ? <LayoutGrid className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
-                  </button>
-                ))}
-              </div>
-              <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                Banner style
-              </p>
-              <div className="profile-banner-picks">
-                {BANNER_STYLES.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    className={cn("profile-mini-pick", page.banner === b.id && "is-on")}
-                    onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
-                  >
-                    {b.label[0]}
-                  </button>
-                ))}
-              </div>
-              <p className="profile-saved">
-                {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
-              </p>
-            </section>
-          ) : (
-            <section className="profile-panel">
-              <h3>House page</h3>
-              <p className="text-[11px] leading-relaxed text-white/65">
-                {person.title || "Editorial house"} · {page.layout} layout · {page.banner} banner
-              </p>
-            </section>
-          )}
-          <VerifiedAtelier active={person.badge} />
-        </div>
+          ))}
+        </nav>
       </div>
       {seg === "vision" ? (
         <div className="mt-4">
@@ -530,22 +566,19 @@ function VerifiedAtelier({ active }: { active?: AtelierBadge }) {
   return (
     <section className="profile-panel">
       <h3>Verified Atelier</h3>
-      <div className="verified-row">
-        {ATELIER_BADGES.map((b) => (
+      <div className="verified-hex-row">
+        {ATELIER_BADGES.map((b, i) => (
           <div
             key={b.id}
-            className={cn("verified-badge", `is-${b.id}`, active === b.id && "is-on")}
+            className={cn("verified-hex", `is-${b.id}`, active === b.id && "is-on")}
           >
-            <span className="verified-mark" aria-hidden>
-              <Check strokeWidth={2.6} />
-            </span>
-            <p>
-              {b.label}
-              <span>{b.kicker}</span>
-            </p>
-            <span className="verified-tick" aria-hidden>
+            <span className="verified-hexagon" aria-hidden>
               <Check strokeWidth={2.4} />
             </span>
+            <p>
+              ({i + 1}) {b.label}
+              <span>{b.kicker}</span>
+            </p>
           </div>
         ))}
       </div>
