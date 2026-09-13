@@ -1,15 +1,14 @@
 "use client";
 
 import {
+  BadgeCheck,
   Check,
   ChevronLeft,
   Columns2,
   ImagePlus,
   LayoutGrid,
   Menu,
-  Plus,
-  Search,
-  Settings2,
+  Settings,
   Sparkles,
   Upload,
 } from "lucide-react";
@@ -61,7 +60,7 @@ import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
-  const { profile, push, pop, setTab } = useAppNav();
+  const { profile, push, pop } = useAppNav();
   const viewingId = userId || user?.uid || "";
   const isOwner = viewingId === user?.uid;
   const { doc: other, ready } = useLiveDoc<UserProfile>(
@@ -76,7 +75,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   );
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
-  const [seg, setSeg] = useState<"editorials" | "closet">("editorials");
+  const [seg, setSeg] = useState<"vision" | "archive" | "journal">("vision");
   const page = pageStyleOf(person);
   const [edView, setEdView] = useState<PageLayout>(page.layout);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -101,6 +100,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   }
 
   const lockup = houseName(person);
+  const tagline = [person.title, person.city].filter(Boolean).join(". ");
 
   async function persistPage(partial: Partial<UserProfile>) {
     if (!user || !isOwner) return;
@@ -112,7 +112,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   }
 
   return (
-    <div className={cn("pb-28", userId && "absolute inset-0 z-40 overflow-y-auto bg-[var(--bg)]")}>
+    <div className={cn("profile-page pb-28", userId && "absolute inset-0 z-40 overflow-y-auto")}>
       <div
         className="profile-stage relative isolate overflow-hidden"
         data-banner={page.banner}
@@ -129,17 +129,17 @@ export function ProfileTab({ userId }: { userId?: string }) {
           <div className="profile-masthead-tools">
             <div className="profile-masthead-side is-left">
               {userId ? (
-                <button type="button" onClick={pop} aria-label="Back" className="profile-tool-icon">
+                <button type="button" onClick={pop} aria-label="Back" className="profile-orb-btn">
                   <ChevronLeft />
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => push({ type: "settings" })}
-                  className="profile-tool-icon"
+                  className="profile-orb-btn"
                   aria-label="Menu"
                 >
-                  <Menu className="h-4 w-4" />
+                  <Menu />
                 </button>
               )}
             </div>
@@ -147,250 +147,201 @@ export function ProfileTab({ userId }: { userId?: string }) {
             <div className="profile-masthead-side is-right">
               <button
                 type="button"
-                onClick={() => setTab("explore")}
-                className="profile-tool-icon"
-                aria-label="Search houses"
+                onClick={() => push({ type: "settings" })}
+                className="profile-orb-btn"
+                aria-label="Settings"
               >
-                <Search className="h-4 w-4" />
+                <Settings />
               </button>
-              <button
-                type="button"
-                className="profile-tool-chip"
-                onClick={() => push({ type: "fashionSense" })}
-              >
-                Editor
-              </button>
-              {isOwner && !userId && (
-                <button
-                  type="button"
-                  onClick={() => push({ type: "settings" })}
-                  className="profile-tool-icon"
-                  aria-label="Settings"
-                >
-                  <Settings2 className="h-5 w-5" />
-                </button>
-              )}
             </div>
           </div>
-          <div className="profile-masthead-spread">
-            <div className="profile-identity">
-              <div className="profile-orbit" aria-label={`${person.displayName} house`}>
-                <span className="profile-orbit-ellipse" aria-hidden />
-                <button
-                  type="button"
-                  className="profile-orbit-chip is-followers"
-                  onClick={() =>
-                    push({ type: "followers", userId: viewingId, mode: "followers" })
-                  }
-                >
-                  <span className="profile-orbit-k">Followers</span>
-                  <span className="profile-orbit-n">{formatCount(followers.length)}</span>
-                  <span className="profile-orbit-dot" aria-hidden />
-                </button>
-                <button
-                  type="button"
-                  className="profile-orbit-chip is-following"
-                  onClick={() =>
-                    push({ type: "followers", userId: viewingId, mode: "following" })
-                  }
-                >
-                  <span className="profile-orbit-k">Following</span>
-                  <span className="profile-orbit-n">{formatCount(following.length)}</span>
-                  <span className="profile-orbit-dot" aria-hidden />
-                </button>
-                <div className="profile-identity-mark">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (hasLiveMedia) {
-                        push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
-                      }
-                    }}
-                    aria-label={`${person.displayName} profile photo`}
-                  >
-                    <ProfileHalo
-                      src={person.photoURL}
-                      name={person.displayName}
-                      live={hasLiveMedia}
-                      size={128}
-                      className="is-orbit"
-                    />
-                  </button>
-                  {isOwner && (
-                    <button
-                      type="button"
-                      className="profile-upload-btn"
-                      onClick={() => push({ type: "create", view: "story" })}
-                      aria-label="Upload story"
-                    >
-                      <Plus strokeWidth={2.6} />
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="profile-identity-lockup">
-                <p className="profile-identity-name">{lockup}</p>
-                <p className="profile-identity-kicker">
-                  <span>{person.title || "House"}</span>
-                  {person.city ? <span>· {person.city}</span> : null}
-                  <span className="profile-online">
-                    <i aria-hidden />
-                    {person.online === false ? "Away" : "Online"}
-                  </span>
-                </p>
-                <p className="profile-handle">@{person.handle}</p>
-                {person.bio ? <p className="profile-bio">{person.bio}</p> : null}
-              </div>
-            </div>
-          </div>
-          {isOwner ? (
-            <div className="profile-cta-row">
+          <div className="profile-identity">
+            <div className="profile-orbit" aria-label={`${person.displayName} house`}>
+              <span className="profile-orbit-ellipse" aria-hidden />
               <button
                 type="button"
-                className="profile-cta"
-                onClick={() => push({ type: "create", view: "story" })}
-              >
-                <Upload className="h-3.5 w-3.5" />
-                Upload Story
-              </button>
-              <button
-                type="button"
-                className="profile-cta is-accent"
-                onClick={() => push({ type: "create", view: "post" })}
-              >
-                <ImagePlus className="h-3.5 w-3.5" />
-                Create Post
-              </button>
-              <span className="profile-cta is-premium">Premium</span>
-            </div>
-          ) : user ? (
-            <Button
-              className="profile-follow-btn"
-              variant={iFollow ? "outline" : "accent"}
-              onClick={async () => {
-                const id = `${user.uid}__${viewingId}`;
-                const layer = getDataLayer();
-                if (iFollow) await layer.deleteDoc(paths.relationship(id));
-                else {
-                  await layer.setDoc(paths.relationship(id), {
-                    id,
-                    followerId: user.uid,
-                    followingId: viewingId,
-                    createdAt: Date.now(),
-                  });
-                  await layer.addDoc(paths.notifications(viewingId), {
-                    type: "follow",
-                    fromUserId: user.uid,
-                    fromName: profile?.displayName,
-                    fromPhoto: profile?.photoURL,
-                    createdAt: Date.now(),
-                    read: false,
-                    text: "started following you",
-                  });
+                className="profile-orbit-chip is-following"
+                onClick={() =>
+                  push({ type: "followers", userId: viewingId, mode: "following" })
                 }
-              }}
-            >
-              {iFollow ? "Following" : "Follow"}
-            </Button>
-          ) : null}
-          <div className="profile-panels">
-            {isOwner ? (
-              <section className="profile-panel">
-                <h3>Profile customization</h3>
-                <p className="mb-2 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                  Theme accent
-                </p>
-                <div className="profile-swatches">
-                  {PAGE_ACCENTS.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      aria-label={a.label}
-                      className={cn("profile-swatch", page.accent === a.id && "is-on")}
-                      style={{ background: a.hex }}
-                      onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
-                    />
-                  ))}
-                </div>
-                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                  Layout
-                </p>
-                <div className="profile-layout-picks">
-                  {PAGE_LAYOUTS.map((l) => (
-                    <button
-                      key={l.id}
-                      type="button"
-                      aria-label={l.label}
-                      className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
-                      onClick={() => {
-                        setEdView(l.id);
-                        void persistPage({ pageLayout: l.id as PageLayout });
-                      }}
-                    >
-                      {l.id === "grid" ? <LayoutGrid className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
-                    </button>
-                  ))}
-                </div>
-                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                  Banner style
-                </p>
-                <div className="profile-banner-picks">
-                  {BANNER_STYLES.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      className={cn("profile-mini-pick", page.banner === b.id && "is-on")}
-                      onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
-                    >
-                      {b.label[0]}
-                    </button>
-                  ))}
-                </div>
-                <p className="profile-saved">
-                  {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
-                </p>
-              </section>
-            ) : (
-              <section className="profile-panel">
-                <h3>House page</h3>
-                <p className="text-[11px] leading-relaxed text-white/65">
-                  {person.title || "Editorial house"} · {page.layout} layout · {page.banner} banner
-                </p>
-              </section>
-            )}
-            <VerifiedAtelier active={person.badge} />
+              >
+                <span className="profile-orbit-k">Following</span>
+                <span className="profile-orbit-n">{formatCount(following.length)}</span>
+                <span className="profile-orbit-dot" aria-hidden />
+              </button>
+              <div className="profile-identity-mark">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasLiveMedia) {
+                      push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
+                    }
+                  }}
+                  aria-label={`${person.displayName} profile photo`}
+                >
+                  <ProfileHalo
+                    src={person.photoURL}
+                    name={person.displayName}
+                    live={hasLiveMedia}
+                    size={152}
+                    className="is-orbit"
+                  />
+                </button>
+              </div>
+              <button
+                type="button"
+                className="profile-orbit-chip is-followers"
+                onClick={() =>
+                  push({ type: "followers", userId: viewingId, mode: "followers" })
+                }
+              >
+                <span className="profile-orbit-k">Followers</span>
+                <span className="profile-orbit-n">{formatCount(followers.length)}</span>
+                <span className="profile-orbit-dot" aria-hidden />
+              </button>
+            </div>
+            <div className="profile-identity-lockup">
+              <p className="profile-handle-row">
+                <span className="profile-handle">@{person.handle}</span>
+                {person.badge ? <BadgeCheck strokeWidth={1.75} aria-label="Verified" /> : null}
+              </p>
+              {tagline ? <p className="profile-bio">{tagline}.</p> : null}
+            </div>
           </div>
+          <nav className="profile-rails" aria-label="Profile sections">
+            {(["vision", "archive", "journal"] as const).map((id) => (
+              <button
+                key={id}
+                type="button"
+                className={cn("profile-rail", seg === id && "is-on")}
+                onClick={() => setSeg(id)}
+              >
+                {id}
+              </button>
+            ))}
+          </nav>
         </header>
       </div>
-      <div className="mt-4 px-5">
-        <div className="grid grid-cols-2 rounded-full border border-[var(--line)] p-1">
-          <button
-            type="button"
-            className={cn(
-              "rounded-full py-2 text-[11px] uppercase tracking-[0.16em]",
-              seg === "editorials"
-                ? "bg-[var(--text)] text-[var(--bg)]"
-                : "text-[var(--text-muted)]",
-            )}
-            onClick={() => setSeg("editorials")}
+      <div className="profile-atelier">
+        {isOwner ? (
+          <div className="profile-cta-row">
+            <button
+              type="button"
+              className="profile-cta"
+              onClick={() => push({ type: "create", view: "story" })}
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload Story
+            </button>
+            <button
+              type="button"
+              className="profile-cta is-accent"
+              onClick={() => push({ type: "create", view: "post" })}
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              Create Post
+            </button>
+            <span className="profile-cta is-premium">Premium</span>
+          </div>
+        ) : user ? (
+          <Button
+            className="profile-follow-btn"
+            variant={iFollow ? "outline" : "accent"}
+            onClick={async () => {
+              const id = `${user.uid}__${viewingId}`;
+              const layer = getDataLayer();
+              if (iFollow) await layer.deleteDoc(paths.relationship(id));
+              else {
+                await layer.setDoc(paths.relationship(id), {
+                  id,
+                  followerId: user.uid,
+                  followingId: viewingId,
+                  createdAt: Date.now(),
+                });
+                await layer.addDoc(paths.notifications(viewingId), {
+                  type: "follow",
+                  fromUserId: user.uid,
+                  fromName: profile?.displayName,
+                  fromPhoto: profile?.photoURL,
+                  createdAt: Date.now(),
+                  read: false,
+                  text: "started following you",
+                });
+              }
+            }}
           >
-            Editorials
-          </button>
-          <button
-            type="button"
-            className={cn(
-              "rounded-full py-2 text-[11px] uppercase tracking-[0.16em]",
-              seg === "closet"
-                ? "bg-[var(--text)] text-[var(--bg)]"
-                : "text-[var(--text-muted)]",
-            )}
-            onClick={() => setSeg("closet")}
-          >
-            Digital Closet
-          </button>
+            {iFollow ? "Following" : "Follow"}
+          </Button>
+        ) : null}
+        <div className="profile-panels">
+          {isOwner ? (
+            <section className="profile-panel">
+              <h3>Profile customization</h3>
+              <p className="mb-2 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                Theme accent
+              </p>
+              <div className="profile-swatches">
+                {PAGE_ACCENTS.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-label={a.label}
+                    className={cn("profile-swatch", page.accent === a.id && "is-on")}
+                    style={{ background: a.hex }}
+                    onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
+                  />
+                ))}
+              </div>
+              <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                Layout
+              </p>
+              <div className="profile-layout-picks">
+                {PAGE_LAYOUTS.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    aria-label={l.label}
+                    className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
+                    onClick={() => {
+                      setEdView(l.id);
+                      void persistPage({ pageLayout: l.id as PageLayout });
+                    }}
+                  >
+                    {l.id === "grid" ? <LayoutGrid className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
+                  </button>
+                ))}
+              </div>
+              <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                Banner style
+              </p>
+              <div className="profile-banner-picks">
+                {BANNER_STYLES.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    className={cn("profile-mini-pick", page.banner === b.id && "is-on")}
+                    onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
+                  >
+                    {b.label[0]}
+                  </button>
+                ))}
+              </div>
+              <p className="profile-saved">
+                {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
+              </p>
+            </section>
+          ) : (
+            <section className="profile-panel">
+              <h3>House page</h3>
+              <p className="text-[11px] leading-relaxed text-white/65">
+                {person.title || "Editorial house"} · {page.layout} layout · {page.banner} banner
+              </p>
+            </section>
+          )}
+          <VerifiedAtelier active={person.badge} />
         </div>
       </div>
-      {seg === "editorials" ? (
+      {seg === "vision" ? (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-end gap-1 px-4">
             {(["magazine", "grid", "runway"] as const).map((view) => (
@@ -484,66 +435,85 @@ export function ProfileTab({ userId }: { userId?: string }) {
             </div>
           )}
         </div>
-      ) : isOwner ? (
-        <div className="mt-4 grid grid-cols-2 gap-3 px-4">
-          {closet.length === 0 && (
-            <div className="col-span-2">
-              <EmptyState
-                title="Empty rack"
-                body="Digitize a garment from Create. Outfit Match lives on each piece."
-              />
-            </div>
-          )}
-          <div className="col-span-2">
-            <Button
-              className="w-full"
-              variant="accent"
-              onClick={() => push({ type: "alchemy" })}
-            >
-              <Sparkles className="h-4 w-4" />
-              Closet Alchemy
-            </Button>
-          </div>
-          <SavedLooks />
-          {closet.map((item) => (
-            <div key={item.id} className="overflow-hidden rounded-[22px] border border-[var(--line)]">
-              { }
-              <FashionImg src={item.imageUrl} alt={item.name} className="aspect-square w-full" />
-              <div className="p-3">
-                <div className="flex items-center gap-2">
-                  <span
-                    className="h-3 w-3 rounded-full"
-                    style={{ background: item.dominantHexCode }}
-                  />
-                  <p className="truncate text-sm">{item.name}</p>
-                </div>
-                <p className="mt-1 text-[11px] text-[var(--text-muted)]">
-                  {item.itemCategory} · {item.materialComposition}
-                </p>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="mt-2 w-full"
-                  onClick={() => push({ type: "outfit", itemId: item.id })}
-                >
-                  Outfit Match
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="mt-1 w-full"
-                  onClick={() => push({ type: "dna", itemId: item.id })}
-                >
-                  Garment DNA
-                </Button>
+      ) : seg === "archive" ? (
+        isOwner ? (
+          <div className="mt-4 grid grid-cols-2 gap-3 px-4">
+            {closet.length === 0 && (
+              <div className="col-span-2">
+                <EmptyState
+                  title="Empty rack"
+                  body="Digitize a garment from Create. Outfit Match lives on each piece."
+                />
               </div>
+            )}
+            <div className="col-span-2">
+              <Button
+                className="w-full"
+                variant="accent"
+                onClick={() => push({ type: "alchemy" })}
+              >
+                <Sparkles className="h-4 w-4" />
+                Closet Alchemy
+              </Button>
             </div>
-          ))}
-        </div>
+            <SavedLooks />
+            {closet.map((item) => (
+              <div key={item.id} className="overflow-hidden rounded-[22px] border border-[var(--line)]">
+                <FashionImg src={item.imageUrl} alt={item.name} className="aspect-square w-full" />
+                <div className="p-3">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className="h-3 w-3 rounded-full"
+                      style={{ background: item.dominantHexCode }}
+                    />
+                    <p className="truncate text-sm">{item.name}</p>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    {item.itemCategory} · {item.materialComposition}
+                  </p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="mt-2 w-full"
+                    onClick={() => push({ type: "outfit", itemId: item.id })}
+                  >
+                    Outfit Match
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="mt-1 w-full"
+                    onClick={() => push({ type: "dna", itemId: item.id })}
+                  >
+                    Garment DNA
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="px-5 pt-6 text-sm text-[var(--text-muted)]">
+            The digital closet is private to its owner.
+          </p>
+        )
       ) : (
-        <p className="px-5 pt-6 text-sm text-[var(--text-muted)]">
-          The digital closet is private to its owner.
-        </p>
+        <div className="profile-journal">
+          {mine.length === 0 ? (
+            <EmptyState title="Quiet journal" body="New posts land here as dated notes." />
+          ) : (
+            mine.map((p) => (
+              <article key={p.id} className="profile-journal-entry">
+                <time>{timeAgo(p.createdAt)}</time>
+                <p>{p.caption || "Untitled editorial."}</p>
+                {p.hashtags?.length > 0 && (
+                  <p className="profile-journal-tags">
+                    {p.hashtags.map((h) => `#${h}`).join(" ")}
+                  </p>
+                )}
+              </article>
+            ))
+          )}
+        </div>
       )}
       {isOwner && !userId && (
         <div className="px-5 pt-6">
@@ -1022,7 +992,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-[var(--text-muted)]">
-        Auto follows local sunrise/sunset ({resolved} now). Dark is Latin charcoal.
+        Auto stays on the dark editorial grade ({resolved} now). Light is graphite, never beige.
       </p>
       <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "atelier" })}>
         Atelier Sync

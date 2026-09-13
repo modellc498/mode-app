@@ -58,7 +58,7 @@ export function OnboardingFlow({
       styleTags: tags,
       onboardingComplete: nextStep === 4,
       onboardingStep: nextStep === 4 ? 4 : nextStep,
-      themePreference: existing?.themePreference ?? "auto",
+      themePreference: existing?.themePreference ?? "dark",
       createdAt: existing?.createdAt ?? Date.now(),
       modestName: existing?.modestName || modestFromName(name.trim() || "MODE guest"),
       title: existing?.title || "Creative Director",

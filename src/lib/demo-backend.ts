@@ -17,7 +17,7 @@ import { paths } from "./paths";
 import { uid } from "./utils";
 import type { Constraint, DataLayer, Doc, Unsub } from "./data-types";
 
-const LS_KEY = "mode-demo-db-v6";
+const LS_KEY = "mode-demo-db-v7";
 
 type Store = Record<string, Record<string, unknown>>;
 

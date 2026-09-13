@@ -100,7 +100,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
 
   return (
     <>
-    <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden">
+    <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-black">
       {dataMode() === "demo" && demoChip && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
         <button
           type="button"

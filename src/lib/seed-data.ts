@@ -167,7 +167,7 @@ export const DEMO_PROFILE: UserProfile = {
   styleTags: ["Quiet Luxury", "Minimalist", "Streetwear"],
   onboardingComplete: true,
   onboardingStep: 4,
-  themePreference: "auto",
+  themePreference: "dark",
   createdAt: Date.now() - 86400000 * 14,
     city: "Paris",
   modestName: "AVERY M.",

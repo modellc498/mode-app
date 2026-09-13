@@ -12,7 +12,7 @@ npm run dev
 
 Dev server: [http://127.0.0.1:43123](http://127.0.0.1:43123)
 
-Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v6`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4`.
+Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v7`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4`.
 
 Email signup still shows the non-dismissible **Pending Verification** gate (use “Open demo verification letter”).
 
@@ -40,15 +40,10 @@ The **MODE** lockup lives only on Feed. The O is a camera shutter that opens and
 **Banner mode** replaces the entire top header (wordmark + desk). The video stays **pinned** while the feed scrolls underneath. Swipe down at the top of the page to close; tap to expand.
 
 ### Profile theater
-The top of Profile shows the house **Modest name** (e.g. `AVERY M.`), never MODE. Background reel sits under a **highly transparent** dark scrim. Followers / Following chips still orbit the avatar (no Pages). Owner actions:
-
-- **Upload Story** — publishes to the story desk + profile theater
-- **Create Post** — publishes an editorial onto this page
-- **Profile customization** — accent, layout (magazine / grid / runway), banner style (cinema / portrait / halo). Persists on the demo profile document
-- **Verified Atelier** — Users (black + gold), AI (black + purple), Companies (white + gold)
+The top of Profile matches the dark editorial mock: frosted menu / gear, **Modest name** centered (never MODE), ivory halo, wide luminous ellipse, frosted **Following** (left) and **Followers** (right), `@handle` + verified mark, then Vision / Archive / Journal. Upload Story, Create Post, page customization, and Verified Atelier sit **below** that header so the chrome stays clean.
 
 ### Closet Alchemy
-Usable demo from Profile → Digital Closet, or the sparkle on Feed / Explore looks. Pick an occasion, watch the match engine score the rack, see owned substitutes and Lens gaps.
+Usable demo from Profile → Archive, or the sparkle on Feed / Explore looks. Pick an occasion, watch the match engine score the rack, see owned substitutes and Lens gaps.
 
 ## Novel features
 
