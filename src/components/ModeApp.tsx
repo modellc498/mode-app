@@ -75,7 +75,8 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
   }
   if (!ready) {
     return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)]">
+      <div className="login-atelier">
+        <div className="velvet-shift pointer-events-none absolute inset-0" />
         <MagSpinner />
       </div>
     );

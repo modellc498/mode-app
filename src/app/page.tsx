@@ -31,9 +31,15 @@ export default function Home() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-[100dvh] items-center justify-center bg-[#0B0B0C]">
+        <div className="login-atelier">
+          <div className="velvet-shift pointer-events-none absolute inset-0" />
+          <div className="login-atelier-glow pointer-events-none absolute inset-0" />
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/mode-mark.png" alt="MODE" className="h-24 w-24 bg-transparent object-contain" />
+          <img
+            src="/mode-mark.png"
+            alt="MODE"
+            className="relative z-10 h-20 w-20 bg-transparent object-contain"
+          />
         </div>
       }
     >

@@ -206,7 +206,8 @@ export function StoryTray({
 
 export function FeedTab() {
   const { user, profile } = { ...useAuth(), ...useAppNav() };
-  const { push } = useAppNav();
+  const { push, overlays } = useAppNav();
+  const bannerOn = overlays.some((o) => o.type === "story" && o.mode === "banner");
   const { docs: rels, ready: relReady } = useLiveCollection<Relationship>(
     paths.relationships(),
   );
@@ -271,14 +272,18 @@ export function FeedTab() {
 
   return (
     <div className="relative pb-28">
-      <StoryGhostLayer />
+      {!bannerOn && <StoryGhostLayer />}
       <header className="desk-masthead relative z-10">
         <h1 className="desk-wordmark">
           <ModeWordmark size="md" />
         </h1>
       </header>
       <div className="relative z-10">
-        <StoryTray heldAuthors={heldAuthors} onFollowToggle={onFollowToggle} />
+        {bannerOn ? (
+          <div id="story-banner-slot" className="story-banner-slot" />
+        ) : (
+          <StoryTray heldAuthors={heldAuthors} onFollowToggle={onFollowToggle} />
+        )}
       </div>
       {feed.length === 0 ? (
         <EmptyState

@@ -112,13 +112,16 @@ export function ProfileTab({ userId }: { userId?: string }) {
           )}
           <div className="profile-masthead-spread">
             <div className="profile-identity">
-              <div className="profile-orbit" aria-label="House constellation">
-                <svg className="profile-orbit-svg" viewBox="0 0 136 128" aria-hidden>
-                  <ellipse className="profile-orbit-track" cx="68" cy="64" rx="46" ry="44" />
-                  <path className="profile-orbit-tether" d="M48 48 L22 22" />
-                  <path className="profile-orbit-tether" d="M88 48 L118 20" />
-                  <path className="profile-orbit-tether" d="M68 90 L68 116" />
-                </svg>
+              <div className="profile-spread-stats" aria-label="House stats">
+                <button
+                  type="button"
+                  className="profile-stat"
+                  data-slot="followers"
+                  onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
+                >
+                  <span className="profile-stat-n">{followers.length}</span>
+                  <span className="profile-stat-k">Followers</span>
+                </button>
                 <div className="profile-identity-mark">
                   <button
                     type="button"
@@ -149,58 +152,19 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 </div>
                 <button
                   type="button"
-                  className="profile-orbit-node"
-                  data-slot="followers"
-                  onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
-                >
-                  <span className="profile-orbit-pip" />
-                  <span className="profile-stat-n">{followers.length}</span>
-                  <span className="profile-stat-k">Followers</span>
-                </button>
-                <button
-                  type="button"
-                  className="profile-orbit-node"
+                  className="profile-stat"
                   data-slot="following"
                   onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}
                 >
-                  <span className="profile-orbit-pip" />
                   <span className="profile-stat-n">{following.length}</span>
                   <span className="profile-stat-k">Following</span>
-                </button>
-                <button
-                  type="button"
-                  className="profile-orbit-node"
-                  data-slot="pages"
-                  onClick={() => setSeg("editorials")}
-                >
-                  <span className="profile-orbit-pip" />
-                  <span className="profile-stat-n">{mine.length}</span>
-                  <span className="profile-stat-k">Pages</span>
                 </button>
               </div>
               <div className="profile-identity-lockup">
                 <h1>{person.displayName}</h1>
                 <p className="profile-handle">@{person.handle}</p>
-                <p className="profile-uid">userId {person.userId}</p>
               </div>
-              <p className="profile-bio">{person.bio}</p>
-              <div className="profile-identity-meta">
-                {isOwner && (
-                  <button
-                    type="button"
-                    onClick={() => push({ type: "create", view: "story" })}
-                    className="profile-tool-chip"
-                  >
-                    <Plus className="h-3 w-3" />
-                    Upload story
-                  </button>
-                )}
-                {person.styleTags?.map((t) => (
-                  <span key={t} className="profile-tag-chip">
-                    {t}
-                  </span>
-                ))}
-              </div>
+              {person.bio ? <p className="profile-bio">{person.bio}</p> : null}
             </div>
           </div>
           {!isOwner && user && (

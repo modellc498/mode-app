@@ -1,7 +1,8 @@
 "use client";
 
-import { Heart, Maximize2, Minimize2, Send, Volume2, VolumeX, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Heart, Minimize2, Send, Volume2, VolumeX, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Avatar } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,36 @@ import { paths } from "@/lib/paths";
 import { clockOffset, reportClockDuration, startClock } from "@/lib/story-sync";
 import { threadIdFor, uid } from "@/lib/utils";
 import type { Story, UserProfile } from "@/lib/types";
+
+const PAGE_TURN_MS = 620;
+
+function useBannerSlot(active: boolean) {
+  const { tab } = useAppNav();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    if (!active) {
+      setSlot(null);
+      return;
+    }
+    const find = () => document.getElementById("story-banner-slot");
+    const node = find();
+    if (node) {
+      setSlot(node);
+      return;
+    }
+    const id = window.setInterval(() => {
+      const next = find();
+      if (next) {
+        setSlot(next);
+        window.clearInterval(id);
+      }
+    }, 16);
+    return () => window.clearInterval(id);
+  }, [active, tab]);
+
+  return slot;
+}
 
 function StoryMedia({
   story,
@@ -89,6 +120,7 @@ export function StoryViewer({
   const { user } = useAuth();
   const { profile, push, pop } = useAppNav();
   const banner = presentation === "banner";
+  const bannerSlot = useBannerSlot(banner);
   const { show } = useModal();
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
@@ -98,6 +130,7 @@ export function StoryViewer({
   const [reply, setReply] = useState("");
   const [muted, setMuted] = useState(true);
   const startX = useRef<number | null>(null);
+  const startY = useRef<number | null>(null);
   const flipping = useRef(false);
   const bannerRef = useRef(banner);
   bannerRef.current = banner;
@@ -155,7 +188,7 @@ export function StoryViewer({
           setStoryIndex(0);
           setFlip("idle");
           flipping.current = false;
-        }, 720);
+        }, PAGE_TURN_MS);
       } else if (bannerRef.current) {
         setUserIndex(0);
         setStoryIndex(0);
@@ -180,7 +213,7 @@ export function StoryViewer({
           setStoryIndex(0);
           setFlip("idle");
           flipping.current = false;
-        }, 720);
+        }, PAGE_TURN_MS);
       } else if (!bannerRef.current) onClose();
     }
   };
@@ -271,14 +304,7 @@ export function StoryViewer({
 
   if (!current) {
     if (banner) {
-      return (
-        <div className="story-banner-shell flex items-center justify-between px-3 text-white">
-          <p className="text-xs text-white/60">Holding the page…</p>
-          <button type="button" onClick={onClose} aria-label="Close story" className="p-1">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      );
+      return null;
     }
     return (
       <div className="story-watch-shell flex flex-col items-center justify-center text-white">
@@ -291,45 +317,46 @@ export function StoryViewer({
   }
 
   if (banner) {
-    return (
-      <div className="story-banner-shell">
+    const bannerNode = (
+      <div
+        className="story-banner-shell"
+        onPointerDown={(e) => {
+          startX.current = e.clientX;
+          startY.current = e.clientY;
+        }}
+        onPointerUp={(e) => {
+          if (startX.current == null || startY.current == null) return;
+          const dx = e.clientX - startX.current;
+          const dy = e.clientY - startY.current;
+          startX.current = null;
+          startY.current = null;
+          if (dy > 56) onClose();
+          else if (dy < -56) onExpand?.();
+          else if (dx < -50) go(1);
+          else if (dx > 50) go(-1);
+          else onExpand?.();
+        }}
+      >
         <div className="story-banner-stage">
-          <button
-            type="button"
-            className="story-banner-frame"
-            onClick={onExpand}
-            aria-label="Expand story"
-          >
-            <StoryMedia
-              story={current}
-              muted
-              seekMs={seekMs}
-              clock={clock}
-              onEnded={() => go(1)}
-              fit="contain"
-            />
-          </button>
-          <button
-            type="button"
-            className="story-banner-copy"
-            onClick={onExpand}
-          >
-            <p className="truncate text-sm">{author?.displayName}</p>
-            <p className="text-[10px] uppercase tracking-[0.16em] text-white/50">
-              Banner mode · full frame · tap to expand
-            </p>
-          </button>
-          <div className="story-banner-actions">
-            <button type="button" onClick={onExpand} aria-label="Expand story" className="rounded-full p-1.5">
-              <Maximize2 className="h-4 w-4" />
-            </button>
-            <button type="button" onClick={onClose} aria-label="Close story" className="rounded-full p-1.5">
-              <X className="h-4 w-4" />
-            </button>
-          </div>
+          <StoryMedia
+            story={current}
+            muted
+            seekMs={seekMs}
+            clock={clock}
+            onEnded={() => go(1)}
+            fit="cover"
+          />
         </div>
+        <button type="button" className="sr-only" onClick={onExpand}>
+          Expand story
+        </button>
+        <button type="button" className="sr-only" onClick={onClose}>
+          Close banner
+        </button>
       </div>
     );
+    if (bannerSlot) return createPortal(bannerNode, bannerSlot);
+    return null;
   }
 
   return (
@@ -366,6 +393,8 @@ export function StoryViewer({
           <div className="page-chroma" />
           <div className="page-ink" />
           <div className="page-curl" />
+          <div className="page-spine" />
+          <div className="page-corner" />
           <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
           <div className="absolute left-0 right-0 top-0 flex gap-1 px-3 pt-3">
             {list.map((s, i) => (
