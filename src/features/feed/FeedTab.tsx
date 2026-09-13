@@ -31,35 +31,6 @@ import type {
 } from "@/lib/types";
 import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
 
-function StoryGhostLayer() {
-  const { user } = useAuth();
-  const { docs: stories } = useLiveCollection<Story>(paths.stories());
-  const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
-  const following = useMemo(() => {
-    const s = new Set(
-      rels.filter((r) => r.followerId === user?.uid).map((r) => r.followingId),
-    );
-    if (user) s.add(user.uid);
-    return s;
-  }, [rels, user]);
-  const lead = useMemo(() => {
-    const now = Date.now();
-    return stories.find(
-      (st) =>
-        st.expiresAt > now &&
-        following.has(st.userId) &&
-        st.mediaType === "video" &&
-        st.userId !== user?.uid,
-    ) ?? stories.find((st) => st.expiresAt > now && following.has(st.userId));
-  }, [stories, following, user]);
-  if (!lead) return null;
-  return (
-    <div className="ghost-layer pointer-events-none absolute inset-x-0 top-0 z-0 h-[360px] overflow-hidden opacity-[0.18]">
-      <SyncedStoryMedia userId={lead.userId} className="absolute inset-0" />
-    </div>
-  );
-}
-
 const BOOK_TURN_MS = 760;
 const STACK_SIZE = 5;
 
@@ -250,15 +221,8 @@ export function StoryTray({
   return (
     <div className="story-desk">
       <button type="button" className="story-yours" onClick={openMine}>
-        {mine.length > 0 && user && (
-          <SyncedStoryMedia
-            userId={user.uid}
-            fallback={profile?.photoURL}
-            className="absolute inset-0 opacity-35"
-          />
-        )}
         <span className="story-yours-mark" aria-hidden>
-          <Plus strokeWidth={1.4} />
+          <Plus strokeWidth={1.15} />
         </span>
         <span className="story-yours-label">Your story</span>
       </button>
@@ -436,7 +400,6 @@ export function FeedTab() {
 
   return (
     <div className={cn("feed-issue", bannerOn && "is-banner")}>
-      {!bannerOn && <StoryGhostLayer />}
       {bannerOn ? (
         <div className="story-banner-pin">
           <div id="story-banner-slot" className="story-banner-slot" />
@@ -446,7 +409,7 @@ export function FeedTab() {
           <header className="desk-masthead relative z-10">
             <div className="desk-masthead-lockup">
               <h1 className="desk-wordmark">
-                <ModeWordmark size="md" />
+                <ModeWordmark size="lg" variant="desk" />
               </h1>
               <p className="desk-kicker">Fashion. Culture. Moment.</p>
             </div>

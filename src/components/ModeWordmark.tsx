@@ -79,10 +79,12 @@ export function ModeWordmark({
   size = "md",
   className,
   sheen = true,
+  variant = "metal",
 }: {
   size?: "sm" | "md" | "lg" | "hero";
   className?: string;
   sheen?: boolean;
+  variant?: "metal" | "desk";
 }) {
   const scale = {
     sm: "text-[15px]",
@@ -95,6 +97,7 @@ export function ModeWordmark({
     <span
       className={cn(
         "mode-wordmark relative inline-flex items-center select-none",
+        variant === "desk" && "is-desk",
         scale,
         sheen && "mode-sheen",
         className,
