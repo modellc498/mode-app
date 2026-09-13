@@ -31,7 +31,9 @@
         "NSPrivacyAccessedAPITypes": [
           {
             "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
-            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+            "NSPrivacyAccessedAPITypeReasons": [
+              "CA92.1"
+            ]
           }
         ]
       }
@@ -62,7 +64,11 @@
       ]
     ],
     "extra": {
-      "modeUrl": "http://localhost:43123"
-    }
+      "modeUrl": "http://localhost:43123",
+      "eas": {
+        "projectId": "12b48a76-49a4-4b1f-8d78-7b8ff0616865"
+      }
+    },
+    "owner": "mode_llc"
   }
 }
