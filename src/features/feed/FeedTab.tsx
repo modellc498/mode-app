@@ -61,7 +61,7 @@ function StoryGhostLayer() {
   );
 }
 
-const BOOK_TURN_MS = 680;
+const BOOK_TURN_MS = 760;
 const STACK_SIZE = 4;
 
 export function StoryTray({
@@ -233,8 +233,7 @@ export function StoryTray({
   function activateCard(depth: number) {
     if (flipping.current || dragged.current) return;
     if (depth === 0) openBook(deckIndex);
-    else if (depth === 1) turn(1);
-    else setDeckIndex(deckIndex + depth);
+    else turn(1);
   }
 
   const stackIds = others.slice(deckIndex, deckIndex + STACK_SIZE);

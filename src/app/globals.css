@@ -1280,30 +1280,30 @@ html[data-theme="dark"] .atelier-field {
 .story-book-card.is-incoming,
 .story-book-card[data-depth="in"] {
   z-index: 16;
-  animation: storyTurnIn 0.68s cubic-bezier(0.18, 0.86, 0.16, 1) both;
+  animation: storyTurnIn 0.76s cubic-bezier(0.18, 0.86, 0.16, 1) both;
 }
 
 .story-book-stage.is-next .story-book-card[data-depth="0"] {
   z-index: 16;
-  animation: storyTurnRtl 0.68s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
+  animation: storyTurnRtl 0.76s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
 }
 
 .story-book-stage.is-next .story-book-card[data-depth="1"] {
   z-index: 10;
-  animation: storyRiseFront 0.68s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
+  animation: storyRiseFront 0.76s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
 }
 
 .story-book-stage.is-next .story-book-card[data-depth="2"] {
-  animation: storyRiseOne 0.68s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
+  animation: storyRiseOne 0.76s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
 }
 
 .story-book-stage.is-next .story-book-card[data-depth="3"] {
-  animation: storyRiseTwo 0.68s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
+  animation: storyRiseTwo 0.76s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
 }
 
 .story-book-stage.is-prev .story-book-card[data-depth="0"] {
   z-index: 6;
-  animation: storyRecede 0.68s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
+  animation: storyRecede 0.76s cubic-bezier(0.18, 0.86, 0.16, 1) forwards;
 }
 
 .story-book-veil {
@@ -1341,11 +1341,11 @@ html[data-theme="dark"] .atelier-field {
 }
 
 .story-book-stage.is-next .story-book-card[data-depth="0"] .story-book-veil {
-  animation: storyVeilOn 0.68s ease forwards;
+  animation: storyVeilOn 0.76s ease forwards;
 }
 
 .story-book-stage.is-next .story-book-card[data-depth="0"] .story-book-curl {
-  animation: storyCurlOn 0.68s ease forwards;
+  animation: storyCurlOn 0.76s ease forwards;
 }
 
 @keyframes storyTurnRtl {
