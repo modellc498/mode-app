@@ -34,7 +34,6 @@ export default function Home() {
         <div className="login-atelier">
           <div className="velvet-shift pointer-events-none absolute inset-0" />
           <div className="login-atelier-glow pointer-events-none absolute inset-0" />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src="/mode-mark.png"
             alt="MODE"
