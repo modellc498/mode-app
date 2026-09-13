@@ -27,15 +27,23 @@ export function ModeIris() {
       </defs>
       <circle cx="18" cy="18" r="13.05" fill={`url(#${uid}-glass)`} />
       <g className="mode-iris-leaves">
-        {Array.from({ length: 6 }, (_, i) => (
+        {Array.from({ length: 10 }, (_, i) => (
           <path
             key={i}
             className="mode-iris-blade"
-            d="M18 18 L18 5.15 Q24.9 6.35 29.85 12.15 Z"
-            transform={`rotate(${i * 60} 18 18)`}
+            d="M18 18 L17.35 4.55 Q21.8 5.05 26.2 8.4 Q23.4 13.6 18 18 Z"
+            transform={`rotate(${i * 36} 18 18)`}
           />
         ))}
       </g>
+      <path
+        className="mode-iris-wave"
+        d="M28.4 9.2 C31.6 13.1 32.4 18.6 29.8 23.4"
+        fill="none"
+        stroke={`url(#${uid}-prism)`}
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
       <circle
         className="mode-iris-ring"
         cx="18"

@@ -33,19 +33,7 @@ import type {
   Story,
   UserProfile,
 } from "@/lib/types";
-import { cn, timeAgo, uid } from "@/lib/utils";
-
-function formatHouseCount(n: number) {
-  if (n >= 1_000_000) {
-    const v = n / 1_000_000;
-    return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}M`;
-  }
-  if (n >= 1000) {
-    const v = n / 1000;
-    return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}K`;
-  }
-  return String(n);
-}
+import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
@@ -101,9 +89,14 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 </button>
               ) : null}
             </div>
-            <h1 className="profile-masthead-mark">
+            <button
+              type="button"
+              className="profile-masthead-mark"
+              onClick={() => push({ type: "fashionSense" })}
+              aria-label="Open Fashion Sense AI camera"
+            >
               <ModeWordmark size="sm" />
-            </h1>
+            </button>
             <div className="profile-masthead-side is-right">
               {isOwner && !userId && (
                 <>
@@ -138,7 +131,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   }
                 >
                   <span className="profile-orbit-k">Followers</span>
-                  <span className="profile-orbit-n">{formatHouseCount(followers.length)}</span>
+                  <span className="profile-orbit-n">{formatCount(followers.length)}</span>
                   <span className="profile-orbit-dot" aria-hidden />
                 </button>
                 <button
@@ -149,7 +142,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   }
                 >
                   <span className="profile-orbit-k">Following</span>
-                  <span className="profile-orbit-n">{formatHouseCount(following.length)}</span>
+                  <span className="profile-orbit-n">{formatCount(following.length)}</span>
                   <span className="profile-orbit-dot" aria-hidden />
                 </button>
                 <div className="profile-identity-mark">

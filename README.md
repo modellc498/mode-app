@@ -52,11 +52,11 @@ All seven nest inside the existing five tabs (sheets, Create hub, Profile tools,
 
 - **Digitize** — Camera or library, then edit returned JSON + live hex swatch before filing.
 - **Outfit Match** — Multi-select closet + occasion prompt, scored alternatives, Climate Weave, Sonic Palette, save matches.
-- **Feed** — Shoppable tags; Shop Now writes affiliate clicks into `/earnings/summary`.
+- **Feed** — Double-tap a look to like (heart flash). Swipe up on the photo for a frosted comments sheet. Counts are typography only; Share is geometric. Expand opens a premium fullscreen frame.
 - **Explore** — Search users, hashtags, closet names. Trending tags filter the masonry (including houses you already follow).
 - **Stories** — Matches the approved desk mockup: **Your story** is a standalone dashed-+ card on the left. Everyone else is a **closed book stack** to the right — full card faces wrap around the front house. Swipe **left** (right → left, book-forward) to turn; the front page goes solid → glass while it flips. After each turn the new front plays live media, avatar top-right, name bottom-left. Tap the front page for fullscreen. **Banner mode**: video-only, replacing the stories area; the banner **stays pinned** while the feed scrolls underneath until you hit the top or bottom of the page.
 - **Color Scanner** — Every feed post sweeps the photograph, then settles into pixel dots + hex combinations (canvas heuristic; Gemini when `GEMINI_API_KEY` is set).
-- **Profile theater** — Active/recent story loops muted under a gray charcoal scrim. **Followers** and **Following** are frosted-glass chips that slowly orbit the illuminated avatar on an elliptical ring. Handle and bio sit below. Editorials / Digital Closet tabs remain.
+- **Profile theater** — Active/recent story loops muted under a gray charcoal scrim. **Followers** and **Following** are frosted-glass chips that slowly orbit the illuminated avatar on an elliptical ring. The MODE shutter-O opens **Fashion Sense AI** (camera, hex reading, product sense). Editorials / Digital Closet tabs remain.
 - **Theme** — Dark / Light / Auto (sunrise/sunset).
 
 ## Firebase console

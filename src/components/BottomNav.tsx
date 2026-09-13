@@ -19,7 +19,9 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   const [mounted, setMounted] = useState(false);
   const createOpen = overlays.some((o) => o.type === "create");
   const storyFull = overlays.some((o) => o.type === "story" && o.mode !== "banner");
-  const fullscreen = storyFull || overlays.some((o) => o.type === "chat");
+  const fullscreen =
+    storyFull ||
+    overlays.some((o) => o.type === "chat" || o.type === "fashionSense" || o.type === "postTheater");
 
   useEffect(() => {
     setMounted(true);

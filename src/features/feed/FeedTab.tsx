@@ -1,13 +1,12 @@
 "use client";
 
-import { CircleDot, Heart, MessageCircle, Plus, Send, ShoppingBag, Sparkles } from "lucide-react";
+import { Maximize2, Plus, Send, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { FollowSigil } from "@/components/FollowSigil";
 import { ModeWordmark } from "@/components/ModeWordmark";
 import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
-import { ColorScanner } from "@/components/ColorScanner";
 import { computeAura } from "@/lib/fashion-engine";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/ui/button";
@@ -30,7 +29,7 @@ import type {
   Story,
   UserProfile,
 } from "@/lib/types";
-import { cn, timeAgo, uid } from "@/lib/utils";
+import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
 
 function StoryGhostLayer() {
   const { user } = useAuth();
@@ -461,23 +460,17 @@ export function FeedTab() {
               me={user?.uid ?? ""}
               myName={profile?.displayName || "You"}
               myPhoto={profile?.photoURL || "/mode-logo.png"}
-              auraScore={
-                auras.find((a) => a.id === auraId(post.id, user?.uid ?? ""))?.score
-              }
               onOpenShop={() => push({ type: "shop", postId: post.id })}
               onOpenUser={() => push({ type: "user", userId: post.userId })}
-              onComments={() => push({ type: "comments", postId: post.id })}
-              onAlchemy={() => push({ type: "alchemy", postId: post.id })}
-              onAura={() => push({ type: "aura", postId: post.id })}
+              onTheater={() => push({ type: "postTheater", postId: post.id })}
               following={following.has(post.userId)}
               onFollowToggle={() => onFollowToggle(post.userId, following.has(post.userId))}
               onLike={async () => {
-                if (!user) return;
-                const likes = post.likes?.includes(user.uid)
-                  ? post.likes.filter((x) => x !== user.uid)
-                  : [...(post.likes ?? []), user.uid];
-                await getDataLayer().setDoc(paths.post(post.id), { likes });
-                if (!post.likes?.includes(user.uid) && post.userId !== user.uid) {
+                if (!user || post.likes?.includes(user.uid)) return;
+                await getDataLayer().setDoc(paths.post(post.id), {
+                  likes: [...(post.likes ?? []), user.uid],
+                });
+                if (post.userId !== user.uid) {
                   await getDataLayer().addDoc(paths.notifications(post.userId), {
                     type: "like",
                     fromUserId: user.uid,
@@ -498,18 +491,40 @@ export function FeedTab() {
   );
 }
 
+function ShareMark() {
+  return (
+    <svg viewBox="0 0 24 24" className="post-share-mark" aria-hidden>
+      <circle cx="6.5" cy="12" r="2.1" />
+      <circle cx="17.5" cy="6.2" r="2.1" />
+      <circle cx="17.5" cy="17.8" r="2.1" />
+      <path d="M8.4 11.1 15.4 7.4M8.4 12.9 15.4 16.6" />
+    </svg>
+  );
+}
+
+async function shareEditorial(post: Post, name?: string) {
+  const url = `${window.location.origin}/?look=${post.id}`;
+  const title = name || "MODE";
+  try {
+    if (navigator.share) {
+      await navigator.share({ title, text: post.caption, url });
+      return;
+    }
+    await navigator.clipboard.writeText(url);
+  } catch {
+    /* dismissed */
+  }
+}
+
 function PostCard({
   post,
   author,
   me,
   myName,
   myPhoto,
-  auraScore,
   onOpenShop,
   onOpenUser,
-  onComments,
-  onAlchemy,
-  onAura,
+  onTheater,
   onLike,
   following,
   onFollowToggle,
@@ -519,20 +534,52 @@ function PostCard({
   me: string;
   myName: string;
   myPhoto: string;
-  auraScore?: number;
   onOpenShop: () => void;
   onOpenUser: () => void;
-  onComments: () => void;
-  onAlchemy: () => void;
-  onAura: () => void;
+  onTheater: () => void;
   onLike: () => Promise<void>;
   following: boolean;
   onFollowToggle: () => Promise<void>;
 }) {
   const liked = post.likes?.includes(me);
-  const [showDots, setShowDots] = useState(false);
-  void myName;
-  void myPhoto;
+  const [heart, setHeart] = useState(false);
+  const [notes, setNotes] = useState(false);
+  const lastTap = useRef(0);
+  const startX = useRef<number | null>(null);
+  const startY = useRef<number | null>(null);
+
+  function flashHeart() {
+    setHeart(true);
+    window.setTimeout(() => setHeart(false), 720);
+  }
+
+  function onPointerDown(e: PointerEvent<HTMLDivElement>) {
+    startX.current = e.clientX;
+    startY.current = e.clientY;
+  }
+
+  function onPointerUp(e: PointerEvent<HTMLDivElement>) {
+    if (startX.current == null || startY.current == null) return;
+    const dx = e.clientX - startX.current;
+    const dy = e.clientY - startY.current;
+    startX.current = null;
+    startY.current = null;
+    if (dy < -42 && Math.abs(dy) > Math.abs(dx)) {
+      setNotes(true);
+      return;
+    }
+    if (Math.abs(dx) < 14 && Math.abs(dy) < 14) {
+      const now = Date.now();
+      if (now - lastTap.current < 320) {
+        lastTap.current = 0;
+        flashHeart();
+        void onLike();
+        return;
+      }
+      lastTap.current = now;
+    }
+  }
+
   return (
     <article className="editorial-page">
       <div className="editorial-byline">
@@ -551,62 +598,49 @@ function PostCard({
           <FollowSigil linked={following} onToggle={onFollowToggle} />
         )}
       </div>
-      <div className="editorial-crop">
+      <div
+        className="editorial-crop"
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
+      >
         <FashionImg src={post.imageUrl} alt="" className="h-full w-full" />
-        <ColorScanner
-          imageUrl={post.imageUrl}
-          seed={post.scanHexes}
-          lookHex={post.lookHex}
-          enabled={showDots}
-        />
-        {auraScore != null && (
-          <button
-            type="button"
-            onClick={onAura}
-            className="absolute right-3 top-3 z-10 flex h-11 min-w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 px-2.5 font-[family-name:var(--font-display)] text-lg leading-none text-white backdrop-blur-md"
-            aria-label={`Aura match ${auraScore}`}
-          >
-            {auraScore}
+        <button
+          type="button"
+          className="post-expand"
+          onClick={onTheater}
+          aria-label="Open fullscreen"
+        >
+          <Maximize2 />
+        </button>
+        {heart && (
+          <span className="post-heart-flash" aria-hidden>
+            <svg viewBox="0 0 24 24">
+              <path d="M12 20.4 4.8 13A4.8 4.8 0 1 1 12 6.7 4.8 4.8 0 1 1 19.2 13Z" />
+            </svg>
+          </span>
+        )}
+        <div className="post-metrics">
+          <p>
+            <span>{formatCount(post.likes?.length ?? 0)}</span>
+            <i />
+            <span>{formatCount(post.comments?.length ?? 0)}</span>
+          </p>
+          <button type="button" onClick={() => void shareEditorial(post, author?.displayName)}>
+            <ShareMark />
+            Share
           </button>
+        </div>
+        {notes && (
+          <PostNotes
+            post={post}
+            myName={myName}
+            myPhoto={myPhoto}
+            onClose={() => setNotes(false)}
+          />
         )}
       </div>
       <div className="editorial-footer">
-        <div className="flex items-center gap-3">
-          <button type="button" onClick={() => void onLike()} aria-label="Like">
-            <Heart
-              className={cn("h-5 w-5", liked && "fill-[var(--accent-magenta)] text-[var(--accent-magenta)]")}
-            />
-          </button>
-          <button type="button" onClick={onComments} aria-label="Comments">
-            <MessageCircle className="h-5 w-5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowDots((v) => !v)}
-            aria-label={showDots ? "Hide color dots" : "Show color dots"}
-            aria-pressed={showDots}
-            className={cn(showDots ? "text-[var(--accent-teal)]" : "text-[var(--text-muted)]")}
-          >
-            <CircleDot className="h-5 w-5" />
-          </button>
-          <button type="button" onClick={onAlchemy} aria-label="Recreate" className="text-[var(--accent-gold)]">
-            <Sparkles className="h-5 w-5" />
-          </button>
-          {post.shoppable && (
-            <button
-              type="button"
-              onClick={onOpenShop}
-              className="ml-auto inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.2em] text-[var(--accent-gold)]"
-            >
-              <ShoppingBag className="h-3.5 w-3.5" />
-              Shop
-            </button>
-          )}
-        </div>
-        <p className="mt-2 text-xs text-[var(--text-muted)]">
-          {post.likes?.length ?? 0} likes · {post.comments?.length ?? 0} notes
-        </p>
-        <p className="mt-2 text-[15px] leading-relaxed">
+        <p className="text-[15px] leading-relaxed">
           <span className="mr-2 font-medium">{author?.displayName}</span>
           {post.caption}
         </p>
@@ -615,8 +649,134 @@ function PostCard({
             {post.hashtags.map((h) => `#${h}`).join(" ")}
           </p>
         )}
+        {post.shoppable && (
+          <button
+            type="button"
+            onClick={onOpenShop}
+            className="mt-2 text-[11px] uppercase tracking-[0.2em] text-[var(--accent-gold)]"
+          >
+            Shop the page
+          </button>
+        )}
+        {liked && <span className="sr-only">Liked</span>}
       </div>
     </article>
+  );
+}
+
+function PostNotes({
+  post,
+  myName,
+  myPhoto,
+  onClose,
+}: {
+  post: Post;
+  myName: string;
+  myPhoto: string;
+  onClose: () => void;
+}) {
+  const { user } = useAuth();
+  const { profile } = useAppNav();
+  const [text, setText] = useState("");
+  const comments = post.comments ?? [];
+
+  async function send() {
+    if (!user || !text.trim()) return;
+    const comment: Comment = {
+      id: uid("c"),
+      userId: user.uid,
+      userName: profile?.displayName || myName,
+      userPhoto: profile?.photoURL || myPhoto,
+      text: text.trim(),
+      createdAt: Date.now(),
+    };
+    await getDataLayer().setDoc(paths.post(post.id), {
+      comments: [...comments, comment],
+    });
+    setText("");
+  }
+
+  return (
+    <div className="post-notes" onPointerDown={(e) => e.stopPropagation()}>
+      <header>
+        <p>
+          Comments <span>{formatCount(comments.length)}</span>
+        </p>
+        <button type="button" onClick={onClose} aria-label="Close comments">
+          <X className="h-4 w-4" />
+        </button>
+      </header>
+      <div className="post-notes-list">
+        {comments.length === 0 && (
+          <p className="post-notes-empty">First note on this page.</p>
+        )}
+        {comments.map((c) => (
+          <div key={c.id} className="post-notes-row">
+            <Avatar src={c.userPhoto} name={c.userName} size={28} />
+            <div>
+              <p>
+                <b>{c.userName}</b>
+                <em>{timeAgo(c.createdAt)}</em>
+              </p>
+              <p>{c.text}</p>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="post-notes-compose">
+        <Input
+          value={text}
+          placeholder="Add a comment…"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && void send()}
+        />
+        <button type="button" onClick={() => void send()} aria-label="Send">
+          <Send className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function PostTheater({ postId, onClose }: { postId: string; onClose: () => void }) {
+  const { docs } = useLiveCollection<Post>(paths.posts());
+  const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
+  const { user } = useAuth();
+  const post = docs.find((p) => p.id === postId);
+  const author = creators.find((c) => c.userId === post?.userId);
+  const startY = useRef<number | null>(null);
+  if (!post) return null;
+  return (
+    <div
+      className="post-theater"
+      onPointerDown={(e) => {
+        startY.current = e.clientY;
+      }}
+      onPointerUp={(e) => {
+        if (startY.current == null) return;
+        if (e.clientY - startY.current > 72) onClose();
+        startY.current = null;
+      }}
+    >
+      <button type="button" className="post-theater-close" onClick={onClose} aria-label="Close">
+        <X />
+      </button>
+      <FashionImg src={post.imageUrl} alt="" className="post-theater-frame" />
+      <div className="post-theater-meta">
+        <p>
+          {author?.displayName || "House"}
+          <span>
+            {formatCount(post.likes?.length ?? 0)} · {formatCount(post.comments?.length ?? 0)}
+          </span>
+        </p>
+        {user && (
+          <button type="button" onClick={() => void shareEditorial(post, author?.displayName)}>
+            <ShareMark />
+            Share
+          </button>
+        )}
+      </div>
+    </div>
   );
 }
 

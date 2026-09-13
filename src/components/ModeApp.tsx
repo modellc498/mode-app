@@ -13,7 +13,8 @@ import { AppNavProvider, useAppNav } from "@/contexts/app-nav-context";
 import { LoginScreen } from "@/features/auth/LoginScreen";
 import { VerifyScreen } from "@/features/auth/VerifyScreen";
 import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
-import { FeedTab, CommentsSheet, ShopSheet } from "@/features/feed/FeedTab";
+import { FeedTab, CommentsSheet, ShopSheet, PostTheater } from "@/features/feed/FeedTab";
+import { FashionSense } from "@/features/sense/FashionSense";
 import { StoryViewer } from "@/features/feed/StoryViewer";
 import { ExploreTab } from "@/features/explore/ExploreTab";
 import { CreateHub, DigitizeFlow, NewPostFlow, NewStoryFlow } from "@/features/create/CreateHub";
@@ -147,6 +148,10 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       )}
       {overlay?.type === "comments" && (
         <CommentsSheet postId={overlay.postId} onClose={pop} />
+      )}
+      {overlay?.type === "fashionSense" && <FashionSense />}
+      {overlay?.type === "postTheater" && (
+        <PostTheater postId={overlay.postId} onClose={pop} />
       )}
       {overlay?.type === "shop" && <ShopSheet postId={overlay.postId} onClose={pop} />}
       {overlay?.type === "user" && <ProfileTab userId={overlay.userId} />}

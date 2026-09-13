@@ -27,6 +27,8 @@ export type Overlay =
       | { type: "create"; view: "hub" | "post" | "story" | "digitize" | "atelier" }
   | { type: "shop"; postId: string }
   | { type: "comments"; postId: string }
+  | { type: "fashionSense" }
+  | { type: "postTheater"; postId: string }
   | { type: "dna"; itemId: string }
   | { type: "aura"; postId: string }
   | { type: "alchemy"; postId: string }
