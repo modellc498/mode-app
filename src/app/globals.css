@@ -921,6 +921,13 @@ html[data-theme="dark"] .atelier-field {
   width: 14px;
 }
 
+.story-follow-sigil {
+  position: absolute;
+  right: 4px;
+  bottom: 26px;
+  z-index: 3;
+}
+
 .editorial-stack {
   display: flex;
   flex-direction: column;
@@ -935,10 +942,19 @@ html[data-theme="dark"] .atelier-field {
   display: flex;
   width: 100%;
   align-items: center;
-  gap: 0.7rem;
+  gap: 0.55rem;
   padding: 0 0.15rem 0.45rem;
   text-align: left;
   border-bottom: 1px solid var(--line);
+}
+
+.editorial-byline-open {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.7rem;
+  text-align: left;
 }
 
 .editorial-crop {
@@ -1412,12 +1428,55 @@ html[data-theme="dark"] .atelier-field {
   left: 10px;
   right: 10px;
   z-index: 45;
-  height: 68px;
+  height: 208px;
   overflow: hidden;
-  border-radius: 16px;
+  border-radius: 18px;
   border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   background: #0b0b0c;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.story-banner-stage {
+  display: flex;
+  height: 100%;
+  align-items: stretch;
+}
+
+.story-banner-frame {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 9 / 16;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: #050506;
+}
+
+.story-banner-frame::after {
+  content: "";
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 24px rgba(0, 0, 0, 0.35);
+}
+
+.story-banner-copy {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 12px;
+  text-align: left;
+  color: #fff;
+}
+
+.story-banner-actions {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 10px 8px 0 0;
+  color: #fff;
 }
 
 .mode-shell:has([data-demo-chip]) .story-banner-shell {
@@ -1425,11 +1484,11 @@ html[data-theme="dark"] .atelier-field {
 }
 
 .mode-shell:has(.story-banner-shell) .mode-scroll {
-  padding-top: 78px;
+  padding-top: 228px;
 }
 
 .mode-shell:has([data-demo-chip]):has(.story-banner-shell) .mode-scroll {
-  padding-top: 116px;
+  padding-top: 266px;
 }
 
 .story-watch-shell {
@@ -1437,4 +1496,150 @@ html[data-theme="dark"] .atelier-field {
   inset: 0;
   z-index: 210;
   background: #000;
+}
+
+/* Photonic tether — feed follow mark (not a plus / person / check) */
+.follow-sigil {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.follow-sigil--sm {
+  width: 30px;
+  height: 30px;
+}
+
+.follow-sigil-well {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.22), transparent 44%),
+    linear-gradient(160deg, #2a2a2e, #0c0c0e 45%, #3a3834 78%, #161618);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.5),
+    0 0 0 1px rgba(255, 255, 255, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.28);
+}
+
+html:not([data-theme="dark"]) .follow-sigil-well {
+  background:
+    radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.72), transparent 44%),
+    linear-gradient(160deg, #f4efe6, #c8c0b2 42%, #ece6db 70%, #b9b0a0);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.82),
+    inset 0 -2px 5px rgba(80, 70, 50, 0.18),
+    0 0 0 1px rgba(18, 17, 15, 0.1),
+    0 4px 10px rgba(18, 17, 15, 0.12);
+}
+
+.follow-sigil--sm .follow-sigil-well {
+  width: 26px;
+  height: 26px;
+}
+
+.follow-sigil-mark {
+  width: 100%;
+  height: 100%;
+}
+
+.follow-sigil-orbit {
+  stroke-width: 1.35;
+  stroke-linecap: round;
+}
+
+.follow-sigil.is-open .follow-sigil-orbit-a {
+  stroke-dasharray: 28 14;
+  stroke-dashoffset: 8;
+}
+
+.follow-sigil.is-open .follow-sigil-orbit-b {
+  stroke-dasharray: 22 18;
+  stroke-dashoffset: -4;
+}
+
+.follow-sigil.is-linked .follow-sigil-orbit {
+  stroke-width: 1.55;
+  stroke-dasharray: 8 16;
+  animation: sigil-mercury 2.15s linear infinite;
+}
+
+.follow-sigil-lock {
+  stroke-width: 1.15;
+  transform-origin: 20px 20px;
+}
+
+.follow-sigil.is-linked .follow-sigil-lock {
+  filter: drop-shadow(0 0 2px rgba(126, 232, 255, 0.55));
+}
+
+.follow-sigil-halo {
+  transform-origin: 20px 20px;
+  animation: sigil-orbit 3.1s linear infinite;
+}
+
+.follow-sigil.is-open .follow-sigil-halo {
+  opacity: 0.38;
+  animation-duration: 5.6s;
+}
+
+.follow-sigil.is-open .follow-sigil-well {
+  animation: sigil-invite 2.6s ease-in-out infinite;
+}
+
+.follow-sigil.is-linked .follow-sigil-well {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.45),
+    0 0 0 1px color-mix(in srgb, #7ee8ff 38%, transparent),
+    0 0 16px color-mix(in srgb, #c9a227 42%, transparent);
+}
+
+.follow-sigil:disabled {
+  opacity: 0.72;
+}
+
+@keyframes sigil-orbit {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sigil-mercury {
+  to {
+    stroke-dashoffset: -48;
+  }
+}
+
+@keyframes sigil-invite {
+  0%,
+  100% {
+    filter: drop-shadow(0 0 2px rgba(126, 232, 255, 0.18));
+  }
+  50% {
+    filter: drop-shadow(0 0 8px rgba(226, 62, 140, 0.42));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .follow-sigil-halo,
+  .follow-sigil.is-linked .follow-sigil-orbit,
+  .follow-sigil.is-open .follow-sigil-well {
+    animation: none;
+  }
 }

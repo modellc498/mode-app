@@ -84,5 +84,5 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 
 ## What changed in this pass
 
-- Feed **MODE** wordmark: tighter tracking (no even-spread gaps), bold sans, shutter iris on **O**, then a sequential rainbow wash across **M / D / E**.
-- Profile identity chrome: followers / following / pages sit as an orbital constellation around the halo (not a number row). Video / story stage is unchanged.
+- Feed follow mark: a photonic **tether sigil** (interlocking liquid-metal orbits + orbiting micro-halo) on story tiles and post bylines. Follow / unfollow still writes the demo relationship store; tiles and posts stay pinned so you can toggle both ways.
+- Story **banner mode** is a taller 9:16 frame (`object-contain`) so more of the clip is visible. Fullscreen watch is unchanged.

@@ -4,6 +4,7 @@ import { CircleDot, Heart, MessageCircle, Plus, Send, ShoppingBag, Sparkles } fr
 import { useEffect, useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
+import { FollowSigil } from "@/components/FollowSigil";
 import { ModeWordmark } from "@/components/ModeWordmark";
 import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
 import { ColorScanner } from "@/components/ColorScanner";
@@ -17,6 +18,7 @@ import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
 import { COMMISSION_RATE } from "@/lib/constants";
 import { getDataLayer } from "@/lib/data-layer";
+import { toggleFollow } from "@/lib/follow";
 import { auraId, paths } from "@/lib/paths";
 import type {
   AuraScore,
@@ -59,7 +61,13 @@ function StoryGhostLayer() {
   );
 }
 
-export function StoryTray() {
+export function StoryTray({
+  heldAuthors,
+  onFollowToggle,
+}: {
+  heldAuthors: Set<string>;
+  onFollowToggle: (targetId: string, linked: boolean) => Promise<void>;
+}) {
   const { user, profile } = { ...useAuth(), ...useAppNav() };
   const { push } = useAppNav();
   const { docs: stories } = useLiveCollection<Story>(paths.stories(), [
@@ -81,7 +89,7 @@ export function StoryTray() {
     const map = new Map<string, Story[]>();
     for (const st of stories) {
       if (st.expiresAt < now) continue;
-      if (!following.has(st.userId)) continue;
+      if (!following.has(st.userId) && !heldAuthors.has(st.userId)) continue;
       const arr = map.get(st.userId) ?? [];
       arr.push(st);
       map.set(st.userId, arr);
@@ -95,7 +103,7 @@ export function StoryTray() {
       return au - bu;
     });
     return { ids, map };
-  }, [stories, following, user]);
+  }, [stories, following, heldAuthors, user]);
 
   const orderedIds = useMemo(() => {
     const rest = groups.ids.filter((id) => id !== user?.uid);
@@ -171,6 +179,14 @@ export function StoryTray() {
                 {unread && <span className="story-tile-live" />}
               </div>
             </button>
+            {!isYou && user && (
+              <FollowSigil
+                className="story-follow-sigil"
+                size="sm"
+                linked={following.has(id)}
+                onToggle={() => onFollowToggle(id, following.has(id))}
+              />
+            )}
             {isYou && (
               <button
                 type="button"
@@ -209,12 +225,35 @@ export function FeedTab() {
       ),
     [rels, user],
   );
+  const [heldAuthors, setHeldAuthors] = useState<Set<string>>(() => new Set());
+  const pinAuthor = (id: string) => {
+    setHeldAuthors((prev) => {
+      if (prev.has(id)) return prev;
+      const next = new Set(prev);
+      next.add(id);
+      return next;
+    });
+  };
+  const onFollowToggle = async (targetId: string, linked: boolean) => {
+    if (!user) return;
+    pinAuthor(targetId);
+    await toggleFollow({
+      me: user.uid,
+      target: targetId,
+      linked,
+      fromName: profile?.displayName,
+      fromPhoto: profile?.photoURL,
+    });
+  };
   const feed = useMemo(
     () =>
       posts.filter(
-        (p) => p.userId === user?.uid || following.has(p.userId),
+        (p) =>
+          p.userId === user?.uid ||
+          following.has(p.userId) ||
+          heldAuthors.has(p.userId),
       ),
-    [posts, following, user],
+    [posts, following, heldAuthors, user],
   );
 
   useEffect(() => {
@@ -239,7 +278,7 @@ export function FeedTab() {
         </h1>
       </header>
       <div className="relative z-10">
-        <StoryTray />
+        <StoryTray heldAuthors={heldAuthors} onFollowToggle={onFollowToggle} />
       </div>
       {feed.length === 0 ? (
         <EmptyState
@@ -263,6 +302,8 @@ export function FeedTab() {
               onOpenUser={() => push({ type: "user", userId: post.userId })}
               onComments={() => push({ type: "comments", postId: post.id })}
               onAlchemy={() => push({ type: "alchemy", postId: post.id })}
+              following={following.has(post.userId)}
+              onFollowToggle={() => onFollowToggle(post.userId, following.has(post.userId))}
               onLike={async () => {
                 if (!user) return;
                 const likes = post.likes?.includes(user.uid)
@@ -301,6 +342,8 @@ function PostCard({
   onComments,
   onAlchemy,
   onLike,
+  following,
+  onFollowToggle,
 }: {
   post: Post;
   author: Partial<UserProfile> | null;
@@ -312,6 +355,8 @@ function PostCard({
   onComments: () => void;
   onAlchemy: () => void;
   onLike: () => Promise<void>;
+  following: boolean;
+  onFollowToggle: () => Promise<void>;
 }) {
   const liked = post.likes?.includes(me);
   const [showDots, setShowDots] = useState(false);
@@ -319,21 +364,22 @@ function PostCard({
   void myPhoto;
   return (
     <article className="editorial-page">
-      <button
-        type="button"
-        onClick={onOpenUser}
-        className="editorial-byline"
-      >
-        <Avatar src={author?.photoURL} name={author?.displayName || "Editor"} size={36} />
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-[family-name:var(--font-display)] text-xl leading-none tracking-tight">
-            {author?.displayName}
-          </p>
-          <p className="mt-1 text-[10px] uppercase tracking-[0.22em] text-[var(--text-muted)]">
-            @{author?.handle} · {timeAgo(post.createdAt)}
-          </p>
-        </div>
-      </button>
+      <div className="editorial-byline">
+        <button type="button" onClick={onOpenUser} className="editorial-byline-open">
+          <Avatar src={author?.photoURL} name={author?.displayName || "Editor"} size={36} />
+          <div className="min-w-0 flex-1 text-left">
+            <p className="truncate font-[family-name:var(--font-display)] text-xl leading-none tracking-tight">
+              {author?.displayName}
+            </p>
+            <p className="mt-1 text-[10px] uppercase tracking-[0.22em] text-[var(--text-muted)]">
+              @{author?.handle} · {timeAgo(post.createdAt)}
+            </p>
+          </div>
+        </button>
+        {post.userId !== me && (
+          <FollowSigil linked={following} onToggle={onFollowToggle} />
+        )}
+      </div>
       <div className="editorial-crop">
         <FashionImg src={post.imageUrl} alt="" className="h-full w-full" />
         <ColorScanner

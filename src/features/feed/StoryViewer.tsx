@@ -22,12 +22,14 @@ function StoryMedia({
   seekMs,
   clock,
   onEnded,
+  fit = "cover",
 }: {
   story: Story;
   muted?: boolean;
   seekMs?: number;
   clock?: { userId: string; storyId: string; epoch: number; durationMs: number } | null;
   onEnded?: () => void;
+  fit?: "cover" | "contain";
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
@@ -52,7 +54,7 @@ function StoryMedia({
         ref={ref}
         key={story.id}
         src={story.mediaUrl}
-        className="h-full w-full object-cover"
+        className={fit === "contain" ? "h-full w-full object-contain" : "h-full w-full object-cover"}
         autoPlay
         playsInline
         muted={muted}
@@ -60,7 +62,13 @@ function StoryMedia({
       />
     );
   }
-  return <FashionImg src={story.mediaUrl} alt="" className="h-full w-full" />;
+  return (
+    <FashionImg
+      src={story.mediaUrl}
+      alt=""
+      className={fit === "contain" ? "h-full w-full object-contain" : "h-full w-full"}
+    />
+  );
 }
 
 export function StoryViewer({
@@ -285,28 +293,33 @@ export function StoryViewer({
   if (banner) {
     return (
       <div className="story-banner-shell">
-        <div className="relative flex h-full items-stretch">
+        <div className="story-banner-stage">
           <button
             type="button"
-            className="relative h-full w-[72px] shrink-0 overflow-hidden"
+            className="story-banner-frame"
             onClick={onExpand}
             aria-label="Expand story"
           >
-            <StoryMedia story={current} muted seekMs={seekMs} clock={clock} onEnded={() => go(1)} />
+            <StoryMedia
+              story={current}
+              muted
+              seekMs={seekMs}
+              clock={clock}
+              onEnded={() => go(1)}
+              fit="contain"
+            />
           </button>
           <button
             type="button"
-            className="flex min-w-0 flex-1 items-center gap-2 px-3 text-left text-white"
+            className="story-banner-copy"
             onClick={onExpand}
           >
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">{author?.displayName}</p>
-              <p className="text-[10px] uppercase tracking-[0.16em] text-white/50">
-                Banner mode · tap to expand
-              </p>
-            </div>
+            <p className="truncate text-sm">{author?.displayName}</p>
+            <p className="text-[10px] uppercase tracking-[0.16em] text-white/50">
+              Banner mode · full frame · tap to expand
+            </p>
           </button>
-          <div className="flex items-center gap-1 pr-2 text-white">
+          <div className="story-banner-actions">
             <button type="button" onClick={onExpand} aria-label="Expand story" className="rounded-full p-1.5">
               <Maximize2 className="h-4 w-4" />
             </button>
