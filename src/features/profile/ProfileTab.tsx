@@ -2,15 +2,19 @@
 
 import {
   Bell,
+  Building2,
   Check,
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Cpu,
   Gem,
   LayoutGrid,
   Menu,
+  Palette,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Upload,
   Users,
@@ -24,13 +28,14 @@ import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useTheme } from "@/contexts/theme-context";
 import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
+import { PageCanvas } from "@/features/studio/PageStudio";
 import {
   ATELIER_BADGES,
   BANNER_STYLES,
   PAGE_ACCENTS,
-  PAGE_LAYOUTS,
   accentHex,
   houseName,
+  pageBlocksOf,
   pageStyleOf,
 } from "@/lib/atelier";
 import { dataMode } from "@/lib/data-layer";
@@ -297,9 +302,20 @@ export function ProfileTab({ userId }: { userId?: string }) {
           <div className="profile-panels">
             {isOwner ? (
               <section className="profile-panel">
-                <h3>Profile customization</h3>
-                <p className="mb-2 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                  Theme accent
+                <h3>Page Customize</h3>
+                <p className="mb-3 text-[11px] leading-relaxed text-white/60">
+                  Studio — drag Image Hero, Product Grid, Story Stack, and Text Editor. Live preview. Accent colors persist.
+                </p>
+                <button
+                  type="button"
+                  className="profile-cta"
+                  onClick={() => push({ type: "studio" })}
+                >
+                  <Palette />
+                  Open Page Studio
+                </button>
+                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                  Accent colors
                 </p>
                 <div className="profile-swatches">
                   {PAGE_ACCENTS.map((a) => (
@@ -311,25 +327,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
                       style={{ background: a.hex }}
                       onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
                     />
-                  ))}
-                </div>
-                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                  Layout
-                </p>
-                <div className="profile-layout-picks">
-                  {PAGE_LAYOUTS.map((l) => (
-                    <button
-                      key={l.id}
-                      type="button"
-                      aria-label={l.label}
-                      className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
-                      onClick={() => {
-                        setEdView(l.id);
-                        void persistPage({ pageLayout: l.id as PageLayout });
-                      }}
-                    >
-                      {l.id === "grid" ? <LayoutGrid className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
-                    </button>
                   ))}
                 </div>
                 <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
@@ -348,7 +345,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   ))}
                 </div>
                 <p className="profile-saved">
-                  {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
+                  {savedFlash ? "Changes saved automatically" : "Studio saves persist on this demo house"}
                 </p>
               </section>
             ) : (
@@ -379,7 +376,24 @@ export function ProfileTab({ userId }: { userId?: string }) {
       </div>
       {seg === "vision" ? (
         <div className="mt-4">
-          <div className="mb-2 flex items-center justify-end gap-1 px-4">
+          <PageCanvas
+            blocks={pageBlocksOf(person)}
+            accent={page.accent}
+            person={person}
+            posts={mine}
+            stories={liveStoriesFor(stories, viewingId)}
+            closet={isOwner ? closet : []}
+            onOpenPost={(p) =>
+              p.shoppable
+                ? push({ type: "shop", postId: p.id })
+                : push({ type: "comments", postId: p.id })
+            }
+            onOpenStory={() =>
+              push({ type: "story", userIds: [viewingId], index: 0, mode: "full" })
+            }
+          />
+          {!pageBlocksOf(person).some((b) => b.kind === "productGrid") && (
+          <div className="mb-2 mt-3 flex items-center justify-end gap-1 px-4">
             {(["magazine", "grid", "runway"] as const).map((view) => (
               <button
                 key={view}
@@ -399,7 +413,8 @@ export function ProfileTab({ userId }: { userId?: string }) {
               </button>
             ))}
           </div>
-          {mine.length === 0 ? (
+          )}
+          {pageBlocksOf(person).some((b) => b.kind === "productGrid") ? null : mine.length === 0 ? (
             <EmptyState title="No editorials" body="Publish from Create Post to fill this issue." />
           ) : edView === "runway" ? (
             <div className="editorial-runway">
@@ -563,25 +578,39 @@ export function ProfileTab({ userId }: { userId?: string }) {
 }
 
 function VerifiedAtelier({ active }: { active?: AtelierBadge }) {
+  const icons = {
+    user: ShieldCheck,
+    ai: Cpu,
+    company: Building2,
+  } as const;
   return (
-    <section className="profile-panel">
+    <section className="profile-panel atelier-board">
+      <p className="atelier-kicker">Verified badge system</p>
       <h3>Verified Atelier</h3>
-      <div className="verified-hex-row">
-        {ATELIER_BADGES.map((b, i) => (
-          <div
-            key={b.id}
-            className={cn("verified-hex", `is-${b.id}`, active === b.id && "is-on")}
-          >
-            <span className="verified-hexagon" aria-hidden>
-              <Check strokeWidth={2.4} />
-            </span>
-            <p>
-              ({i + 1}) {b.label}
-              <span>{b.kicker}</span>
-            </p>
-          </div>
-        ))}
+      <p className="atelier-standard">Three tiers. One standard of excellence.</p>
+      <div className="atelier-tiers">
+        {ATELIER_BADGES.map((b) => {
+          const Icon = icons[b.id];
+          return (
+            <div
+              key={b.id}
+              className={cn("atelier-tier", `is-${b.id}`, active === b.id && "is-on")}
+            >
+              <span className="atelier-tier-icon" aria-hidden>
+                <Icon strokeWidth={1.7} />
+              </span>
+              <p>
+                {b.label}
+                <span>{b.kicker}</span>
+              </p>
+              <span className="atelier-tier-check" aria-hidden>
+                <Check strokeWidth={2.6} />
+              </span>
+            </div>
+          );
+        })}
       </div>
+      <p className="atelier-foot">Premium ecosystem — verified by MODE</p>
     </section>
   );
 }
@@ -1027,7 +1056,13 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       <p className="mt-2 text-xs text-[var(--text-muted)]">
         Auto stays on the dark editorial grade ({resolved} now). Light is graphite, never beige.
       </p>
-      <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "atelier" })}>
+      <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "studio" })}>
+        Page Studio
+      </Button>
+      <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "alchemy" })}>
+        Closet Alchemy
+      </Button>
+      <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "atelier" })}>
         Atelier Sync
       </Button>
       <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "earnings" })}>

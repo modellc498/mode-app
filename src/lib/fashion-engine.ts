@@ -564,17 +564,45 @@ const OCCASION_HINTS: Record<string, string[]> = {
   atelier: ["wool", "merino", "silk", "trouser", "tailor"],
 };
 
+const SEASON_HINTS: Record<string, string[]> = {
+  now: [],
+  spring: ["linen", "gauze", "cotton", "silk", "light"],
+  summer: ["linen", "cotton", "gauze", "sandal", "voile"],
+  autumn: ["wool", "leather", "cashmere", "boot", "tweed"],
+  winter: ["wool", "cashmere", "coat", "leather", "merino"],
+};
+
 export function closetAlchemyLook(
   closet: ClosetItem[],
   occasion = "atelier",
+  season = "now",
+  selectedIds?: string[],
 ): AlchemyResult {
-  const hints = OCCASION_HINTS[occasion] ?? OCCASION_HINTS.atelier;
+  const hints = [
+    ...(OCCASION_HINTS[occasion] ?? OCCASION_HINTS.atelier),
+    ...(SEASON_HINTS[season] ?? []),
+  ];
   const roles = ["outer", "top", "bottom", "shoe", "access"] as const;
   const used = new Set<string>();
   const items: AlchemyResult["items"] = [];
   const gaps: AlchemyResult["gaps"] = [];
+  const locked = selectedIds?.length
+    ? closet.filter((c) => selectedIds.includes(c.id))
+    : [];
+
+  for (const piece of locked) {
+    const role = categoryFamily(piece.itemCategory);
+    if (used.has(piece.id) || role === "other") continue;
+    used.add(piece.id);
+    items.push({
+      id: piece.id,
+      role,
+      reason: `Picked ${piece.name} — ${piece.materialComposition} locked as ${role} for ${occasion} / ${season}.`,
+    });
+  }
 
   for (const role of roles) {
+    if (items.some((row) => row.role === role)) continue;
     const cand = closet
       .filter((c) => !used.has(c.id) && categoryFamily(c.itemCategory) === role)
       .map((c) => {
@@ -588,23 +616,41 @@ export function closetAlchemyLook(
       items.push({
         id: cand.c.id,
         role,
-        reason: `${cand.c.materialComposition} reads as ${role} for ${occasion} — ${cand.c.dominantHexCode}.`,
+        reason: `${cand.c.materialComposition} reads as ${role} for ${occasion} / ${season} — ${cand.c.dominantHexCode}.`,
       });
     } else if (role !== "outer") {
       gaps.push({
         role,
-        note: `No ${role} on the rack maps cleanly onto a ${occasion} silhouette.`,
+        note: `No ${role} on the rack maps cleanly onto a ${occasion} ${season} silhouette.`,
         sourcingUrl: lensUrl(role, "#1C1C1E", occasion),
       });
     }
   }
 
+  let pairBoost = 0;
+  if (locked.length >= 2) {
+    let pairs = 0;
+    let sum = 0;
+    for (let i = 0; i < locked.length; i++) {
+      for (let j = i + 1; j < locked.length; j++) {
+        sum += scorePair(locked[i], locked[j]);
+        pairs += 1;
+      }
+    }
+    pairBoost = pairs ? (sum / pairs) * 14 : 0;
+  }
+
   const filled = items.length;
   const needed = items.length + gaps.length;
-  const score = Math.min(97, Math.round((filled / Math.max(1, needed)) * 78 + 14 + Math.min(6, hints.length)));
+  const score = Math.min(
+    97,
+    Math.round((filled / Math.max(1, needed)) * 74 + 12 + Math.min(6, hints.length) + pairBoost),
+  );
 
   return {
-    description: `Closet Alchemy cross-referenced fabric, silhouette, occasion, and season for ${occasion}. ${filled} owned roles locked; ${gaps.length} still open.`,
+    description: locked.length
+      ? `Outfit Match AI read ${locked.length} picked garment${locked.length === 1 ? "" : "s"} against fabric, silhouette, ${occasion}, and ${season}. ${filled} roles locked; ${gaps.length} still open.`
+      : `Closet Alchemy cross-referenced fabric, silhouette, occasion, and season for ${occasion} / ${season}. ${filled} owned roles locked; ${gaps.length} still open.`,
     items,
     gaps,
     score,

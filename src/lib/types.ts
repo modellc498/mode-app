@@ -8,6 +8,15 @@ export type PageLayout = "magazine" | "grid" | "runway";
 
 export type BannerStyle = "cinema" | "portrait" | "halo";
 
+export type PageBlockKind = "imageHero" | "productGrid" | "storyStack" | "textEditor";
+
+export type PageBlock = {
+  id: string;
+  kind: PageBlockKind;
+  title?: string;
+  body?: string;
+};
+
 export type StyleTag =
   | "Streetwear"
   | "Minimalist"
@@ -73,6 +82,8 @@ export type UserProfile = {
   pageAccent?: PageAccent;
   pageLayout?: PageLayout;
   bannerStyle?: BannerStyle;
+  /** Ordered Page Studio blocks — persist demo customization. */
+  pageBlocks?: PageBlock[];
 };
 
 export type ClosetItem = {

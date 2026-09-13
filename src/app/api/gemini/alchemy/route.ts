@@ -9,10 +9,17 @@ export async function POST(req: Request) {
       post?: Post | null;
       closet: ClosetItem[];
       occasion?: string;
+      season?: string;
+      selectedIds?: string[];
     };
     const fallback = body.post
       ? localAlchemy(body.post, body.closet ?? [])
-      : closetAlchemyLook(body.closet ?? [], body.occasion || "atelier");
+      : closetAlchemyLook(
+          body.closet ?? [],
+          body.occasion || "atelier",
+          body.season || "now",
+          body.selectedIds,
+        );
     if (!geminiConfigured()) {
       return NextResponse.json({ ...fallback, stub: true });
     }
@@ -27,7 +34,11 @@ Look: ${JSON.stringify(
               lookMaterial: body.post.lookMaterial,
               lookCategory: body.post.lookCategory,
             }
-          : { occasion: body.occasion || "atelier" },
+              : {
+                  occasion: body.occasion || "atelier",
+                  season: body.season || "now",
+                  selectedIds: body.selectedIds ?? [],
+                },
       )}
 Closet: ${JSON.stringify(
         (body.closet ?? []).map((c) => ({

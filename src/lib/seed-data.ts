@@ -1,3 +1,4 @@
+import { defaultPageBlocks } from "./atelier";
 import { DEMO_USER_ID, STORY_TTL_MS } from "./constants";
 import type {
   ClosetItem,
@@ -177,6 +178,7 @@ export const DEMO_PROFILE: UserProfile = {
   pageAccent: "gold",
   pageLayout: "magazine",
   bannerStyle: "cinema",
+  pageBlocks: defaultPageBlocks("AVERY M."),
   headerMediaUrl: clip("atelier"),
   headerMediaType: "video",
 };

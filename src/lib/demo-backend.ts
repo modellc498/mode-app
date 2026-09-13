@@ -1,3 +1,4 @@
+import { defaultPageBlocks } from "./atelier";
 import {
   DEMO_CLOSET,
   DEMO_EARNINGS,
@@ -137,8 +138,12 @@ function seedIfNeeded() {
     return;
   }
   for (const c of SUGGESTED_CREATORS) {
-    write(paths.creator(c.userId), { ...c }, true, false);
-    write(paths.profile(c.userId), { ...c }, true, false);
+    const house = {
+      ...c,
+      pageBlocks: c.pageBlocks ?? defaultPageBlocks(c.modestName),
+    };
+    write(paths.creator(c.userId), { ...house }, true, false);
+    write(paths.profile(c.userId), { ...house }, true, false);
   }
   write(paths.creator(DEMO_USER_ID), { ...DEMO_PROFILE });
   write(paths.profile(DEMO_USER_ID), { ...DEMO_PROFILE });
@@ -182,6 +187,9 @@ function hydrateAtelierFields() {
       pageAccent: house.pageAccent,
       pageLayout: house.pageLayout,
       bannerStyle: house.bannerStyle,
+      pageBlocks: house.pageBlocks?.length
+        ? house.pageBlocks
+        : defaultPageBlocks(house.modestName),
     };
     for (const path of [paths.creator(house.userId), paths.profile(house.userId)]) {
       if (!store[path]) continue;

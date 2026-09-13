@@ -6,7 +6,7 @@ import { useModal } from "@/contexts/modal-context";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Avatar } from "@/components/Avatar";
-import { modestFromName } from "@/lib/atelier";
+import { defaultPageBlocks, modestFromName } from "@/lib/atelier";
 import { STYLE_TAGS, type StyleTag, type UserProfile } from "@/lib/types";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
@@ -67,6 +67,9 @@ export function OnboardingFlow({
       pageAccent: existing?.pageAccent || "gold",
       pageLayout: existing?.pageLayout || "magazine",
       bannerStyle: existing?.bannerStyle || "cinema",
+      pageBlocks: existing?.pageBlocks ?? defaultPageBlocks(
+        existing?.modestName || modestFromName(name.trim() || "MODE guest"),
+      ),
       ...partial,
     };
     if (nextStep === 4) profile.onboardingComplete = true;

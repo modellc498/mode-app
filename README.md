@@ -40,13 +40,19 @@ The **MODE** lockup lives only on Feed. The O is a camera shutter that opens and
 ### Stories desk
 **Your story** stays alone on the left (dashed +). Other houses are a **closed book stack** on the right: newest full card in front (avatar top-right, name bottom-left); wrapped pages peek as vertical card faces with upright names. Swipe **left** (RTL) to turn — the front page goes solid → glass. Tap the front page for fullscreen.
 
-**Banner mode** replaces the entire top header (wordmark + desk). The video stays **pinned** while the feed scrolls underneath. Swipe down at the top of the page to close; tap to expand.
+**Banner mode** replaces the entire top header (wordmark + desk). The video stays **pinned** while the feed scrolls underneath. Minimize a fullscreen story to enter banner mode; swipe down at the top of the page to close; tap to expand.
 
 ### Profile theater
 The profile header follows the later editorial board: translucent runway/video behind a thin gold planet ring, frosted **Followers** (left) and **Following** (right) chips, Modest name + title + online under the avatar. Top chrome shows the Modest name (never MODE) plus Mode Editor. Upload Story / Create Post / Premium sit in that header zone. Customization and Verified Atelier (hex badges) stay on the same board.
 
 ### Closet Alchemy
-Usable demo from Profile → Archive, or the sparkle on Feed / Explore looks. Pick an occasion, watch the match engine score the rack, see owned substitutes and Lens gaps.
+Profile → Archive → Closet Alchemy, Settings → Closet Alchemy, or the sparkle on Feed / Explore looks. Pick garments on the rack, set occasion and season, then run Outfit Match AI. The engine shows analyzing fabrics / silhouettes / occasion / season, then a suggested outfit and match score %.
+
+### Page Customize
+Profile header → Open Page Studio (also Settings). Drag Image Hero, Product Grid, Story Stack, and Text Editor onto the page stack, edit the note, pick accent swatches, and save. Vision renders the live composed page.
+
+### Verified Atelier
+Profile header board: Users (gold), AI (purple), Companies (ivory/gold). Copy from the Unique Features board — Authentic · Active · Trusted / Verified · Trained · Transparent / Certified · Ethical · Established. “Three tiers. One standard of excellence.” / “Premium ecosystem — verified by MODE.”
 
 ## Novel features
 

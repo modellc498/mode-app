@@ -21,7 +21,14 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   const storyFull = overlays.some((o) => o.type === "story" && o.mode !== "banner");
   const fullscreen =
     storyFull ||
-    overlays.some((o) => o.type === "chat" || o.type === "fashionSense" || o.type === "postTheater");
+    overlays.some(
+      (o) =>
+        o.type === "chat" ||
+        o.type === "fashionSense" ||
+        o.type === "postTheater" ||
+        o.type === "studio" ||
+        o.type === "alchemy",
+    );
 
   useEffect(() => {
     setMounted(true);

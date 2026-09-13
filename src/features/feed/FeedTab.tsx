@@ -219,6 +219,11 @@ export function StoryTray({
   }
 
   return (
+    <div className="story-desk-wrap">
+      <div className="story-desk-head">
+        <p className="story-desk-kicker">Storybook stack</p>
+        <p className="story-desk-sub">Exactly like a closed book</p>
+      </div>
     <div className="story-desk">
       <button type="button" className="story-yours" onClick={openMine}>
         <span className="story-yours-mark" aria-hidden>
@@ -271,6 +276,28 @@ export function StoryTray({
           })}
         </div>
       )}
+    </div>
+      <div className="story-desk-foot">
+        <span>Page-turn motion — RTL</span>
+        <div className="story-desk-turns">
+          <button
+            type="button"
+            aria-label="Previous page"
+            onClick={() => turn(-1)}
+            disabled={deckIndex <= 0}
+          >
+            ←
+          </button>
+          <button
+            type="button"
+            aria-label="Next page"
+            onClick={() => turn(1)}
+            disabled={deckIndex >= others.length - 1}
+          >
+            →
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

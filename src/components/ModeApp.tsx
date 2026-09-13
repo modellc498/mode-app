@@ -20,6 +20,7 @@ import { ExploreTab } from "@/features/explore/ExploreTab";
 import { CreateHub, DigitizeFlow, NewPostFlow, NewStoryFlow } from "@/features/create/CreateHub";
 import { AuraSheet } from "@/features/aura/AuraSheet";
 import { AlchemySheet } from "@/features/alchemy/AlchemySheet";
+import { PageStudio } from "@/features/studio/PageStudio";
 import { GarmentDnaScreen } from "@/features/dna/GarmentDna";
 import { AtelierSyncScreen } from "@/features/atelier/AtelierSync";
 import { InboxTab, ChatScreen } from "@/features/inbox/InboxTab";
@@ -138,6 +139,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       {overlay?.type === "alchemy" && (
         <AlchemySheet postId={overlay.postId} onClose={pop} />
       )}
+      {overlay?.type === "studio" && <PageStudio onClose={pop} />}
       {storyOverlay && (
         <StoryViewer
           userIds={storyOverlay.userIds}

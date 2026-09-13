@@ -1,7 +1,10 @@
+import { uid } from "./utils";
 import type {
   AtelierBadge,
   BannerStyle,
   PageAccent,
+  PageBlock,
+  PageBlockKind,
   PageLayout,
   UserProfile,
 } from "./types";
@@ -30,14 +33,28 @@ export const BANNER_STYLES: { id: BannerStyle; label: string }[] = [
   { id: "halo", label: "Halo" },
 ];
 
+export const PAGE_BLOCK_KINDS: {
+  id: PageBlockKind;
+  label: string;
+  hint: string;
+}[] = [
+  { id: "imageHero", label: "Image Hero", hint: "Full-bleed header still" },
+  { id: "productGrid", label: "Product Grid", hint: "Editorial tiles" },
+  { id: "storyStack", label: "Story Stack", hint: "Closed-book peeks" },
+  { id: "textEditor", label: "Text Editor", hint: "Editor’s note" },
+];
+
+export const DEFAULT_EDITOR_NOTE =
+  "Fashion is not a feeling. It is about a language, a world you create.";
+
 export const ATELIER_BADGES: {
   id: AtelierBadge;
   label: string;
   kicker: string;
 }[] = [
-  { id: "user", label: "Users", kicker: "Authentic · trusted" },
-  { id: "ai", label: "AI", kicker: "Verified · trained · transparent" },
-  { id: "company", label: "Companies", kicker: "Certified · ethical · established" },
+  { id: "user", label: "Users", kicker: "Authentic · Active · Trusted" },
+  { id: "ai", label: "AI", kicker: "Verified · Trained · Transparent" },
+  { id: "company", label: "Companies", kicker: "Certified · Ethical · Established" },
 ];
 
 export function modestFromName(name: string): string {
@@ -60,10 +77,42 @@ export function accentHex(id?: PageAccent) {
   return PAGE_ACCENTS.find((a) => a.id === id)?.hex ?? "#c9a227";
 }
 
+export function newPageBlock(kind: PageBlockKind): PageBlock {
+  const meta = PAGE_BLOCK_KINDS.find((k) => k.id === kind);
+  return {
+    id: uid("blk"),
+    kind,
+    title: meta?.label,
+    body: kind === "textEditor" ? DEFAULT_EDITOR_NOTE : undefined,
+  };
+}
+
+export function defaultPageBlocks(modest?: string): PageBlock[] {
+  return [
+    { id: "blk-hero", kind: "imageHero", title: "Image Hero" },
+    { id: "blk-grid", kind: "productGrid", title: "Product Grid" },
+    { id: "blk-stack", kind: "storyStack", title: "Story Stack" },
+    {
+      id: "blk-note",
+      kind: "textEditor",
+      title: "Editor’s note",
+      body: modest
+        ? `${modest} — fashion is not a feeling. It is a language, a world you create.`
+        : DEFAULT_EDITOR_NOTE,
+    },
+  ];
+}
+
+export function pageBlocksOf(person?: UserProfile | null): PageBlock[] {
+  if (person?.pageBlocks?.length) return person.pageBlocks;
+  return defaultPageBlocks(person?.modestName);
+}
+
 export function pageStyleOf(person?: UserProfile | null) {
   return {
     accent: person?.pageAccent ?? "gold",
     layout: person?.pageLayout ?? "magazine",
     banner: person?.bannerStyle ?? "cinema",
+    blocks: pageBlocksOf(person),
   };
 }
