@@ -1236,7 +1236,7 @@ html[data-theme="dark"] .atelier-field {
   bottom: 0;
   left: 0;
   z-index: 4;
-  width: min(64%, 200px);
+  width: min(56%, 168px);
   overflow: hidden;
   isolation: isolate;
   border: 0;
@@ -1258,23 +1258,23 @@ html[data-theme="dark"] .atelier-field {
 
 .story-book-card[data-depth="0"] {
   z-index: 8;
-  width: min(64%, 200px);
+  width: min(58%, 176px);
   transform: translate3d(0, 0, 36px);
 }
 
 .story-book-card[data-depth="1"] {
   z-index: 5;
-  transform: translate3d(42%, 0, 12px) scale(0.94) rotateY(-8deg);
+  transform: translate3d(70%, 4%, 10px) scale(0.92) rotateY(-5deg);
 }
 
 .story-book-card[data-depth="2"] {
   z-index: 4;
-  transform: translate3d(78%, 0, -8px) scale(0.88) rotateY(-13deg);
+  transform: translate3d(126%, 9%, -8px) scale(0.86) rotateY(-8deg);
 }
 
 .story-book-card[data-depth="3"] {
   z-index: 3;
-  transform: translate3d(110%, 0, -24px) scale(0.82) rotateY(-17deg);
+  transform: translate3d(174%, 14%, -22px) scale(0.8) rotateY(-11deg);
 }
 
 .story-book-card.is-incoming,
@@ -1396,7 +1396,7 @@ html[data-theme="dark"] .atelier-field {
 
 @keyframes storyRiseFront {
   from {
-    transform: translate3d(42%, 0, 12px) scale(0.94) rotateY(-8deg);
+    transform: translate3d(70%, 4%, 10px) scale(0.92) rotateY(-5deg);
     filter: brightness(0.88);
   }
   to {
@@ -1407,19 +1407,19 @@ html[data-theme="dark"] .atelier-field {
 
 @keyframes storyRiseOne {
   from {
-    transform: translate3d(78%, 0, -8px) scale(0.88) rotateY(-13deg);
+    transform: translate3d(126%, 9%, -8px) scale(0.86) rotateY(-8deg);
   }
   to {
-    transform: translate3d(42%, 0, 12px) scale(0.94) rotateY(-8deg);
+    transform: translate3d(70%, 4%, 10px) scale(0.92) rotateY(-5deg);
   }
 }
 
 @keyframes storyRiseTwo {
   from {
-    transform: translate3d(110%, 0, -24px) scale(0.82) rotateY(-17deg);
+    transform: translate3d(174%, 14%, -22px) scale(0.8) rotateY(-11deg);
   }
   to {
-    transform: translate3d(78%, 0, -8px) scale(0.88) rotateY(-13deg);
+    transform: translate3d(126%, 9%, -8px) scale(0.86) rotateY(-8deg);
   }
 }
 
@@ -1429,7 +1429,7 @@ html[data-theme="dark"] .atelier-field {
     opacity: 1;
   }
   to {
-    transform: translate3d(42%, 0, 12px) scale(0.94) rotateY(-8deg);
+    transform: translate3d(70%, 4%, 10px) scale(0.92) rotateY(-5deg);
     opacity: 0.96;
   }
 }
