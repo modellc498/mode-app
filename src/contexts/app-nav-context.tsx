@@ -86,6 +86,10 @@ export function AppNavProvider({ children }: { children: ReactNode }) {
       const banner = keepBanner(s);
       return banner ? [banner] : [];
     });
+    requestAnimationFrame(() => {
+      const scroller = document.querySelector(".mode-scroll");
+      if (scroller instanceof HTMLElement) scroller.scrollTop = 0;
+    });
   }, []);
 
   const push = useCallback((o: Overlay) => {
