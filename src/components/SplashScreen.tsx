@@ -66,11 +66,11 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       return () => window.clearTimeout(done);
     }
     const timers = [
-      window.setTimeout(() => setPhase("compress"), 1700),
-      window.setTimeout(() => setPhase("shutter"), 2800),
-      window.setTimeout(() => setPhase("burst"), 4300),
-      window.setTimeout(() => setPhase("fly"), 5200),
-      window.setTimeout(() => markSplashDone(), 6000),
+      window.setTimeout(() => setPhase("compress"), 1800),
+      window.setTimeout(() => setPhase("shutter"), 2900),
+      window.setTimeout(() => setPhase("burst"), 4600),
+      window.setTimeout(() => setPhase("fly"), 5600),
+      window.setTimeout(() => markSplashDone(), 6400),
     ];
     return () => timers.forEach((id) => window.clearTimeout(id));
   }, []);

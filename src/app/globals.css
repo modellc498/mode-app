@@ -962,8 +962,8 @@ html[data-theme="light"] .profile-halo.is-orbit.is-live {
   position: relative;
   z-index: 2;
   display: flex;
-  min-height: 7.5rem;
-  width: min(100%, 430px);
+  min-height: 8.5rem;
+  width: min(100%, 720px);
   align-items: center;
   justify-content: center;
   padding: 0 1rem;
@@ -1094,7 +1094,7 @@ html[data-theme="light"] .profile-halo.is-orbit.is-live {
 }
 
 .splash-mode {
-  font-size: clamp(64px, 20vw, 92px) !important;
+  font-size: clamp(72px, 24vw, 132px) !important;
   filter: drop-shadow(0 18px 28px rgba(0, 0, 0, 0.55));
 }
 
