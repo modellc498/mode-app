@@ -50,11 +50,6 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       return;
     }
     window.addEventListener("mode-splash-done", finish);
-    if (window.__MODE_SPLASH_TIMER == null) {
-      window.__MODE_SPLASH_TIMER = window.setTimeout(() => {
-        markSplashDone();
-      }, 5200);
-    }
     return () => window.removeEventListener("mode-splash-done", finish);
   }, [onDone]);
 
@@ -67,13 +62,21 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       setPhase("mark");
       return;
     }
-    const compress = window.setTimeout(() => setPhase("compress"), 1500);
-    const mark = window.setTimeout(() => setPhase("mark"), 2480);
+    const compress = window.setTimeout(() => setPhase("compress"), 1600);
+    const mark = window.setTimeout(() => setPhase("mark"), 2700);
     return () => {
       window.clearTimeout(compress);
       window.clearTimeout(mark);
     };
   }, []);
+
+  useEffect(() => {
+    if (splashAlreadyDone() || phase !== "mark") return;
+    if (window.__MODE_SPLASH_TIMER != null) return;
+    window.__MODE_SPLASH_TIMER = window.setTimeout(() => {
+      markSplashDone();
+    }, 3200);
+  }, [phase]);
 
   return (
     <div
