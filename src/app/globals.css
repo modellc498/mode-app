@@ -1198,7 +1198,8 @@ html[data-theme="dark"] .atelier-field {
 }
 
 .story-tile-you .story-tile-crop {
-  aspect-ratio: 4 / 5;
+  height: 168px;
+  aspect-ratio: auto;
   clip-path: polygon(0 6%, 100% 0, 100% 94%, 0 100%);
 }
 
