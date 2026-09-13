@@ -430,14 +430,14 @@ export function FeedTab() {
   if (!ready || !relReady) return <MagSpinner />;
 
   return (
-    <div className="relative pb-28">
+    <div className={cn("feed-issue", bannerOn && "is-banner")}>
       {!bannerOn && <StoryGhostLayer />}
-      <header className="desk-masthead relative z-10">
-        <h1 className="desk-wordmark">
-          <ModeWordmark size="md" />
-        </h1>
-      </header>
-      <div className="relative z-10">
+      <div className={bannerOn ? "story-banner-pin" : undefined}>
+        <header className="desk-masthead relative z-10">
+          <h1 className="desk-wordmark">
+            <ModeWordmark size="md" />
+          </h1>
+        </header>
         {bannerOn ? (
           <div id="story-banner-slot" className="story-banner-slot" />
         ) : (

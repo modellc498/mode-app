@@ -330,11 +330,21 @@ export function StoryViewer({
           const dy = e.clientY - startY.current;
           startX.current = null;
           startY.current = null;
-          if (dy > 56) onClose();
-          else if (dy < -56) onExpand?.();
-          else if (dx < -50) go(1);
-          else if (dx > 50) go(-1);
-          else onExpand?.();
+          const absX = Math.abs(dx);
+          const absY = Math.abs(dy);
+          if (absX > 50 && absX > absY) {
+            go(dx < 0 ? 1 : -1);
+            return;
+          }
+          if (absX < 14 && absY < 14) {
+            onExpand?.();
+            return;
+          }
+          const scroller = document.querySelector(".mode-scroll");
+          const top = scroller instanceof HTMLElement ? scroller.scrollTop : 0;
+          const atTop = top <= 8;
+          if (atTop && dy > 56) onClose();
+          else if (atTop && dy < -56) onExpand?.();
         }}
       >
         <div className="story-banner-stage">
