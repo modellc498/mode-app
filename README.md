@@ -78,6 +78,12 @@ Public: `/artifacts/{appId}/public/data/`
 
 Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase Auth + Firestore · Gemini 2.5 Flash.
 
+## iOS / TestFlight
+
+`mobile/` is a minimal Expo 57 WebView shell (bundle ID **mode.app**, display name **MODE**) for EAS cloud build + TestFlight. It loads the Next.js app at `MODE_URL` — it is not a React Native rewrite.
+
+See [mobile/README.md](mobile/README.md) for `eas login`, `eas build -p ios`, `eas submit`, Apple Team ID, and App Store Connect API key setup. Do not commit `.p8` keys or other Apple secrets.
+
 ## PWA
 
 `public/manifest.json` + Apple touch icon. Add to Home Screen from mobile Safari/Chrome for a standalone shell.

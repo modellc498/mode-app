@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "MODE",
+    "slug": "mode",
+    "scheme": "mode",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0B0B0C",
+    "primaryColor": "#0B0B0C",
+    "ios": {
+      "bundleIdentifier": "mode.app",
+      "buildNumber": "1",
+      "supportsTablet": true,
+      "icon": "./assets/icon.png",
+      "infoPlist": {
+        "CFBundleDisplayName": "MODE",
+        "CFBundleName": "MODE",
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSCameraUsageDescription": "MODE uses the camera to digitize garments and capture looks.",
+        "NSMicrophoneUsageDescription": "MODE uses the microphone when you record story clips.",
+        "NSPhotoLibraryUsageDescription": "MODE needs photo access to digitize garments from your library.",
+        "NSPhotoLibraryAddUsageDescription": "MODE can save looks you capture to your photo library.",
+        "NSLocationWhenInUseUsageDescription": "MODE uses your location for Climate Weave outfit matching.",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      },
+      "privacyManifests": {
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          }
+        ]
+      }
+    },
+    "android": {
+      "package": "mode.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#0B0B0C",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#0B0B0C",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 220,
+          "resizeMode": "contain"
+        }
+      ]
+    ],
+    "extra": {
+      "modeUrl": "http://localhost:43123"
+    }
+  }
+}
