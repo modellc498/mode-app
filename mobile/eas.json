@@ -24,7 +24,9 @@
   },
   "submit": {
     "production": {
-      "ios": {}
+      "ios": {
+        "appleTeamId": "5X7YMFY2HH"
+      }
     }
   }
 }
