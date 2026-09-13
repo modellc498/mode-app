@@ -41,3 +41,5 @@ secrets/
 # generated native folders
 /ios
 /android
+credentials/
+AuthKey_*.p8

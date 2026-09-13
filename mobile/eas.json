@@ -25,7 +25,10 @@
   "submit": {
     "production": {
       "ios": {
-        "appleTeamId": "5X7YMFY2HH"
+        "appleTeamId": "5X7YMFY2HH",
+        "ascApiKeyId": "GU24L2VNU7",
+        "ascApiKeyIssuerId": "ab628927-7881-4f90-adc7-470903f7d2d7",
+        "ascApiKeyPath": "./credentials/AuthKey_GU24L2VNU7.p8"
       }
     }
   }
