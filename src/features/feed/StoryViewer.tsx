@@ -366,7 +366,7 @@ export function StoryViewer({
       </div>
     );
     if (bannerSlot) return createPortal(bannerNode, bannerSlot);
-    return null;
+    return <div className="story-banner-pin story-banner-fallback">{bannerNode}</div>;
   }
 
   return (
@@ -439,9 +439,12 @@ export function StoryViewer({
             )}
             <button
               type="button"
-              onClick={onCollapse}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCollapse?.();
+              }}
               aria-label="Banner mode"
-              className="rounded-full p-1"
+              className="relative z-20 rounded-full p-2"
             >
               <Minimize2 className="h-5 w-5" />
             </button>

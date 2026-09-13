@@ -1,6 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "framer-motion";
+import { useEffect } from "react";
 import { useModal } from "@/contexts/modal-context";
 import { Button } from "./ui/button";
 import { cn } from "@/lib/utils";
@@ -19,11 +20,26 @@ export function ModalHost() {
   const isConfirm =
     current?.variant === "confirm" || current?.variant === "prompt";
 
+  useEffect(() => {
+    if (!current || !dismissible) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") close(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [current, dismissible, close]);
+
+  useEffect(() => {
+    if (current?.variant !== "success") return;
+    const id = window.setTimeout(() => close(true), 1600);
+    return () => window.clearTimeout(id);
+  }, [current, close]);
+
   return (
     <AnimatePresence>
       {current && (
         <motion.div
-          className="fixed inset-0 z-[80] flex items-end justify-center sm:items-center p-4"
+          className="fixed inset-0 z-[220] flex items-center justify-center p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}

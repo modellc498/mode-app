@@ -400,11 +400,10 @@ export function FeedTab() {
 
   return (
     <div className={cn("feed-issue", bannerOn && "is-banner")}>
-      {bannerOn ? (
-        <div className="story-banner-pin">
-          <div id="story-banner-slot" className="story-banner-slot" />
-        </div>
-      ) : (
+      <div className={cn("story-banner-pin", !bannerOn && "hidden")}>
+        <div id="story-banner-slot" className="story-banner-slot" />
+      </div>
+      {!bannerOn && (
         <>
           <header className="desk-masthead relative z-10">
             <div className="desk-masthead-lockup">

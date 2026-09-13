@@ -107,6 +107,7 @@ export function AppNavProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setStoryMode = useCallback((mode: "full" | "banner") => {
+    if (mode === "banner") setTabState("feed");
     setOverlays((s) =>
       s.map((o) => (o.type === "story" ? { ...o, mode } : o)),
     );

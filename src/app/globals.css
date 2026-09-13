@@ -431,6 +431,11 @@ body {
   height: 0.72em;
 }
 
+.mode-wordmark.is-desk .mode-aurora {
+  mix-blend-mode: screen;
+  filter: blur(5px) saturate(1.45);
+}
+
 .mode-letter {
   position: relative;
   display: flex;
@@ -2710,6 +2715,15 @@ html[data-theme="light"] .atelier-field {
   top: 0;
   z-index: 45;
   background: #050506;
+}
+
+.story-banner-fallback {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  z-index: 48;
+  height: min(42vh, 320px);
 }
 
 .story-banner-slot {
