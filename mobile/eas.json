@@ -18,7 +18,7 @@
       "autoIncrement": true,
       "distribution": "store",
       "env": {
-        "EXPO_PUBLIC_MODE_URL": "https://REPLACE_WITH_YOUR_DEPLOYED_MODE_URL"
+        "EXPO_PUBLIC_MODE_URL": "https://subtle-kitten-febbac.netlify.app"
       }
     }
   },
