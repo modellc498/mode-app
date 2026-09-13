@@ -8,11 +8,13 @@ export function ProfileHalo({
   name,
   live = false,
   size = 88,
+  className,
 }: {
   src?: string | null;
   name: string;
   live?: boolean;
   size?: number;
+  className?: string;
 }) {
   const [broken, setBroken] = useState(false);
   const initials = name
@@ -26,6 +28,7 @@ export function ProfileHalo({
         "profile-halo",
         live ? "is-live" : "is-idle",
         size < 40 && "is-compact",
+        className,
       )}
       style={{ width: size, height: size, boxSizing: "border-box" }}
     >

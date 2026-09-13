@@ -15,6 +15,7 @@ import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
+import { ModeWordmark } from "@/components/ModeWordmark";
 import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
 import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
@@ -33,6 +34,18 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { cn, timeAgo, uid } from "@/lib/utils";
+
+function formatHouseCount(n: number) {
+  if (n >= 1_000_000) {
+    const v = n / 1_000_000;
+    return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}M`;
+  }
+  if (n >= 1000) {
+    const v = n / 1000;
+    return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}K`;
+  }
+  return String(n);
+}
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
@@ -80,17 +93,20 @@ export function ProfileTab({ userId }: { userId?: string }) {
         />
         <div className="profile-scrim absolute inset-0" />
         <header className="profile-masthead relative z-10" style={{ color: "var(--profile-ink)" }}>
-          {(userId || (isOwner && !userId)) && (
-            <div className="profile-masthead-tools">
-              <div className="flex min-w-0 items-center gap-1">
-                {userId && (
-                  <button type="button" onClick={pop} aria-label="Back">
-                    <ChevronLeft />
-                  </button>
-                )}
-              </div>
+          <div className="profile-masthead-tools">
+            <div className="profile-masthead-side is-left">
+              {userId ? (
+                <button type="button" onClick={pop} aria-label="Back" className="profile-tool-icon">
+                  <ChevronLeft />
+                </button>
+              ) : null}
+            </div>
+            <h1 className="profile-masthead-mark">
+              <ModeWordmark size="sm" />
+            </h1>
+            <div className="profile-masthead-side is-right">
               {isOwner && !userId && (
-                <div className="flex items-center gap-1.5">
+                <>
                   <button
                     type="button"
                     onClick={() => push({ type: "atelier" })}
@@ -106,30 +122,35 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   >
                     <Settings2 className="h-5 w-5" />
                   </button>
-                </div>
+                </>
               )}
             </div>
-          )}
+          </div>
           <div className="profile-masthead-spread">
             <div className="profile-identity">
-              <div className="profile-spread-stats" aria-label="House stats">
+              <div className="profile-orbit" aria-label={`${person.displayName} house`}>
+                <span className="profile-orbit-ellipse" aria-hidden />
                 <button
                   type="button"
-                  className="profile-stat"
-                  data-slot="followers"
-                  onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
+                  className="profile-orbit-chip is-followers"
+                  onClick={() =>
+                    push({ type: "followers", userId: viewingId, mode: "followers" })
+                  }
                 >
-                  <span className="profile-stat-n">{followers.length}</span>
-                  <span className="profile-stat-k">Followers</span>
+                  <span className="profile-orbit-k">Followers</span>
+                  <span className="profile-orbit-n">{formatHouseCount(followers.length)}</span>
+                  <span className="profile-orbit-dot" aria-hidden />
                 </button>
                 <button
                   type="button"
-                  className="profile-stat"
-                  data-slot="following"
-                  onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}
+                  className="profile-orbit-chip is-following"
+                  onClick={() =>
+                    push({ type: "followers", userId: viewingId, mode: "following" })
+                  }
                 >
-                  <span className="profile-stat-n">{following.length}</span>
-                  <span className="profile-stat-k">Following</span>
+                  <span className="profile-orbit-k">Following</span>
+                  <span className="profile-orbit-n">{formatHouseCount(following.length)}</span>
+                  <span className="profile-orbit-dot" aria-hidden />
                 </button>
                 <div className="profile-identity-mark">
                   <button
@@ -145,7 +166,8 @@ export function ProfileTab({ userId }: { userId?: string }) {
                       src={person.photoURL}
                       name={person.displayName}
                       live={hasLiveMedia}
-                      size={56}
+                      size={118}
+                      className="is-orbit"
                     />
                   </button>
                   {isOwner && (
@@ -161,10 +183,9 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 </div>
               </div>
               <div className="profile-identity-lockup">
-                <h1>{person.displayName}</h1>
                 <p className="profile-handle">@{person.handle}</p>
+                {person.bio ? <p className="profile-bio">{person.bio}</p> : null}
               </div>
-              {person.bio ? <p className="profile-bio">{person.bio}</p> : null}
             </div>
           </div>
           {!isOwner && user && (
