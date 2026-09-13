@@ -171,7 +171,32 @@ function seedIfNeeded() {
   write("__seeded", { ok: true });
 }
 
+function hydrateAtelierFields() {
+  const houses = [...SUGGESTED_CREATORS, DEMO_PROFILE];
+  for (const house of houses) {
+    const patch = {
+      modestName: house.modestName,
+      title: house.title,
+      badge: house.badge,
+      online: house.online,
+      pageAccent: house.pageAccent,
+      pageLayout: house.pageLayout,
+      bannerStyle: house.bannerStyle,
+    };
+    for (const path of [paths.creator(house.userId), paths.profile(house.userId)]) {
+      if (!store[path]) continue;
+      const cur = store[path] as Record<string, unknown>;
+      const next: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(patch)) {
+        if (cur[key] == null && value != null) next[key] = value;
+      }
+      if (Object.keys(next).length) write(path, next, true, false);
+    }
+  }
+}
+
 function hydrateHeaderReels() {
+  hydrateAtelierFields();
   const fresh = Date.now() + STORY_TTL_MS;
   for (const [uid, url] of Object.entries(HEADER_REELS)) {
     const profilePath = paths.profile(uid);

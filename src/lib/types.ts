@@ -1,5 +1,13 @@
 export type ThemePreference = "dark" | "light" | "auto";
 
+export type AtelierBadge = "user" | "ai" | "company";
+
+export type PageAccent = "gold" | "ivory" | "violet" | "teal" | "steel";
+
+export type PageLayout = "magazine" | "grid" | "runway";
+
+export type BannerStyle = "cinema" | "portrait" | "halo";
+
 export type StyleTag =
   | "Streetwear"
   | "Minimalist"
@@ -57,6 +65,14 @@ export type UserProfile = {
   createdAt: number;
   suggested?: boolean;
   city?: string;
+  /** Editorial lockup, e.g. "AVERY M." — shown on Profile instead of MODE. */
+  modestName?: string;
+  title?: string;
+  badge?: AtelierBadge;
+  online?: boolean;
+  pageAccent?: PageAccent;
+  pageLayout?: PageLayout;
+  bannerStyle?: BannerStyle;
 };
 
 export type ClosetItem = {
@@ -248,6 +264,7 @@ export type AlchemyResult = {
   description: string;
   items: OutfitLine[];
   gaps: AlchemyGap[];
+  score?: number;
 };
 
 export type ClimateEstimate = {

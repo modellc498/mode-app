@@ -6,6 +6,7 @@ import { useModal } from "@/contexts/modal-context";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Avatar } from "@/components/Avatar";
+import { modestFromName } from "@/lib/atelier";
 import { STYLE_TAGS, type StyleTag, type UserProfile } from "@/lib/types";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
@@ -59,6 +60,13 @@ export function OnboardingFlow({
       onboardingStep: nextStep === 4 ? 4 : nextStep,
       themePreference: existing?.themePreference ?? "auto",
       createdAt: existing?.createdAt ?? Date.now(),
+      modestName: existing?.modestName || modestFromName(name.trim() || "MODE guest"),
+      title: existing?.title || "Creative Director",
+      badge: existing?.badge || "user",
+      online: true,
+      pageAccent: existing?.pageAccent || "gold",
+      pageLayout: existing?.pageLayout || "magazine",
+      bannerStyle: existing?.bannerStyle || "cinema",
       ...partial,
     };
     if (nextStep === 4) profile.onboardingComplete = true;

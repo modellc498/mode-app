@@ -101,7 +101,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
   return (
     <>
     <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden">
-      {dataMode() === "demo" && demoChip && (
+      {dataMode() === "demo" && demoChip && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
         <button
           type="button"
           onClick={() => setDemoChip(false)}
@@ -135,7 +135,9 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       )}
       {overlay?.type === "dna" && <GarmentDnaScreen itemId={overlay.itemId} onClose={pop} />}
       {overlay?.type === "aura" && <AuraSheet postId={overlay.postId} onClose={pop} />}
-      {overlay?.type === "alchemy" && <AlchemySheet postId={overlay.postId} onClose={pop} />}
+      {overlay?.type === "alchemy" && (
+        <AlchemySheet postId={overlay.postId} onClose={pop} />
+      )}
       {storyOverlay && (
         <StoryViewer
           userIds={storyOverlay.userIds}

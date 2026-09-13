@@ -1,7 +1,18 @@
 "use client";
 
-import { ChevronLeft, Columns2, LayoutGrid, Plus, Settings2 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import {
+  Check,
+  ChevronLeft,
+  Columns2,
+  ImagePlus,
+  LayoutGrid,
+  Plus,
+  Search,
+  Settings2,
+  Sparkles,
+  Upload,
+} from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,22 +21,34 @@ import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useTheme } from "@/contexts/theme-context";
 import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
+import {
+  ATELIER_BADGES,
+  BANNER_STYLES,
+  PAGE_ACCENTS,
+  PAGE_LAYOUTS,
+  accentHex,
+  houseName,
+  pageStyleOf,
+} from "@/lib/atelier";
 import { dataMode } from "@/lib/data-layer";
 import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
-import { ModeWordmark } from "@/components/ModeWordmark";
 import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
 import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
 import type {
+  AtelierBadge,
+  BannerStyle,
   ClimateEstimate,
   ClosetItem,
   ConflictRadarResult,
   EarningsSummary,
   OutfitMatchResult,
+  PageAccent,
+  PageLayout,
   Post,
   Relationship,
   SavedOutfit,
@@ -37,7 +60,7 @@ import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
-  const { profile, push, pop } = useAppNav();
+  const { profile, push, pop, setTab } = useAppNav();
   const viewingId = userId || user?.uid || "";
   const isOwner = viewingId === user?.uid;
   const { doc: other, ready } = useLiveDoc<UserProfile>(
@@ -53,8 +76,14 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const [seg, setSeg] = useState<"editorials" | "closet">("editorials");
-  const [edView, setEdView] = useState<"magazine" | "grid">("magazine");
+  const page = pageStyleOf(person);
+  const [edView, setEdView] = useState<PageLayout>(page.layout);
+  const [savedFlash, setSavedFlash] = useState(false);
   const hasLiveMedia = liveStoriesFor(stories, viewingId).length > 0;
+
+  useEffect(() => {
+    setEdView(page.layout);
+  }, [page.layout, viewingId]);
 
   const mine = posts.filter((p) => p.userId === viewingId);
   const followers = rels.filter((r) => r.followingId === viewingId);
@@ -70,12 +99,27 @@ export function ProfileTab({ userId }: { userId?: string }) {
     );
   }
 
+  const lockup = houseName(person);
+
+  async function persistPage(partial: Partial<UserProfile>) {
+    if (!user || !isOwner) return;
+    const layer = getDataLayer();
+    await layer.setDoc(paths.profile(user.uid), partial);
+    await layer.setDoc(paths.creator(user.uid), partial);
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1600);
+  }
+
   return (
     <div className={cn("pb-28", userId && "absolute inset-0 z-40 overflow-y-auto bg-[var(--bg)]")}>
-      <div className="profile-stage relative isolate overflow-hidden">
+      <div
+        className="profile-stage relative isolate overflow-hidden"
+        data-banner={page.banner}
+        style={{ "--page-accent": accentHex(page.accent) } as CSSProperties}
+      >
         <SyncedStoryMedia
           userId={viewingId}
-          fallback={person.photoURL}
+          fallback={person.headerMediaUrl || person.photoURL}
           theater
           className="pointer-events-none absolute inset-0"
         />
@@ -89,33 +133,32 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 </button>
               ) : null}
             </div>
-            <button
-              type="button"
-              className="profile-masthead-mark"
-              onClick={() => push({ type: "fashionSense" })}
-              aria-label="Open Fashion Sense AI camera"
-            >
-              <ModeWordmark size="sm" />
-            </button>
+            <h1 className="profile-masthead-name">{lockup}</h1>
             <div className="profile-masthead-side is-right">
+              <button
+                type="button"
+                onClick={() => setTab("explore")}
+                className="profile-tool-icon"
+                aria-label="Search houses"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                className="profile-tool-chip"
+                onClick={() => push({ type: "fashionSense" })}
+              >
+                Editor
+              </button>
               {isOwner && !userId && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => push({ type: "atelier" })}
-                    className="profile-tool-chip"
-                  >
-                    Atelier Sync
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => push({ type: "settings" })}
-                    className="profile-tool-icon"
-                    aria-label="Settings"
-                  >
-                    <Settings2 className="h-5 w-5" />
-                  </button>
-                </>
+                <button
+                  type="button"
+                  onClick={() => push({ type: "settings" })}
+                  className="profile-tool-icon"
+                  aria-label="Settings"
+                >
+                  <Settings2 className="h-5 w-5" />
+                </button>
               )}
             </div>
           </div>
@@ -176,12 +219,41 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 </div>
               </div>
               <div className="profile-identity-lockup">
+                <p className="profile-identity-name">{lockup}</p>
+                <p className="profile-identity-kicker">
+                  <span>{person.title || "House"}</span>
+                  {person.city ? <span>· {person.city}</span> : null}
+                  <span className="profile-online">
+                    <i aria-hidden />
+                    {person.online === false ? "Away" : "Online"}
+                  </span>
+                </p>
                 <p className="profile-handle">@{person.handle}</p>
                 {person.bio ? <p className="profile-bio">{person.bio}</p> : null}
               </div>
             </div>
           </div>
-          {!isOwner && user && (
+          {isOwner ? (
+            <div className="profile-cta-row">
+              <button
+                type="button"
+                className="profile-cta"
+                onClick={() => push({ type: "create", view: "story" })}
+              >
+                <Upload className="h-3.5 w-3.5" />
+                Upload Story
+              </button>
+              <button
+                type="button"
+                className="profile-cta is-accent"
+                onClick={() => push({ type: "create", view: "post" })}
+              >
+                <ImagePlus className="h-3.5 w-3.5" />
+                Create Post
+              </button>
+              <span className="profile-cta is-premium">Premium</span>
+            </div>
+          ) : user ? (
             <Button
               className="profile-follow-btn"
               variant={iFollow ? "outline" : "accent"}
@@ -210,7 +282,74 @@ export function ProfileTab({ userId }: { userId?: string }) {
             >
               {iFollow ? "Following" : "Follow"}
             </Button>
-          )}
+          ) : null}
+          <div className="profile-panels">
+            {isOwner ? (
+              <section className="profile-panel">
+                <h3>Profile customization</h3>
+                <p className="mb-2 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                  Theme accent
+                </p>
+                <div className="profile-swatches">
+                  {PAGE_ACCENTS.map((a) => (
+                    <button
+                      key={a.id}
+                      type="button"
+                      aria-label={a.label}
+                      className={cn("profile-swatch", page.accent === a.id && "is-on")}
+                      style={{ background: a.hex }}
+                      onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
+                    />
+                  ))}
+                </div>
+                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                  Layout
+                </p>
+                <div className="profile-layout-picks">
+                  {PAGE_LAYOUTS.map((l) => (
+                    <button
+                      key={l.id}
+                      type="button"
+                      aria-label={l.label}
+                      className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
+                      onClick={() => {
+                        setEdView(l.id);
+                        void persistPage({ pageLayout: l.id as PageLayout });
+                      }}
+                    >
+                      {l.id === "grid" ? <LayoutGrid className="h-3 w-3" /> : <Columns2 className="h-3 w-3" />}
+                    </button>
+                  ))}
+                </div>
+                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
+                  Banner style
+                </p>
+                <div className="profile-banner-picks">
+                  {BANNER_STYLES.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      className={cn("profile-mini-pick", page.banner === b.id && "is-on")}
+                      onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
+                    >
+                      {b.label[0]}
+                    </button>
+                  ))}
+                </div>
+                <p className="profile-saved">
+                  {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
+                </p>
+              </section>
+            ) : (
+              <section className="profile-panel">
+                <h3>House page</h3>
+                <p className="text-[11px] leading-relaxed text-white/65">
+                  {person.title || "Editorial house"} · {page.layout} layout · {page.banner} banner
+                </p>
+              </section>
+            )}
+            <VerifiedAtelier active={person.badge} />
+          </div>
         </header>
       </div>
       <div className="mt-4 px-5">
@@ -244,33 +383,44 @@ export function ProfileTab({ userId }: { userId?: string }) {
       {seg === "editorials" ? (
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-end gap-1 px-4">
-            <button
-              type="button"
-              onClick={() => setEdView("magazine")}
-              aria-label="Magazine view"
-              aria-pressed={edView === "magazine"}
-              className={cn(
-                "rounded-full p-2",
-                edView === "magazine" ? "text-[var(--text)]" : "text-[var(--text-muted)]",
-              )}
-            >
-              <Columns2 className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setEdView("grid")}
-              aria-label="Grid view"
-              aria-pressed={edView === "grid"}
-              className={cn(
-                "rounded-full p-2",
-                edView === "grid" ? "text-[var(--text)]" : "text-[var(--text-muted)]",
-              )}
-            >
-              <LayoutGrid className="h-4 w-4" />
-            </button>
+            {(["magazine", "grid", "runway"] as const).map((view) => (
+              <button
+                key={view}
+                type="button"
+                onClick={() => {
+                  setEdView(view);
+                  if (isOwner) void persistPage({ pageLayout: view });
+                }}
+                aria-label={`${view} view`}
+                aria-pressed={edView === view}
+                className={cn(
+                  "rounded-full p-2",
+                  edView === view ? "text-[var(--text)]" : "text-[var(--text-muted)]",
+                )}
+              >
+                {view === "grid" ? <LayoutGrid className="h-4 w-4" /> : <Columns2 className="h-4 w-4" />}
+              </button>
+            ))}
           </div>
           {mine.length === 0 ? (
-            <EmptyState title="No editorials" body="Publish from Create to fill this issue." />
+            <EmptyState title="No editorials" body="Publish from Create Post to fill this issue." />
+          ) : edView === "runway" ? (
+            <div className="editorial-runway">
+              {mine.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() =>
+                    p.shoppable
+                      ? push({ type: "shop", postId: p.id })
+                      : push({ type: "comments", postId: p.id })
+                  }
+                  aria-label={p.caption || "Open editorial"}
+                >
+                  <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
+                </button>
+              ))}
+            </div>
           ) : edView === "grid" ? (
             <div className="grid grid-cols-3 gap-1 px-1">
               {mine.map((p) => (
@@ -334,6 +484,16 @@ export function ProfileTab({ userId }: { userId?: string }) {
               />
             </div>
           )}
+          <div className="col-span-2">
+            <Button
+              className="w-full"
+              variant="accent"
+              onClick={() => push({ type: "alchemy" })}
+            >
+              <Sparkles className="h-4 w-4" />
+              Closet Alchemy
+            </Button>
+          </div>
           <SavedLooks />
           {closet.map((item) => (
             <div key={item.id} className="overflow-hidden rounded-[22px] border border-[var(--line)]">
@@ -383,6 +543,33 @@ export function ProfileTab({ userId }: { userId?: string }) {
         </div>
       )}
     </div>
+  );
+}
+
+function VerifiedAtelier({ active }: { active?: AtelierBadge }) {
+  return (
+    <section className="profile-panel">
+      <h3>Verified Atelier</h3>
+      <div className="verified-row">
+        {ATELIER_BADGES.map((b) => (
+          <div
+            key={b.id}
+            className={cn("verified-badge", `is-${b.id}`, active === b.id && "is-on")}
+          >
+            <span className="verified-mark" aria-hidden>
+              <Check strokeWidth={2.6} />
+            </span>
+            <p>
+              {b.label}
+              <span>{b.kicker}</span>
+            </p>
+            <span className="verified-tick" aria-hidden>
+              <Check strokeWidth={2.4} />
+            </span>
+          </div>
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -827,7 +1014,10 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       <p className="mt-2 text-xs text-[var(--text-muted)]">
         Auto follows local sunrise/sunset ({resolved} now). Dark is Latin charcoal.
       </p>
-      <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "earnings" })}>
+      <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "atelier" })}>
+        Atelier Sync
+      </Button>
+      <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "earnings" })}>
         Affiliate & earnings
       </Button>
       <p className="mt-6 text-xs text-[var(--text-muted)]">

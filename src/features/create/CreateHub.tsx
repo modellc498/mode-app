@@ -278,7 +278,7 @@ export function DigitizeFlow() {
 
 export function NewPostFlow() {
   const { user } = useAuth();
-  const { profile, pop } = useAppNav();
+  const { profile, pop, setTab } = useAppNav();
   const { show } = useModal();
   const { docs: closet } = useLiveCollection<ClosetItem>(
     user ? paths.closetCol(user.uid) : null,
@@ -325,10 +325,10 @@ export function NewPostFlow() {
     setRadar(null);
     await show({
       title: "Published",
-      message: "Your editorial is on the desk for everyone who follows you.",
+      message: "Your editorial is on your page and on the desk for everyone who follows you.",
       variant: "success",
     });
-    pop();
+    setTab("profile");
   }
 
   async function publish() {
@@ -425,7 +425,7 @@ export function NewPostFlow() {
 
 export function NewStoryFlow() {
   const { user } = useAuth();
-  const { pop } = useAppNav();
+  const { pop, setTab } = useAppNav();
   const { show } = useModal();
   const [media, setMedia] = useState<{ url: string; type: "image" | "video" } | null>(
     null,
@@ -443,10 +443,10 @@ export function NewStoryFlow() {
     await publishStory(user.uid, media, STORY_TTL_MS);
     await show({
       title: "Story live",
-      message: "The same page is now on Your Story and the Profile theater — one clock.",
+      message: "Your story is on the desk — left tile — and looping on your profile theater.",
       variant: "success",
     });
-    pop();
+    setTab("feed");
   }
 
   return (

@@ -1,24 +1,34 @@
 import { NextResponse } from "next/server";
-import { localAlchemy } from "@/lib/fashion-engine";
+import { closetAlchemyLook, localAlchemy } from "@/lib/fashion-engine";
 import { geminiConfigured, geminiGenerate, parseJsonLoose } from "@/lib/gemini";
 import type { AlchemyResult, ClosetItem, Post } from "@/lib/types";
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json()) as { post: Post; closet: ClosetItem[] };
-    const fallback = localAlchemy(body.post, body.closet ?? []);
+    const body = (await req.json()) as {
+      post?: Post | null;
+      closet: ClosetItem[];
+      occasion?: string;
+    };
+    const fallback = body.post
+      ? localAlchemy(body.post, body.closet ?? [])
+      : closetAlchemyLook(body.closet ?? [], body.occasion || "atelier");
     if (!geminiConfigured()) {
       return NextResponse.json({ ...fallback, stub: true });
     }
     const text = await geminiGenerate({
       prompt: `You are MODE Closet Alchemy. Recreate the seen look using ONLY owned closet pieces. List gaps with sourcing search queries.
 
-Look: ${JSON.stringify({
-        caption: body.post.caption,
-        lookHex: body.post.lookHex,
-        lookMaterial: body.post.lookMaterial,
-        lookCategory: body.post.lookCategory,
-      })}
+Look: ${JSON.stringify(
+        body.post
+          ? {
+              caption: body.post.caption,
+              lookHex: body.post.lookHex,
+              lookMaterial: body.post.lookMaterial,
+              lookCategory: body.post.lookCategory,
+            }
+          : { occasion: body.occasion || "atelier" },
+      )}
 Closet: ${JSON.stringify(
         (body.closet ?? []).map((c) => ({
           id: c.id,

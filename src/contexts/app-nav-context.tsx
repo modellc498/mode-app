@@ -31,7 +31,7 @@ export type Overlay =
   | { type: "postTheater"; postId: string }
   | { type: "dna"; itemId: string }
   | { type: "aura"; postId: string }
-  | { type: "alchemy"; postId: string }
+  | { type: "alchemy"; postId?: string }
   | { type: "atelier"; boardId?: string };
 
 type AppCtx = {

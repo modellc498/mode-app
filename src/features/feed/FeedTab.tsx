@@ -250,6 +250,13 @@ export function StoryTray({
   return (
     <div className="story-desk">
       <button type="button" className="story-yours" onClick={openMine}>
+        {mine.length > 0 && user && (
+          <SyncedStoryMedia
+            userId={user.uid}
+            fallback={profile?.photoURL}
+            className="absolute inset-0 opacity-35"
+          />
+        )}
         <span className="story-yours-mark" aria-hidden>
           <Plus strokeWidth={1.4} />
         </span>
@@ -430,18 +437,20 @@ export function FeedTab() {
   return (
     <div className={cn("feed-issue", bannerOn && "is-banner")}>
       {!bannerOn && <StoryGhostLayer />}
-      <div className={bannerOn ? "story-banner-pin" : undefined}>
-        <header className="desk-masthead relative z-10">
-          <h1 className="desk-wordmark">
-            <ModeWordmark size="md" />
-          </h1>
-        </header>
-        {bannerOn ? (
+      {bannerOn ? (
+        <div className="story-banner-pin">
           <div id="story-banner-slot" className="story-banner-slot" />
-        ) : (
+        </div>
+      ) : (
+        <>
+          <header className="desk-masthead relative z-10">
+            <h1 className="desk-wordmark">
+              <ModeWordmark size="lg" />
+            </h1>
+          </header>
           <StoryTray heldAuthors={heldAuthors} onFollowToggle={onFollowToggle} />
-        )}
-      </div>
+        </>
+      )}
       {feed.length === 0 ? (
         <EmptyState
           title="A quiet issue"
@@ -463,6 +472,7 @@ export function FeedTab() {
               onOpenShop={() => push({ type: "shop", postId: post.id })}
               onOpenUser={() => push({ type: "user", userId: post.userId })}
               onTheater={() => push({ type: "postTheater", postId: post.id })}
+              onAlchemy={() => push({ type: "alchemy", postId: post.id })}
               following={following.has(post.userId)}
               onFollowToggle={() => onFollowToggle(post.userId, following.has(post.userId))}
               onLike={async () => {
@@ -525,6 +535,7 @@ function PostCard({
   onOpenShop,
   onOpenUser,
   onTheater,
+  onAlchemy,
   onLike,
   following,
   onFollowToggle,
@@ -537,6 +548,7 @@ function PostCard({
   onOpenShop: () => void;
   onOpenUser: () => void;
   onTheater: () => void;
+  onAlchemy: () => void;
   onLike: () => Promise<void>;
   following: boolean;
   onFollowToggle: () => Promise<void>;
@@ -611,6 +623,17 @@ function PostCard({
           aria-label="Open fullscreen"
         >
           <Maximize2 />
+        </button>
+        <button
+          type="button"
+          className="post-expand"
+          style={{ top: 48 }}
+          onClick={onAlchemy}
+          aria-label="Closet Alchemy"
+        >
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6">
+            <path d="M12 3.5 13.8 8.8 19.5 9.2 15.2 12.8 16.6 18.4 12 15.7 7.4 18.4 8.8 12.8 4.5 9.2 10.2 8.8Z" />
+          </svg>
         </button>
         {heart && (
           <span className="post-heart-flash" aria-hidden>

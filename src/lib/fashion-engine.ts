@@ -549,6 +549,65 @@ export function localAlchemy(post: Post, closet: ClosetItem[]): AlchemyResult {
     description: `Look Thief mapped their ${look.hex} ${look.material} ${look.category} onto your closet. ${items.length} owned roles filled; ${gaps.length} still need Lens.`,
     items,
     gaps,
+    score: Math.round(
+      (items.length / Math.max(1, items.length + gaps.length)) * 86 + 8,
+    ),
+  };
+}
+
+const OCCASION_HINTS: Record<string, string[]> = {
+  evening: ["silk", "heel", "column", "patent", "satin", "evening"],
+  gallery: ["wool", "tailor", "minimal", "coat", "trouser"],
+  rain: ["tech", "nylon", "boot", "coat", "gabardine"],
+  coastal: ["linen", "gauze", "sandal", "cotton", "salt"],
+  nocturne: ["leather", "black", "silk", "heel", "evening"],
+  atelier: ["wool", "merino", "silk", "trouser", "tailor"],
+};
+
+export function closetAlchemyLook(
+  closet: ClosetItem[],
+  occasion = "atelier",
+): AlchemyResult {
+  const hints = OCCASION_HINTS[occasion] ?? OCCASION_HINTS.atelier;
+  const roles = ["outer", "top", "bottom", "shoe", "access"] as const;
+  const used = new Set<string>();
+  const items: AlchemyResult["items"] = [];
+  const gaps: AlchemyResult["gaps"] = [];
+
+  for (const role of roles) {
+    const cand = closet
+      .filter((c) => !used.has(c.id) && categoryFamily(c.itemCategory) === role)
+      .map((c) => {
+        const blob = `${c.name} ${c.itemCategory} ${c.materialComposition}`.toLowerCase();
+        const hintHit = hints.filter((h) => blob.includes(h)).length;
+        return { c, s: hintHit * 0.22 + breathability(c.materialComposition) * 0.2 + formality(c) * 0.35 };
+      })
+      .sort((a, b) => b.s - a.s)[0];
+    if (cand && cand.s > 0.18) {
+      used.add(cand.c.id);
+      items.push({
+        id: cand.c.id,
+        role,
+        reason: `${cand.c.materialComposition} reads as ${role} for ${occasion} — ${cand.c.dominantHexCode}.`,
+      });
+    } else if (role !== "outer") {
+      gaps.push({
+        role,
+        note: `No ${role} on the rack maps cleanly onto a ${occasion} silhouette.`,
+        sourcingUrl: lensUrl(role, "#1C1C1E", occasion),
+      });
+    }
+  }
+
+  const filled = items.length;
+  const needed = items.length + gaps.length;
+  const score = Math.min(97, Math.round((filled / Math.max(1, needed)) * 78 + 14 + Math.min(6, hints.length)));
+
+  return {
+    description: `Closet Alchemy cross-referenced fabric, silhouette, occasion, and season for ${occasion}. ${filled} owned roles locked; ${gaps.length} still open.`,
+    items,
+    gaps,
+    score,
   };
 }
 
