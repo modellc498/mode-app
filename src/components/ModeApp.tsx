@@ -106,7 +106,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
           type="button"
           onClick={() => setDemoChip(false)}
           data-demo-chip=""
-          className="absolute left-3 right-3 top-2 z-30 rounded-full border border-white/10 bg-[var(--glass-strong)] px-3 py-1.5 text-center text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)] backdrop-blur-xl"
+          className="absolute left-3 right-3 bottom-[5.6rem] z-30 rounded-full border border-white/10 bg-[var(--glass-strong)] px-3 py-1.5 text-center text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)] backdrop-blur-xl"
         >
           Demo mode · local real-time store · tap to hide
         </button>

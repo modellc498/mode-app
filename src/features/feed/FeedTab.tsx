@@ -1,6 +1,6 @@
 "use client";
 
-import { Maximize2, Plus, Send, X } from "lucide-react";
+import { Bell, Maximize2, Menu, Plus, Send, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
@@ -61,7 +61,7 @@ function StoryGhostLayer() {
 }
 
 const BOOK_TURN_MS = 760;
-const STACK_SIZE = 4;
+const STACK_SIZE = 5;
 
 export function StoryTray({
   heldAuthors,
@@ -370,7 +370,7 @@ function BookCard({
 
 export function FeedTab() {
   const { user, profile } = { ...useAuth(), ...useAppNav() };
-  const { push, overlays } = useAppNav();
+  const { push, overlays, setTab } = useAppNav();
   const bannerOn = overlays.some((o) => o.type === "story" && o.mode === "banner");
   const { docs: rels, ready: relReady } = useLiveCollection<Relationship>(
     paths.relationships(),
@@ -444,9 +444,30 @@ export function FeedTab() {
       ) : (
         <>
           <header className="desk-masthead relative z-10">
-            <h1 className="desk-wordmark">
-              <ModeWordmark size="lg" />
-            </h1>
+            <div className="desk-masthead-lockup">
+              <h1 className="desk-wordmark">
+                <ModeWordmark size="md" />
+              </h1>
+              <p className="desk-kicker">Fashion. Culture. Moment.</p>
+            </div>
+            <div className="desk-masthead-tools">
+              <button
+                type="button"
+                className="desk-tool"
+                onClick={() => setTab("inbox")}
+                aria-label="Notifications"
+              >
+                <Bell strokeWidth={1.5} />
+              </button>
+              <button
+                type="button"
+                className="desk-tool"
+                onClick={() => push({ type: "settings" })}
+                aria-label="Menu"
+              >
+                <Menu strokeWidth={1.5} />
+              </button>
+            </div>
           </header>
           <StoryTray heldAuthors={heldAuthors} onFollowToggle={onFollowToggle} />
         </>

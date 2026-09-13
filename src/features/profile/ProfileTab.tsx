@@ -6,6 +6,7 @@ import {
   Columns2,
   ImagePlus,
   LayoutGrid,
+  Menu,
   Plus,
   Search,
   Settings2,
@@ -131,7 +132,16 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 <button type="button" onClick={pop} aria-label="Back" className="profile-tool-icon">
                   <ChevronLeft />
                 </button>
-              ) : null}
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => push({ type: "settings" })}
+                  className="profile-tool-icon"
+                  aria-label="Menu"
+                >
+                  <Menu className="h-4 w-4" />
+                </button>
+              )}
             </div>
             <h1 className="profile-masthead-name">{lockup}</h1>
             <div className="profile-masthead-side is-right">
@@ -202,7 +212,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                       src={person.photoURL}
                       name={person.displayName}
                       live={hasLiveMedia}
-                      size={118}
+                      size={128}
                       className="is-orbit"
                     />
                   </button>

@@ -86,7 +86,7 @@ export function ModeWordmark({
 }) {
   const scale = {
     sm: "text-[15px]",
-    md: "text-[22px]",
+    md: "text-[28px]",
     lg: "text-[40px]",
     hero: "text-[52px] sm:text-[60px]",
   }[size];
