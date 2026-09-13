@@ -3191,11 +3191,8 @@ html[data-theme="light"] .atelier-field {
 }
 
 .mode-shell:has(.story-banner-shell) .story-rail,
-.mode-shell:has(.story-banner-slot) .story-rail,
 .mode-shell:has(.story-banner-shell) .story-desk,
-.mode-shell:has(.story-banner-slot) .story-desk,
-.mode-shell:has(.story-banner-shell) .story-desk-wrap,
-.mode-shell:has(.story-banner-slot) .story-desk-wrap {
+.mode-shell:has(.story-banner-shell) .story-desk-wrap {
   display: none;
 }
 
