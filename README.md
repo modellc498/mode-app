@@ -29,6 +29,9 @@ See `.env.example`.
 
 Gemini model: **`gemini-2.5-flash-preview-09-2025`**. When unset, generative surfaces fall back to offline heuristics.
 
+### Splash
+The door opens on **Matching Outfit Design Engine**, compresses to a metallic **MODE** (mechanical shutter O + aurora), slams the iris, bursts prism light, then the wordmark flies up into the login folio. One wordmark only — never a second MODE mark on the same frame.
+
 ## What this issue prints
 
 ### Feed wordmark

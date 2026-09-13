@@ -5,7 +5,6 @@ import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ModeMark } from "@/components/ModeMark";
 import { ModeWordmark } from "@/components/ModeWordmark";
 
 type Gate = "enter" | "signup" | "signin";
@@ -43,7 +42,6 @@ export function LoginScreen() {
 
       <div className="login-folio">
         <header className="login-folio-mast">
-          <ModeMark size={72} className="h-[72px] w-[72px]" />
           <p className="login-kicker">Vol. I · The House</p>
           <ModeWordmark size="lg" />
           <p className="login-deck">
