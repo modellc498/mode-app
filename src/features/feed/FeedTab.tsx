@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleDot, Heart, MessageCircle, Plus, Send, ShoppingBag, Sparkles } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { FollowSigil } from "@/components/FollowSigil";
@@ -61,7 +61,8 @@ function StoryGhostLayer() {
   );
 }
 
-const BOOK_TURN_MS = 620;
+const BOOK_TURN_MS = 680;
+const STACK_SIZE = 4;
 
 export function StoryTray({
   heldAuthors,
@@ -80,7 +81,11 @@ export function StoryTray({
   const [flip, setFlip] = useState<"idle" | "next" | "prev">("idle");
   const flipping = useRef(false);
   const startX = useRef<number | null>(null);
+  const startY = useRef<number | null>(null);
   const dragged = useRef(false);
+  const captured = useRef(false);
+  const turnTimer = useRef<number | null>(null);
+  const stageRef = useRef<HTMLDivElement>(null);
 
   const following = useMemo(() => {
     const s = new Set(
@@ -121,6 +126,23 @@ export function StoryTray({
     }
   }, [deckIndex, others.length]);
 
+  useEffect(
+    () => () => {
+      if (turnTimer.current != null) window.clearTimeout(turnTimer.current);
+      flipping.current = false;
+    },
+    [],
+  );
+
+  useEffect(() => {
+    if (flip === "idle") return;
+    const safety = window.setTimeout(() => {
+      flipping.current = false;
+      setFlip("idle");
+    }, BOOK_TURN_MS + 180);
+    return () => window.clearTimeout(safety);
+  }, [flip]);
+
   function creator(id: string) {
     if (id === user?.uid)
       return {
@@ -148,22 +170,84 @@ export function StoryTray({
     const next = deckIndex + dir;
     if (next < 0 || next >= others.length) return;
     flipping.current = true;
+    dragged.current = true;
     setFlip(dir === 1 ? "next" : "prev");
-    window.setTimeout(() => {
+    if (turnTimer.current != null) window.clearTimeout(turnTimer.current);
+    turnTimer.current = window.setTimeout(() => {
       setDeckIndex(next);
       setFlip("idle");
       flipping.current = false;
+      dragged.current = false;
+      turnTimer.current = null;
     }, BOOK_TURN_MS);
   }
 
-  const frontId = others[deckIndex];
-  const incomingId =
-    flip === "prev"
-      ? others[deckIndex - 1]
-      : others[Math.min(others.length - 1, deckIndex + 1)];
-  const peekIds = others.slice(deckIndex + 1, deckIndex + 5);
-  const front = frontId ? creator(frontId) : null;
-  const incoming = incomingId ? creator(incomingId) : null;
+  function releasePointer(target: HTMLElement, pointerId: number) {
+    if (!captured.current) return;
+    captured.current = false;
+    try {
+      target.releasePointerCapture(pointerId);
+    } catch {
+      /* already released */
+    }
+  }
+
+  function onPointerDown(e: PointerEvent<HTMLDivElement>) {
+    if (flipping.current || e.button !== 0) return;
+    startX.current = e.clientX;
+    startY.current = e.clientY;
+    dragged.current = false;
+    captured.current = false;
+  }
+
+  function onPointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (startX.current == null) return;
+    const dx = e.clientX - startX.current;
+    const dy = e.clientY - (startY.current ?? e.clientY);
+    if (!dragged.current && Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
+      dragged.current = true;
+      captured.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }
+    if (dragged.current) e.preventDefault();
+  }
+
+  function onPointerUp(e: PointerEvent<HTMLDivElement>) {
+    const originX = startX.current;
+    startX.current = null;
+    startY.current = null;
+    releasePointer(e.currentTarget, e.pointerId);
+    if (flipping.current || originX == null) return;
+    const dx = e.clientX - originX;
+    if (dx < -36) turn(1);
+    else if (dx > 36) turn(-1);
+    else dragged.current = false;
+  }
+
+  function onPointerCancel(e: PointerEvent<HTMLDivElement>) {
+    startX.current = null;
+    startY.current = null;
+    releasePointer(e.currentTarget, e.pointerId);
+  }
+
+  function activateCard(depth: number) {
+    if (flipping.current || dragged.current) return;
+    if (depth === 0) openBook(deckIndex);
+    else if (depth === 1) turn(1);
+    else setDeckIndex(deckIndex + depth);
+  }
+
+  const stackIds = others.slice(deckIndex, deckIndex + STACK_SIZE);
+  const incomingPrev = flip === "prev" ? others[deckIndex - 1] : undefined;
+
+  function coverFor(id: string) {
+    const list = groups.get(id);
+    const latest = list?.[list.length - 1];
+    return {
+      cover: latest?.mediaUrl,
+      mediaType: latest?.mediaType,
+    };
+  }
 
   return (
     <div className="story-desk">
@@ -178,87 +262,104 @@ export function StoryTray({
         <p className="story-book-empty">Follow a house to fill the issue.</p>
       ) : (
         <div
+          ref={stageRef}
           className={cn(
-            "story-book-stage magazine-stage",
-            flip === "next" && "flip-next",
-            flip === "prev" && "flip-prev",
+            "story-book-stage",
+            flip === "next" && "is-next",
+            flip === "prev" && "is-prev",
           )}
-          style={{ "--peek-n": peekIds.length } as CSSProperties}
-          onPointerDown={(e) => {
-            startX.current = e.clientX;
-            dragged.current = false;
-          }}
-          onPointerMove={(e) => {
-            if (startX.current == null) return;
-            if (Math.abs(e.clientX - startX.current) > 10) dragged.current = true;
-          }}
-          onPointerUp={(e) => {
-            if (startX.current == null) return;
-            const dx = e.clientX - startX.current;
-            startX.current = null;
-            if (dx < -40) turn(1);
-            else if (dx > 40) turn(-1);
-          }}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
         >
-          {peekIds.map((id, i) => {
+          {incomingPrev && (
+            <BookCard
+              key={`in-${incomingPrev}`}
+              userId={incomingPrev}
+              name={creator(incomingPrev)?.displayName || ""}
+              photo={creator(incomingPrev)?.photoURL}
+              {...coverFor(incomingPrev)}
+              live
+              incoming
+              onActivate={() => undefined}
+            />
+          )}
+          {stackIds.map((id, i) => {
             const c = creator(id);
             return (
-              <button
+              <BookCard
                 key={id}
-                type="button"
-                className="story-book-peek"
-                style={{ "--depth": i + 1 } as CSSProperties}
-                onClick={() => {
-                  const target = deckIndex + 1 + i;
-                  if (target === deckIndex + 1) turn(1);
-                  else setDeckIndex(target);
-                }}
-                aria-label={`${c?.displayName || "House"} story`}
-              >
-                <span className="story-book-peek-ava">
-                  <FashionImg src={c?.photoURL || "/looks/avery.jpg"} alt="" />
-                </span>
-                <span className="story-book-peek-name">{c?.displayName}</span>
-              </button>
+                userId={id}
+                name={c?.displayName || ""}
+                photo={c?.photoURL}
+                {...coverFor(id)}
+                depth={i}
+                live={i === 0}
+                onActivate={() => activateCard(i)}
+              />
             );
           })}
-          {incoming && incomingId && flip !== "idle" && (
-            <div className="magazine-under story-book-under overflow-hidden">
-              <SyncedStoryMedia
-                userId={incomingId}
-                fallback={incoming.photoURL}
-                className="absolute inset-0"
-              />
-            </div>
-          )}
-          {frontId && (
-            <button
-              type="button"
-              className={cn("magazine-page story-book-page", peekIds.length === 0 && "is-solo")}
-              onClick={() => {
-                if (flip !== "idle" || dragged.current) return;
-                openBook(deckIndex);
-              }}
-              aria-label={`${front?.displayName || "Story"} — open`}
-            >
-              <SyncedStoryMedia
-                userId={frontId}
-                fallback={front?.photoURL}
-                className="absolute inset-0"
-              />
-              <div className="page-veil" />
-              <div className="page-chroma" />
-              <div className="page-ink" />
-              <div className="page-curl" />
-              <span className="story-book-ava">
-                <FashionImg src={front?.photoURL || "/looks/avery.jpg"} alt="" />
-              </span>
-              <span className="story-book-name">{front?.displayName}</span>
-            </button>
-          )}
         </div>
       )}
     </div>
+  );
+}
+
+function BookCard({
+  userId,
+  name,
+  photo,
+  cover,
+  mediaType,
+  depth = 0,
+  live,
+  incoming,
+  onActivate,
+}: {
+  userId: string;
+  name: string;
+  photo?: string | null;
+  cover?: string | null;
+  mediaType?: "image" | "video";
+  depth?: number;
+  live?: boolean;
+  incoming?: boolean;
+  onActivate: () => void;
+}) {
+  const still = cover || photo || "/looks/avery.jpg";
+  return (
+    <button
+      type="button"
+      className={cn("story-book-card", incoming && "is-incoming")}
+      data-depth={incoming ? "in" : depth}
+      aria-label={`${name || "Story"} — ${live ? "open" : "turn to"}`}
+      onClick={onActivate}
+    >
+      {live ? (
+        <SyncedStoryMedia
+          userId={userId}
+          fallback={photo}
+          className="absolute inset-0"
+        />
+      ) : mediaType === "video" && cover ? (
+        <video
+          src={cover}
+          muted
+          playsInline
+          preload="metadata"
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      ) : (
+        <FashionImg src={still} alt="" className="absolute inset-0 h-full w-full" />
+      )}
+      <span className="story-book-veil" aria-hidden />
+      <span className="story-book-curl" aria-hidden />
+      <span className="story-book-ava">
+        <FashionImg src={photo || still} alt="" />
+      </span>
+      <span className="story-book-name">{name}</span>
+    </button>
   );
 }
 
