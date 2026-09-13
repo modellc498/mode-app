@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { cn } from "@/lib/utils";
 
-function ModeIris() {
+export function ModeIris() {
   const uid = useId().replace(/:/g, "");
   return (
     <svg viewBox="0 0 36 36" className="mode-iris" aria-hidden>

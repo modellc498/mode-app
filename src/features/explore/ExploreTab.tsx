@@ -38,7 +38,7 @@ export function ExploreTab() {
     const myTags = profile?.styleTags ?? [];
     const pool = tag
       ? posts
-      : posts.filter((p) => p.userId !== user?.uid && !following.has(p.userId));
+      : posts.filter((p) => p.userId !== user?.uid);
     const scored = pool.map((p) => {
       const author = creators.find((c) => c.userId === p.userId);
       const overlap =
@@ -52,7 +52,14 @@ export function ExploreTab() {
     });
     return scored
       .filter((x) => x.tagHit)
-      .sort((a, b) => b.overlap - a.overlap || b.p.createdAt - a.p.createdAt)
+      .sort((a, b) => {
+        if (!tag) {
+          const af = following.has(a.p.userId) ? 1 : 0;
+          const bf = following.has(b.p.userId) ? 1 : 0;
+          if (af !== bf) return af - bf;
+        }
+        return b.overlap - a.overlap || b.p.createdAt - a.p.createdAt;
+      })
       .map((x) => x.p);
   }, [posts, following, user, creators, profile?.styleTags, tag]);
 
@@ -152,7 +159,6 @@ export function ExploreTab() {
                     onClick={() => push({ type: "outfit", itemId: i.id })}
                     className="overflow-hidden rounded-2xl"
                   >
-                    { }
                     <FashionImg src={i.imageUrl} alt={i.name} className="aspect-square w-full" />
                   </button>
                 ))}
@@ -192,8 +198,8 @@ export function ExploreTab() {
           <div className="px-4 pt-4">
             {discovery.length === 0 ? (
               <EmptyState
-                title="The rack is yours"
-                body="You already follow the houses that match this filter — or the issue is still being set."
+                title="The rack is quiet"
+                body="No pages match this filter yet. Clear it, or follow a new house."
               />
             ) : (
               <Masonry

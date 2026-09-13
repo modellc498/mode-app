@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { ModeMark } from "@/components/ModeMark";
-import { ModeWordmark } from "@/components/ModeWordmark";
+import { ModeIris } from "@/components/ModeWordmark";
+import { cn } from "@/lib/utils";
 
 const PHRASE = ["MATCHING", "OUTFIT", "DESIGN", "ENGINE"] as const;
+const KEEP = ["M", "O", "D", "E"] as const;
 
 declare global {
   interface Window {
@@ -36,6 +38,8 @@ export function splashAlreadyDone() {
 }
 
 export function SplashScreen({ onDone }: { onDone: () => void }) {
+  const [phase, setPhase] = useState<"phrase" | "compress" | "mark">("phrase");
+
   useEffect(() => {
     const finish = () => {
       markSplashDone();
@@ -54,16 +58,22 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
     return () => window.removeEventListener("mode-splash-done", finish);
   }, [onDone]);
 
-  const letters: { ch: string; keep: boolean; id: string; i: number }[] = [];
-  let i = 0;
-  PHRASE.forEach((word, wi) => {
-    word.split("").forEach((ch, li) => {
-      letters.push({ ch, keep: li === 0, id: `${wi}-${li}`, i: i++ });
-    });
-    if (wi < PHRASE.length - 1) {
-      letters.push({ ch: " ", keep: false, id: `sp-${wi}`, i: i++ });
+  useEffect(() => {
+    if (splashAlreadyDone()) return;
+    const reduced =
+      typeof window !== "undefined" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) {
+      setPhase("mark");
+      return;
     }
-  });
+    const compress = window.setTimeout(() => setPhase("compress"), 1500);
+    const mark = window.setTimeout(() => setPhase("mark"), 2480);
+    return () => {
+      window.clearTimeout(compress);
+      window.clearTimeout(mark);
+    };
+  }, []);
 
   return (
     <div
@@ -86,27 +96,48 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       />
 
       <div className="relative z-10 px-6 text-center">
-        <div className="flex flex-wrap items-center justify-center gap-x-[0.12em] text-[11px] font-medium uppercase tracking-[0.34em] sm:text-[13px]">
-          {letters.map((l) => (
-            <span
-              key={l.id}
-              className={
-                l.ch === " "
-                  ? "inline-block w-[0.45em]"
-                  : l.keep
-                    ? "splash-keep inline-block"
-                    : "splash-drop inline-block"
-              }
-              style={{ animationDelay: l.keep ? "2.8s" : `${1.05 + l.i * 0.03}s` }}
-            >
-              {l.ch === " " ? "" : l.ch}
+        <div
+          className={cn("splash-lockup", phase === "mark" && "mode-sheen")}
+          data-phase={phase}
+          aria-label={phase === "mark" ? "MODE" : "Matching Outfit Design Engine"}
+        >
+          {PHRASE.map((word, wi) => (
+            <span key={word} className="splash-word">
+              {word.split("").map((ch, li) => {
+                const keep = li === 0;
+                const letter = KEEP[wi];
+                const marked = phase === "mark" && keep;
+                return (
+                  <span
+                    key={`${word}-${li}`}
+                    className={
+                      keep
+                        ? cn(
+                            "splash-keep",
+                            `splash-keep-${letter.toLowerCase()}`,
+                            marked && letter !== "O" && `mode-letter mode-${letter.toLowerCase()}`,
+                            marked && letter === "O" && "mode-letter mode-o",
+                          )
+                        : "splash-drop"
+                    }
+                  >
+                    {keep && letter === "O" ? (
+                      <>
+                        <span className="splash-o-glyph">O</span>
+                        <span className="splash-o-iris" aria-hidden>
+                          <ModeIris />
+                        </span>
+                      </>
+                    ) : (
+                      ch
+                    )}
+                  </span>
+                );
+              })}
             </span>
           ))}
         </div>
-        <div className="splash-sub mt-8">
-          <ModeWordmark size="lg" />
-        </div>
-        <p className="mt-3 text-[11px] uppercase tracking-[0.42em] text-white/40">
+        <p className="mt-8 text-[11px] uppercase tracking-[0.42em] text-white/40">
           Atelier OS · Twenty Thirty
         </p>
         <p className="mt-10 text-[10px] uppercase tracking-[0.32em] text-white/35">

@@ -167,11 +167,16 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   <span className="profile-stat-n">{following.length}</span>
                   <span className="profile-stat-k">Following</span>
                 </button>
-                <span className="profile-orbit-node" data-slot="pages">
+                <button
+                  type="button"
+                  className="profile-orbit-node"
+                  data-slot="pages"
+                  onClick={() => setSeg("editorials")}
+                >
                   <span className="profile-orbit-pip" />
                   <span className="profile-stat-n">{mine.length}</span>
                   <span className="profile-stat-k">Pages</span>
-                </span>
+                </button>
               </div>
               <div className="profile-identity-lockup">
                 <h1>{person.displayName}</h1>
@@ -253,7 +258,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 : "text-[var(--text-muted)]",
             )}
             onClick={() => setSeg("closet")}
-            disabled={!isOwner}
           >
             Digital Closet
           </button>
@@ -292,9 +296,19 @@ export function ProfileTab({ userId }: { userId?: string }) {
           ) : edView === "grid" ? (
             <div className="grid grid-cols-3 gap-1 px-1">
               {mine.map((p) => (
-                <div key={p.id} className="aspect-square overflow-hidden">
+                <button
+                  key={p.id}
+                  type="button"
+                  className="aspect-square overflow-hidden"
+                  onClick={() =>
+                    p.shoppable
+                      ? push({ type: "shop", postId: p.id })
+                      : push({ type: "comments", postId: p.id })
+                  }
+                  aria-label={p.caption || "Open editorial"}
+                >
                   <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                </div>
+                </button>
               ))}
             </div>
           ) : (
@@ -304,9 +318,18 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   key={p.id}
                   className={cn("editorial-mag-row", i % 2 === 1 && "is-reverse")}
                 >
-                  <div className="editorial-mag-photo">
+                  <button
+                    type="button"
+                    className="editorial-mag-photo w-full border-0 bg-transparent p-0"
+                    onClick={() =>
+                      p.shoppable
+                        ? push({ type: "shop", postId: p.id })
+                        : push({ type: "comments", postId: p.id })
+                    }
+                    aria-label={p.caption || "Open editorial"}
+                  >
                     <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                  </div>
+                  </button>
                   <div className="min-w-0">
                     <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
                       {timeAgo(p.createdAt)}

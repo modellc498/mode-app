@@ -298,10 +298,14 @@ export function FeedTab() {
               me={user?.uid ?? ""}
               myName={profile?.displayName || "You"}
               myPhoto={profile?.photoURL || "/mode-logo.png"}
+              auraScore={
+                auras.find((a) => a.id === auraId(post.id, user?.uid ?? ""))?.score
+              }
               onOpenShop={() => push({ type: "shop", postId: post.id })}
               onOpenUser={() => push({ type: "user", userId: post.userId })}
               onComments={() => push({ type: "comments", postId: post.id })}
               onAlchemy={() => push({ type: "alchemy", postId: post.id })}
+              onAura={() => push({ type: "aura", postId: post.id })}
               following={following.has(post.userId)}
               onFollowToggle={() => onFollowToggle(post.userId, following.has(post.userId))}
               onLike={async () => {
@@ -337,10 +341,12 @@ function PostCard({
   me,
   myName,
   myPhoto,
+  auraScore,
   onOpenShop,
   onOpenUser,
   onComments,
   onAlchemy,
+  onAura,
   onLike,
   following,
   onFollowToggle,
@@ -350,10 +356,12 @@ function PostCard({
   me: string;
   myName: string;
   myPhoto: string;
+  auraScore?: number;
   onOpenShop: () => void;
   onOpenUser: () => void;
   onComments: () => void;
   onAlchemy: () => void;
+  onAura: () => void;
   onLike: () => Promise<void>;
   following: boolean;
   onFollowToggle: () => Promise<void>;
@@ -388,6 +396,16 @@ function PostCard({
           lookHex={post.lookHex}
           enabled={showDots}
         />
+        {auraScore != null && (
+          <button
+            type="button"
+            onClick={onAura}
+            className="absolute right-3 top-3 z-10 flex h-11 min-w-11 items-center justify-center rounded-full border border-white/25 bg-black/50 px-2.5 font-[family-name:var(--font-display)] text-lg leading-none text-white backdrop-blur-md"
+            aria-label={`Aura match ${auraScore}`}
+          >
+            {auraScore}
+          </button>
+        )}
       </div>
       <div className="editorial-footer">
         <div className="flex items-center gap-3">

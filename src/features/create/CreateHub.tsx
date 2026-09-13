@@ -10,7 +10,7 @@ import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection } from "@/hooks/use-collection";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { STORY_TTL_MS } from "@/lib/constants";
-import { getDataLayer } from "@/lib/data-layer";
+import { dataMode, getDataLayer } from "@/lib/data-layer";
 import { publishStory } from "@/lib/story-sync";
 import { detectConflicts } from "@/lib/fashion-engine";
 import { paths } from "@/lib/paths";
@@ -196,6 +196,19 @@ export function DigitizeFlow() {
             />
           </label>
         </div>
+        {dataMode() === "demo" && (
+          <button
+            type="button"
+            className="mt-2 w-full rounded-2xl border border-dashed border-[var(--line)] py-2.5 text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]"
+            onClick={async () => {
+              const res = await fetch("/looks/avery.jpg");
+              const blob = await res.blob();
+              await analyze(new File([blob], "sample.jpg", { type: blob.type || "image/jpeg" }));
+            }}
+          >
+            Use sample garment
+          </button>
+        )}
         <div className="mt-5 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)] bg-[var(--bg-elevated)]">
           {preview ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -357,6 +370,15 @@ export function NewPostFlow() {
             }}
           />
         </label>
+        {dataMode() === "demo" && (
+          <button
+            type="button"
+            className="w-full rounded-2xl border border-dashed border-[var(--line)] py-2.5 text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]"
+            onClick={() => setImage("/looks/post-demo-1.jpg")}
+          >
+            Use sample editorial
+          </button>
+        )}
         <Textarea
           placeholder="Caption — use #tags for Explore"
           value={caption}
@@ -457,6 +479,15 @@ export function NewStoryFlow() {
             }}
           />
         </label>
+        {dataMode() === "demo" && (
+          <button
+            type="button"
+            className="mt-3 w-full rounded-2xl border border-dashed border-[var(--line)] py-2.5 text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]"
+            onClick={() => setMedia({ url: "/looks/avery.jpg", type: "image" })}
+          >
+            Use sample frame
+          </button>
+        )}
         <Button className="mt-5 w-full" onClick={() => void publish()}>
           Share story
         </Button>

@@ -101,11 +101,17 @@ export function InboxTab() {
                 type="button"
                 onClick={() => {
                   if (n.postId) {
-                    const pid = n.fromUserId;
-                    push({ type: "user", userId: pid });
-                  } else if (n.type === "follow") {
-                    push({ type: "user", userId: n.fromUserId });
+                    push({ type: "comments", postId: n.postId });
                   } else if (n.storyId) {
+                    const owner =
+                      n.type === "story_reaction" && user ? user.uid : n.fromUserId;
+                    push({
+                      type: "story",
+                      userIds: [owner],
+                      index: 0,
+                      mode: "full",
+                    });
+                  } else {
                     push({ type: "user", userId: n.fromUserId });
                   }
                   if (user)

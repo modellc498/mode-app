@@ -84,5 +84,7 @@ Next.js 16 · React 19 · TypeScript · Tailwind v4 · Framer Motion · Firebase
 
 ## What changed in this pass
 
+- Splash: the full phrase **MATCHING OUTFIT DESIGN ENGINE** holds, then compresses so only **M / O / D / E** remain and gather into a single **MODE** wordmark. No second stacked MODE.
+- Demo tabs: Explore masonry includes followed houses; Feed Aura scores open the match sheet; Inbox notes open the post, story, or house; Profile pages and editorials are tappable; Create can use a sample frame in demo.
 - Feed follow mark: a photonic **tether sigil** (interlocking liquid-metal orbits + orbiting micro-halo) on story tiles and post bylines. Follow / unfollow still writes the demo relationship store; tiles and posts stay pinned so you can toggle both ways.
 - Story **banner mode** is a taller 9:16 frame (`object-contain`) so more of the clip is visible. Fullscreen watch is unchanged.
