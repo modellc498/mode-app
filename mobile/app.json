@@ -64,7 +64,7 @@
       ]
     ],
     "extra": {
-      "modeUrl": "http://localhost:43123",
+      "modeUrl": "https://mode-matching-outfit.netlify.app",
       "eas": {
         "projectId": "12b48a76-49a4-4b1f-8d78-7b8ff0616865"
       }
