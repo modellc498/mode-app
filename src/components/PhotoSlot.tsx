@@ -23,12 +23,14 @@ export function PhotoSlot({
   children,
   overlay,
   onLike,
+  onTap,
 }: {
   post: Post;
   className?: string;
   children: ReactNode;
   overlay?: ReactNode;
   onLike?: () => Promise<void> | void;
+  onTap?: () => void;
 }) {
   const { user } = useAuth();
   const { profile } = useAppNav();
@@ -60,7 +62,8 @@ export function PhotoSlot({
     const rect = e.currentTarget.getBoundingClientRect();
     startX.current = e.clientX;
     startY.current = e.clientY;
-    fromBottom.current = e.clientY > rect.top + rect.height * 0.48;
+    fromBottom.current =
+      rect.height < 220 || e.clientY > rect.top + rect.height * 0.42;
     captured.current = false;
   }
 
@@ -104,6 +107,11 @@ export function PhotoSlot({
         return;
       }
       lastTap.current = now;
+      if (onTap) {
+        window.setTimeout(() => {
+          if (lastTap.current === now) onTap();
+        }, 320);
+      }
     }
   }
 

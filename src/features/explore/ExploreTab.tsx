@@ -260,6 +260,7 @@ function Masonry({
           key={p.id}
           post={p}
           className="relative mb-2 break-inside-avoid overflow-hidden rounded-2xl"
+          onTap={() => onOpen(p.id)}
           overlay={
             <button
               type="button"
@@ -271,13 +272,11 @@ function Masonry({
             </button>
           }
         >
-          <button type="button" onClick={() => onOpen(p.id)} className="w-full">
-            <FashionImg
-              src={p.imageUrl}
-              alt=""
-              className={cn("w-full", i % 3 === 0 ? "aspect-[3/4]" : "aspect-square")}
-            />
-          </button>
+          <FashionImg
+            src={p.imageUrl}
+            alt=""
+            className={cn("w-full", i % 3 === 0 ? "aspect-[3/4]" : "aspect-square")}
+          />
         </PhotoSlot>
       ))}
     </div>
