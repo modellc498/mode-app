@@ -28,6 +28,7 @@ import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useTheme } from "@/contexts/theme-context";
 import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
+import { PhotoSlot } from "@/components/PhotoSlot";
 import { PageCanvas } from "@/features/studio/PageStudio";
 import {
   ATELIER_BADGES,
@@ -419,36 +420,17 @@ export function ProfileTab({ userId }: { userId?: string }) {
           ) : edView === "runway" ? (
             <div className="editorial-runway">
               {mine.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() =>
-                    p.shoppable
-                      ? push({ type: "shop", postId: p.id })
-                      : push({ type: "comments", postId: p.id })
-                  }
-                  aria-label={p.caption || "Open editorial"}
-                >
+                <PhotoSlot key={p.id} post={p}>
                   <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                </button>
+                </PhotoSlot>
               ))}
             </div>
           ) : edView === "grid" ? (
             <div className="grid grid-cols-3 gap-1 px-1">
               {mine.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="aspect-square overflow-hidden"
-                  onClick={() =>
-                    p.shoppable
-                      ? push({ type: "shop", postId: p.id })
-                      : push({ type: "comments", postId: p.id })
-                  }
-                  aria-label={p.caption || "Open editorial"}
-                >
+                <PhotoSlot key={p.id} post={p} className="aspect-square overflow-hidden">
                   <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                </button>
+                </PhotoSlot>
               ))}
             </div>
           ) : (
@@ -458,18 +440,9 @@ export function ProfileTab({ userId }: { userId?: string }) {
                   key={p.id}
                   className={cn("editorial-mag-row", i % 2 === 1 && "is-reverse")}
                 >
-                  <button
-                    type="button"
-                    className="editorial-mag-photo w-full border-0 bg-transparent p-0"
-                    onClick={() =>
-                      p.shoppable
-                        ? push({ type: "shop", postId: p.id })
-                        : push({ type: "comments", postId: p.id })
-                    }
-                    aria-label={p.caption || "Open editorial"}
-                  >
+                  <PhotoSlot post={p} className="editorial-mag-photo">
                     <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                  </button>
+                  </PhotoSlot>
                   <div className="min-w-0">
                     <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
                       {timeAgo(p.createdAt)}

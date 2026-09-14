@@ -4,6 +4,7 @@ import { Search, Sparkles } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
+import { PhotoSlot } from "@/components/PhotoSlot";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
@@ -255,7 +256,21 @@ function Masonry({
   return (
     <div className="columns-2 gap-2">
       {posts.map((p, i) => (
-        <div key={p.id} className="relative mb-2 break-inside-avoid overflow-hidden rounded-2xl">
+        <PhotoSlot
+          key={p.id}
+          post={p}
+          className="relative mb-2 break-inside-avoid overflow-hidden rounded-2xl"
+          overlay={
+            <button
+              type="button"
+              onClick={() => onAlchemy(p.id)}
+              className="absolute bottom-2 right-2 z-[4] rounded-full bg-black/45 p-1.5 text-white backdrop-blur-md"
+              aria-label="Recreate with my closet"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+            </button>
+          }
+        >
           <button type="button" onClick={() => onOpen(p.id)} className="w-full">
             <FashionImg
               src={p.imageUrl}
@@ -263,15 +278,7 @@ function Masonry({
               className={cn("w-full", i % 3 === 0 ? "aspect-[3/4]" : "aspect-square")}
             />
           </button>
-          <button
-            type="button"
-            onClick={() => onAlchemy(p.id)}
-            className="absolute bottom-2 right-2 rounded-full bg-black/45 p-1.5 text-white backdrop-blur-md"
-            aria-label="Recreate with my closet"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-          </button>
-        </div>
+        </PhotoSlot>
       ))}
     </div>
   );

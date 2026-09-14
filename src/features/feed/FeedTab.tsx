@@ -6,8 +6,9 @@ import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { FollowSigil } from "@/components/FollowSigil";
 import { ModeWordmark } from "@/components/ModeWordmark";
-import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
+import { PhotoSlot } from "@/components/PhotoSlot";
 import { computeAura } from "@/lib/fashion-engine";
+import { likePost } from "@/lib/like-post";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -434,8 +435,6 @@ export function FeedTab() {
                 (post.userId === user?.uid ? profile : null)
               }
               me={user?.uid ?? ""}
-              myName={profile?.displayName || "You"}
-              myPhoto={profile?.photoURL || "/mode-logo.png"}
               onOpenShop={() => push({ type: "shop", postId: post.id })}
               onOpenUser={() => push({ type: "user", userId: post.userId })}
               onTheater={() => push({ type: "postTheater", postId: post.id })}
@@ -443,22 +442,8 @@ export function FeedTab() {
               following={following.has(post.userId)}
               onFollowToggle={() => onFollowToggle(post.userId, following.has(post.userId))}
               onLike={async () => {
-                if (!user || post.likes?.includes(user.uid)) return;
-                await getDataLayer().setDoc(paths.post(post.id), {
-                  likes: [...(post.likes ?? []), user.uid],
-                });
-                if (post.userId !== user.uid) {
-                  await getDataLayer().addDoc(paths.notifications(post.userId), {
-                    type: "like",
-                    fromUserId: user.uid,
-                    fromName: profile?.displayName || "Someone",
-                    fromPhoto: profile?.photoURL || "/mode-logo.png",
-                    text: "liked your editorial",
-                    postId: post.id,
-                    createdAt: Date.now(),
-                    read: false,
-                  });
-                }
+                if (!user) return;
+                await likePost(post, user, profile);
               }}
             />
           ))}
@@ -497,8 +482,6 @@ function PostCard({
   post,
   author,
   me,
-  myName,
-  myPhoto,
   onOpenShop,
   onOpenUser,
   onTheater,
@@ -510,8 +493,6 @@ function PostCard({
   post: Post;
   author: Partial<UserProfile> | null;
   me: string;
-  myName: string;
-  myPhoto: string;
   onOpenShop: () => void;
   onOpenUser: () => void;
   onTheater: () => void;
@@ -521,43 +502,6 @@ function PostCard({
   onFollowToggle: () => Promise<void>;
 }) {
   const liked = post.likes?.includes(me);
-  const [heart, setHeart] = useState(false);
-  const [notes, setNotes] = useState(false);
-  const lastTap = useRef(0);
-  const startX = useRef<number | null>(null);
-  const startY = useRef<number | null>(null);
-
-  function flashHeart() {
-    setHeart(true);
-    window.setTimeout(() => setHeart(false), 720);
-  }
-
-  function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    startX.current = e.clientX;
-    startY.current = e.clientY;
-  }
-
-  function onPointerUp(e: PointerEvent<HTMLDivElement>) {
-    if (startX.current == null || startY.current == null) return;
-    const dx = e.clientX - startX.current;
-    const dy = e.clientY - startY.current;
-    startX.current = null;
-    startY.current = null;
-    if (dy < -42 && Math.abs(dy) > Math.abs(dx)) {
-      setNotes(true);
-      return;
-    }
-    if (Math.abs(dx) < 14 && Math.abs(dy) < 14) {
-      const now = Date.now();
-      if (now - lastTap.current < 320) {
-        lastTap.current = 0;
-        flashHeart();
-        void onLike();
-        return;
-      }
-      lastTap.current = now;
-    }
-  }
 
   return (
     <article className="editorial-page">
@@ -577,58 +521,47 @@ function PostCard({
           <FollowSigil linked={following} onToggle={onFollowToggle} />
         )}
       </div>
-      <div
+      <PhotoSlot
+        post={post}
         className="editorial-crop"
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
+        onLike={onLike}
+        overlay={
+          <>
+            <button
+              type="button"
+              className="post-expand"
+              onClick={onTheater}
+              aria-label="Open fullscreen"
+            >
+              <Maximize2 />
+            </button>
+            <button
+              type="button"
+              className="post-expand"
+              style={{ top: 48 }}
+              onClick={onAlchemy}
+              aria-label="Closet Alchemy"
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <path d="M12 3.5 13.8 8.8 19.5 9.2 15.2 12.8 16.6 18.4 12 15.7 7.4 18.4 8.8 12.8 4.5 9.2 10.2 8.8Z" />
+              </svg>
+            </button>
+            <div className="post-metrics">
+              <p>
+                <span>{formatCount(post.likes?.length ?? 0)}</span>
+                <i />
+                <span>{formatCount(post.comments?.length ?? 0)}</span>
+              </p>
+              <button type="button" onClick={() => void shareEditorial(post, author?.displayName)}>
+                <ShareMark />
+                Share
+              </button>
+            </div>
+          </>
+        }
       >
         <FashionImg src={post.imageUrl} alt="" className="h-full w-full" />
-        <button
-          type="button"
-          className="post-expand"
-          onClick={onTheater}
-          aria-label="Open fullscreen"
-        >
-          <Maximize2 />
-        </button>
-        <button
-          type="button"
-          className="post-expand"
-          style={{ top: 48 }}
-          onClick={onAlchemy}
-          aria-label="Closet Alchemy"
-        >
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="1.6">
-            <path d="M12 3.5 13.8 8.8 19.5 9.2 15.2 12.8 16.6 18.4 12 15.7 7.4 18.4 8.8 12.8 4.5 9.2 10.2 8.8Z" />
-          </svg>
-        </button>
-        {heart && (
-          <span className="post-heart-flash" aria-hidden>
-            <svg viewBox="0 0 24 24">
-              <path d="M12 20.4 4.8 13A4.8 4.8 0 1 1 12 6.7 4.8 4.8 0 1 1 19.2 13Z" />
-            </svg>
-          </span>
-        )}
-        <div className="post-metrics">
-          <p>
-            <span>{formatCount(post.likes?.length ?? 0)}</span>
-            <i />
-            <span>{formatCount(post.comments?.length ?? 0)}</span>
-          </p>
-          <button type="button" onClick={() => void shareEditorial(post, author?.displayName)}>
-            <ShareMark />
-            Share
-          </button>
-        </div>
-        {notes && (
-          <PostNotes
-            post={post}
-            myName={myName}
-            myPhoto={myPhoto}
-            onClose={() => setNotes(false)}
-          />
-        )}
-      </div>
+      </PhotoSlot>
       <div className="editorial-footer">
         <p className="text-[15px] leading-relaxed">
           <span className="mr-2 font-medium">{author?.displayName}</span>
@@ -654,84 +587,10 @@ function PostCard({
   );
 }
 
-function PostNotes({
-  post,
-  myName,
-  myPhoto,
-  onClose,
-}: {
-  post: Post;
-  myName: string;
-  myPhoto: string;
-  onClose: () => void;
-}) {
-  const { user } = useAuth();
-  const { profile } = useAppNav();
-  const [text, setText] = useState("");
-  const comments = post.comments ?? [];
-
-  async function send() {
-    if (!user || !text.trim()) return;
-    const comment: Comment = {
-      id: uid("c"),
-      userId: user.uid,
-      userName: profile?.displayName || myName,
-      userPhoto: profile?.photoURL || myPhoto,
-      text: text.trim(),
-      createdAt: Date.now(),
-    };
-    await getDataLayer().setDoc(paths.post(post.id), {
-      comments: [...comments, comment],
-    });
-    setText("");
-  }
-
-  return (
-    <div className="post-notes" onPointerDown={(e) => e.stopPropagation()}>
-      <header>
-        <p>
-          Comments <span>{formatCount(comments.length)}</span>
-        </p>
-        <button type="button" onClick={onClose} aria-label="Close comments">
-          <X className="h-4 w-4" />
-        </button>
-      </header>
-      <div className="post-notes-list">
-        {comments.length === 0 && (
-          <p className="post-notes-empty">First note on this page.</p>
-        )}
-        {comments.map((c) => (
-          <div key={c.id} className="post-notes-row">
-            <Avatar src={c.userPhoto} name={c.userName} size={28} />
-            <div>
-              <p>
-                <b>{c.userName}</b>
-                <em>{timeAgo(c.createdAt)}</em>
-              </p>
-              <p>{c.text}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      <div className="post-notes-compose">
-        <Input
-          value={text}
-          placeholder="Add a comment…"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && void send()}
-        />
-        <button type="button" onClick={() => void send()} aria-label="Send">
-          <Send className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 export function PostTheater({ postId, onClose }: { postId: string; onClose: () => void }) {
   const { docs } = useLiveCollection<Post>(paths.posts());
   const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
-  const { user } = useAuth();
+  const { user, profile } = { ...useAuth(), ...useAppNav() };
   const post = docs.find((p) => p.id === postId);
   const author = creators.find((c) => c.userId === post?.userId);
   const startY = useRef<number | null>(null);
@@ -740,6 +599,7 @@ export function PostTheater({ postId, onClose }: { postId: string; onClose: () =
     <div
       className="post-theater"
       onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest(".photo-slot")) return;
         startY.current = e.clientY;
       }}
       onPointerUp={(e) => {
@@ -751,7 +611,13 @@ export function PostTheater({ postId, onClose }: { postId: string; onClose: () =
       <button type="button" className="post-theater-close" onClick={onClose} aria-label="Close">
         <X />
       </button>
-      <FashionImg src={post.imageUrl} alt="" className="post-theater-frame" />
+      <PhotoSlot
+        post={post}
+        className="post-theater-slot"
+        onLike={user ? () => likePost(post, user, profile) : undefined}
+      >
+        <FashionImg src={post.imageUrl} alt="" className="post-theater-frame" />
+      </PhotoSlot>
       <div className="post-theater-meta">
         <p>
           {author?.displayName || "House"}

@@ -42,6 +42,9 @@ Matches the editorial phone mock: **MODE** serif + **FASHION. CULTURE. MOMENT.**
 
 **Banner mode** replaces the entire top header (wordmark + desk). The video stays **pinned** while the feed scrolls underneath. Minimize a fullscreen story to enter banner mode; swipe down at the top of the page to close; tap to expand.
 
+### Slide-up comments
+On every editorial photo — feed, Explore tiles, profile Vision / product grid, and fullscreen theater — slide **up from the bottom of the photo** to open a frosted comments sheet for that slot. Double-tap still likes. Counts stay numbers only. Share and fullscreen stay on the card.
+
 ### Profile theater
 The profile header follows the later editorial board: translucent runway/video behind a thin gold planet ring, frosted **Followers** (left) and **Following** (right) chips, Modest name + title + online under the avatar. Top chrome shows the Modest name (never MODE) plus Mode Editor. Upload Story / Create Post / Premium sit in that header zone. Customization and Verified Atelier (hex badges) stay on the same board.
 

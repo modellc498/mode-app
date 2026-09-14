@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties, type DragEvent } from "react";
 import { FashionImg } from "@/components/FashionImg";
+import { PhotoSlot } from "@/components/PhotoSlot";
 import { Button } from "@/components/ui/button";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
@@ -309,15 +310,25 @@ export function PageCanvas({
                 <p className="studio-empty">No editorials on this house yet.</p>
               ) : (
                 <div className="page-block-grid">
-                  {tiles.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => "caption" in p && onOpenPost?.(p as Post)}
-                    >
-                      <FashionImg src={p.imageUrl} alt={p.caption || ""} />
-                    </button>
-                  ))}
+                  {tiles.map((p) => {
+                    const editorial = posts.find((x) => x.id === p.id);
+                    if (editorial) {
+                      return (
+                        <PhotoSlot key={p.id} post={editorial} className="page-block-tile">
+                          <FashionImg src={p.imageUrl} alt={p.caption || ""} />
+                        </PhotoSlot>
+                      );
+                    }
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => onOpenPost?.(p as Post)}
+                      >
+                        <FashionImg src={p.imageUrl} alt={p.caption || ""} />
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </section>
