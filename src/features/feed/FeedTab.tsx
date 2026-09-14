@@ -150,7 +150,7 @@ export function StoryTray({
       flipping.current = false;
       dragged.current = false;
       turnTimer.current = null;
-    }, BOOK_TURN_MS);
+    }, BOOK_TURN_MS + 16);
   }
 
   function releasePointer(target: HTMLElement, pointerId: number) {

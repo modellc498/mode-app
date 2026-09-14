@@ -28,6 +28,7 @@ import {
   EarningsScreen,
   FollowList,
   OutfitMatchScreen,
+  EditProfileScreen,
   ProfileTab,
   SettingsScreen,
 } from "@/features/profile/ProfileTab";
@@ -140,6 +141,7 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
         <AlchemySheet postId={overlay.postId} onClose={pop} />
       )}
       {overlay?.type === "studio" && <PageStudio onClose={pop} />}
+      {overlay?.type === "editProfile" && <EditProfileScreen onClose={pop} />}
       {storyOverlay && (
         <StoryViewer
           userIds={storyOverlay.userIds}

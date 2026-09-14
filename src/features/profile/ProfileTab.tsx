@@ -85,7 +85,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const [seg, setSeg] = useState<"vision" | "archive" | "journal">("vision");
   const page = pageStyleOf(person);
   const [edView, setEdView] = useState<PageLayout>(page.layout);
-  const [savedFlash, setSavedFlash] = useState(false);
   const hasLiveMedia = liveStoriesFor(stories, viewingId).length > 0;
 
   useEffect(() => {
@@ -114,8 +113,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
     const layer = getDataLayer();
     await layer.setDoc(paths.profile(user.uid), partial);
     await layer.setDoc(paths.creator(user.uid), partial);
-    setSavedFlash(true);
-    window.setTimeout(() => setSavedFlash(false), 1600);
   }
 
   return (
@@ -184,9 +181,11 @@ export function ProfileTab({ userId }: { userId?: string }) {
               <button
                 type="button"
                 className="profile-editor-chip"
-                onClick={() => push({ type: "fashionSense" })}
+                onClick={() =>
+                  push({ type: isOwner ? "editProfile" : "fashionSense" })
+                }
               >
-                Mode Editor
+                {isOwner ? "Edit Profile" : "Mode Editor"}
               </button>
             </div>
           </div>
@@ -247,30 +246,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
               </p>
             </div>
           </div>
-          {isOwner ? (
-            <div className="profile-cta-row">
-              <button
-                type="button"
-                className="profile-cta"
-                onClick={() => push({ type: "create", view: "story" })}
-              >
-                <Upload />
-                Upload Story
-              </button>
-              <button
-                type="button"
-                className="profile-cta"
-                onClick={() => push({ type: "create", view: "post" })}
-              >
-                <Sparkles />
-                Create Post
-              </button>
-              <span className="profile-cta is-premium">
-                <Gem />
-                Premium
-              </span>
-            </div>
-          ) : user ? (
+          {!isOwner && user ? (
             <Button
               className="profile-follow-btn"
               variant={iFollow ? "outline" : "accent"}
@@ -300,87 +276,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
               {iFollow ? "Following" : "Follow"}
             </Button>
           ) : null}
-          <div className="profile-board">
-            {isOwner ? (
-              <section className="profile-board-pane">
-                <h3>Profile Customization</h3>
-                <div className="profile-customize-row">
-                  <div>
-                    <p className="profile-mini-label">Theme Accent</p>
-                    <div className="profile-swatches">
-                      {PAGE_ACCENTS.map((a) => (
-                        <button
-                          key={a.id}
-                          type="button"
-                          aria-label={a.label}
-                          className={cn("profile-swatch", page.accent === a.id && "is-on")}
-                          style={{ background: a.hex }}
-                          onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="profile-mini-label">Layout</p>
-                    <div className="profile-layout-picks">
-                      {PAGE_LAYOUTS.map((l) => (
-                        <button
-                          key={l.id}
-                          type="button"
-                          aria-label={l.label}
-                          className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
-                          onClick={() => void persistPage({ pageLayout: l.id })}
-                        >
-                          {l.id === "grid" ? (
-                            <LayoutGrid strokeWidth={1.6} />
-                          ) : l.id === "runway" ? (
-                            <span className="profile-mini-runway" />
-                          ) : (
-                            <Columns2 strokeWidth={1.6} />
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="profile-mini-label">Banner Style</p>
-                    <div className="profile-banner-picks">
-                      {BANNER_STYLES.map((b) => (
-                        <button
-                          key={b.id}
-                          type="button"
-                          aria-label={b.label}
-                          className={cn("profile-mini-pick is-banner", `is-${b.id}`, page.banner === b.id && "is-on")}
-                          onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-                <div className="profile-board-foot">
-                  <button
-                    type="button"
-                    className="profile-cta is-quiet"
-                    onClick={() => push({ type: "studio" })}
-                  >
-                    <Palette />
-                    Open Page Studio
-                  </button>
-                  <p className="profile-saved">
-                    {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
-                  </p>
-                </div>
-              </section>
-            ) : (
-              <section className="profile-board-pane">
-                <h3>House page</h3>
-                <p className="profile-house-lede">
-                  {person.title || "Editorial house"} · {page.layout} layout · {page.banner} banner
-                </p>
-              </section>
-            )}
-            <VerifiedAtelier active={person.badge} />
-          </div>
         </header>
       </div>
       <div className="profile-atelier">
@@ -568,6 +463,142 @@ export function ProfileTab({ userId }: { userId?: string }) {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+export function EditProfileScreen({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth();
+  const { profile, push } = useAppNav();
+  const page = pageStyleOf(profile);
+  const [savedFlash, setSavedFlash] = useState(false);
+
+  async function persistPage(partial: Partial<UserProfile>) {
+    if (!user) return;
+    const layer = getDataLayer();
+    await layer.setDoc(paths.profile(user.uid), partial);
+    await layer.setDoc(paths.creator(user.uid), partial);
+    setSavedFlash(true);
+    window.setTimeout(() => setSavedFlash(false), 1600);
+  }
+
+  return (
+    <div className="edit-profile-screen">
+      <div className="flex items-center justify-between px-4 pt-4">
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.28em] text-white/45">House</p>
+          <h2 className="text-lg tracking-tight">Edit Profile</h2>
+        </div>
+        <button type="button" onClick={onClose} aria-label="Close" className="profile-ghost-btn">
+          <ChevronLeft />
+        </button>
+      </div>
+
+      <div className="profile-cta-row" style={{ marginTop: 22 }}>
+        <button
+          type="button"
+          className="profile-cta"
+          onClick={() => push({ type: "create", view: "story" })}
+        >
+          <Upload />
+          Upload Story
+        </button>
+        <button
+          type="button"
+          className="profile-cta"
+          onClick={() => push({ type: "create", view: "post" })}
+        >
+          <Sparkles />
+          Create Post
+        </button>
+        <span className="profile-cta is-premium">
+          <Gem />
+          Premium
+        </span>
+      </div>
+
+      <div className="profile-board" style={{ marginTop: 18 }}>
+        <section className="profile-board-pane">
+          <h3>Profile Customization</h3>
+          <div className="profile-customize-row">
+            <div>
+              <p className="profile-mini-label">Theme Accent</p>
+              <div className="profile-swatches">
+                {PAGE_ACCENTS.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-label={a.label}
+                    className={cn("profile-swatch", page.accent === a.id && "is-on")}
+                    style={{ background: a.hex }}
+                    onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
+                  />
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="profile-mini-label">Layout</p>
+              <div className="profile-layout-picks">
+                {PAGE_LAYOUTS.map((l) => (
+                  <button
+                    key={l.id}
+                    type="button"
+                    aria-label={l.label}
+                    className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
+                    onClick={() => void persistPage({ pageLayout: l.id })}
+                  >
+                    {l.id === "grid" ? (
+                      <LayoutGrid strokeWidth={1.6} />
+                    ) : l.id === "runway" ? (
+                      <span className="profile-mini-runway" />
+                    ) : (
+                      <Columns2 strokeWidth={1.6} />
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="profile-mini-label">Banner Style</p>
+              <div className="profile-banner-picks">
+                {BANNER_STYLES.map((b) => (
+                  <button
+                    key={b.id}
+                    type="button"
+                    aria-label={b.label}
+                    className={cn(
+                      "profile-mini-pick is-banner",
+                      `is-${b.id}`,
+                      page.banner === b.id && "is-on",
+                    )}
+                    onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+          <div className="profile-board-foot">
+            <button
+              type="button"
+              className="profile-cta is-quiet"
+              onClick={() => push({ type: "studio" })}
+            >
+              <Palette />
+              Open Page Studio
+            </button>
+            <p className="profile-saved">
+              {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
+            </p>
+          </div>
+        </section>
+        <VerifiedAtelier active={profile?.badge} />
+      </div>
+
+      <div className="px-5 pt-4">
+        <Button className="w-full" variant="outline" onClick={() => push({ type: "fashionSense" })}>
+          Mode Editor
+        </Button>
+      </div>
     </div>
   );
 }
@@ -1039,7 +1070,10 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       <p className="mt-2 text-xs text-[var(--text-muted)]">
         Auto stays on the dark editorial grade ({resolved} now). Light is graphite, never beige.
       </p>
-      <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "studio" })}>
+      <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "editProfile" })}>
+        Edit Profile
+      </Button>
+      <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "studio" })}>
         Page Studio
       </Button>
       <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "alchemy" })}>

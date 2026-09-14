@@ -27,7 +27,8 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
         o.type === "fashionSense" ||
         o.type === "postTheater" ||
         o.type === "studio" ||
-        o.type === "alchemy",
+        o.type === "alchemy" ||
+        o.type === "editProfile",
     );
 
   useEffect(() => {
