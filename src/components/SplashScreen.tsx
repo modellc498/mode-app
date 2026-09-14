@@ -33,9 +33,29 @@ export function splashAlreadyDone() {
   }
 }
 
+/** Cover only when it keeps the full MODE lockup on screen. */
+export function splashObjectFit(
+  videoW: number,
+  videoH: number,
+  boxW: number,
+  boxH: number,
+): "cover" | "contain" {
+  if (videoW <= 0 || videoH <= 0 || boxW <= 0 || boxH <= 0) return "contain";
+  const videoRatio = videoW / videoH;
+  const boxRatio = boxW / boxH;
+  if (boxRatio < videoRatio) {
+    const visibleWidth = boxRatio / videoRatio;
+    return visibleWidth >= 0.92 ? "cover" : "contain";
+  }
+  const visibleHeight = videoRatio / boxRatio;
+  return visibleHeight >= 0.55 ? "cover" : "contain";
+}
+
 export function SplashScreen({ onDone }: { onDone: () => void }) {
+  const stageRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [leaving, setLeaving] = useState(false);
+  const [fit, setFit] = useState<"cover" | "contain">("contain");
 
   useEffect(() => {
     const finish = () => {
@@ -51,6 +71,34 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
   }, [onDone]);
 
   useEffect(() => {
+    const video = videoRef.current;
+    const stage = stageRef.current;
+    if (!video || !stage) return;
+
+    const applyFit = () => {
+      setFit(
+        splashObjectFit(
+          video.videoWidth,
+          video.videoHeight,
+          stage.clientWidth,
+          stage.clientHeight,
+        ),
+      );
+    };
+
+    applyFit();
+    video.addEventListener("loadedmetadata", applyFit);
+    const ro = new ResizeObserver(applyFit);
+    ro.observe(stage);
+    window.addEventListener("orientationchange", applyFit);
+    return () => {
+      video.removeEventListener("loadedmetadata", applyFit);
+      ro.disconnect();
+      window.removeEventListener("orientationchange", applyFit);
+    };
+  }, []);
+
+  useEffect(() => {
     if (splashAlreadyDone()) return;
 
     const reduced =
@@ -63,18 +111,14 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
 
     const video = videoRef.current;
     const proceed = () => markSplashDone();
-    const onEnded = () => proceed();
-    const onError = () => proceed();
-
-    video?.addEventListener("ended", onEnded);
-    video?.addEventListener("error", onError);
-    const play = video?.play();
-    play?.catch(() => proceed());
+    video?.addEventListener("ended", proceed);
+    video?.addEventListener("error", proceed);
+    video?.play()?.catch(() => proceed());
 
     const fallback = window.setTimeout(proceed, SPLASH_FALLBACK_MS);
     return () => {
-      video?.removeEventListener("ended", onEnded);
-      video?.removeEventListener("error", onError);
+      video?.removeEventListener("ended", proceed);
+      video?.removeEventListener("error", proceed);
       window.clearTimeout(fallback);
     };
   }, []);
@@ -88,7 +132,9 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
   return (
     <div className="splash-frame">
       <div
+        ref={stageRef}
         className={leaving ? "splash-stage is-leaving" : "splash-stage"}
+        data-fit={fit}
         onClick={skip}
         onKeyDown={(e) => e.key === "Enter" && skip()}
         role="button"
