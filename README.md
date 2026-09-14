@@ -30,7 +30,7 @@ See `.env.example`.
 Gemini model: **`gemini-2.5-flash-preview-09-2025`**. When unset, generative surfaces fall back to offline heuristics.
 
 ### Splash
-`/splash.mp4` plays muted, autoplay, cover behind the existing door: **Matching Outfit Design Engine** compresses to a metallic **MODE** (mechanical shutter O + aurora), slams the iris, bursts prism light, then the wordmark flies up into the login folio. One wordmark only — never a second MODE mark on the same frame.
+`/splash.mp4` is the splash. It plays once (muted, autoplay, playsInline) as a 16:9 title card — Matching Outfits Design Engine, particle dissolve, metallic MODE, camera-aperture O — then the app opens login. Contained on black inside the 430px phone frame so the wordmark never crops. Tap skips. No second CSS lockup on top.
 
 ## What this issue prints
 

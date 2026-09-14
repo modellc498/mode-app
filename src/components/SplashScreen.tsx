@@ -1,11 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ModeIris, ModeWordmark } from "@/components/ModeWordmark";
-import { cn } from "@/lib/utils";
+import { useEffect, useRef, useState } from "react";
 
-const PHRASE = ["MATCHING", "OUTFIT", "DESIGN", "ENGINE"] as const;
-const KEEP = ["M", "O", "D", "E"] as const;
+const SPLASH_FALLBACK_MS = 10_200;
 
 declare global {
   interface Window {
@@ -36,11 +33,9 @@ export function splashAlreadyDone() {
   }
 }
 
-type Phase = "phrase" | "compress" | "shutter" | "burst" | "fly";
-
 export function SplashScreen({ onDone }: { onDone: () => void }) {
-  const [phase, setPhase] = useState<Phase>("phrase");
-  const showHero = phase === "shutter" || phase === "burst" || phase === "fly";
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
     const finish = () => {
@@ -57,105 +52,60 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
 
   useEffect(() => {
     if (splashAlreadyDone()) return;
+
     const reduced =
       typeof window !== "undefined" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (reduced) {
-      setPhase("shutter");
-      const done = window.setTimeout(() => markSplashDone(), 700);
+      const done = window.setTimeout(() => markSplashDone(), 350);
       return () => window.clearTimeout(done);
     }
-    const timers = [
-      window.setTimeout(() => setPhase("compress"), 1800),
-      window.setTimeout(() => setPhase("shutter"), 2900),
-      window.setTimeout(() => setPhase("burst"), 4600),
-      window.setTimeout(() => setPhase("fly"), 5600),
-      window.setTimeout(() => markSplashDone(), 6400),
-    ];
-    return () => timers.forEach((id) => window.clearTimeout(id));
+
+    const video = videoRef.current;
+    const proceed = () => markSplashDone();
+    const onEnded = () => proceed();
+    const onError = () => proceed();
+
+    video?.addEventListener("ended", onEnded);
+    video?.addEventListener("error", onError);
+    const play = video?.play();
+    play?.catch(() => proceed());
+
+    const fallback = window.setTimeout(proceed, SPLASH_FALLBACK_MS);
+    return () => {
+      video?.removeEventListener("ended", onEnded);
+      video?.removeEventListener("error", onError);
+      window.clearTimeout(fallback);
+    };
   }, []);
 
+  function skip() {
+    if (leaving) return;
+    setLeaving(true);
+    window.setTimeout(() => markSplashDone(), 220);
+  }
+
   return (
-    <div
-      className="splash-stage"
-      data-phase={phase}
-      onClick={() => markSplashDone()}
-      onKeyDown={(e) => e.key === "Enter" && markSplashDone()}
-      role="button"
-      tabIndex={0}
-      aria-label="MODE splash. Tap to enter."
-    >
-      <video
-        className="splash-video"
-        src="/splash.mp4"
-        muted
-        autoPlay
-        playsInline
-        loop
-        preload="auto"
-        aria-hidden
-      />
-      <div className="splash-void" aria-hidden />
-      <div className="splash-grain" aria-hidden />
-
-      <div className="splash-center">
-        {!showHero ? (
-          <div
-            className="splash-lockup"
-            data-phase={phase}
-            aria-label="Matching Outfit Design Engine"
-          >
-            {PHRASE.map((word, wi) => (
-              <span key={word} className="splash-word">
-                {word.split("").map((ch, li) => {
-                  const keep = li === 0;
-                  const letter = KEEP[wi];
-                  return (
-                    <span
-                      key={`${word}-${li}`}
-                      className={keep ? cn("splash-keep", `splash-keep-${letter.toLowerCase()}`) : "splash-drop"}
-                    >
-                      {keep && letter === "O" ? (
-                        <>
-                          <span className="splash-o-glyph">O</span>
-                          <span className="splash-o-iris" aria-hidden>
-                            <ModeIris />
-                          </span>
-                        </>
-                      ) : (
-                        ch
-                      )}
-                    </span>
-                  );
-                })}
-              </span>
-            ))}
-          </div>
-        ) : (
-          <div className="splash-hero">
-            <ModeWordmark size="hero" className="splash-mode" />
-            <div className="splash-burst" aria-hidden>
-              <i />
-              <i />
-              <i />
-              <i />
-              <i />
-              <b />
-              <b />
-              <b />
-              <b />
-              <b />
-              <b />
-              <b />
-              <b />
-            </div>
-          </div>
-        )}
+    <div className="splash-frame">
+      <div
+        className={leaving ? "splash-stage is-leaving" : "splash-stage"}
+        onClick={skip}
+        onKeyDown={(e) => e.key === "Enter" && skip()}
+        role="button"
+        tabIndex={0}
+        aria-label="MODE splash. Tap to enter."
+      >
+        <video
+          ref={videoRef}
+          className="splash-video"
+          src="/splash.mp4"
+          muted
+          autoPlay
+          playsInline
+          preload="auto"
+          aria-hidden
+        />
       </div>
-
-      {phase !== "fly" ? (
-        <p className="splash-sub">{phase === "phrase" ? "Vol. I · The House" : "Tap to enter"}</p>
-      ) : null}
     </div>
   );
 }
