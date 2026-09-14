@@ -46,7 +46,7 @@ Matches the editorial phone mock: **MODE** serif + **FASHION. CULTURE. MOMENT.**
 On every editorial photo — feed, Explore tiles, profile Vision / product grid, and fullscreen theater — slide **up from the bottom of the photo** to open a frosted comments sheet for that slot. Double-tap still likes. Counts stay numbers only. Share and fullscreen stay on the card.
 
 ### Profile theater
-The profile header is a cinematic runway, not a stack of matte cards: translucent video behind a circulating gold planet ring, frosted glass **Followers** / **Following** chips, and the Modest name as type only — no nameplate slabs. Top chrome shows the Modest name (never MODE) plus Mode Editor. Upload Story / Create Post / Premium are luminous glass pills. Customization and Verified Atelier (hex badges) share one frosted board.
+The profile header is a cinematic runway: translucent video behind a circulating gold planet ring, frosted glass **Followers** / **Following** chips, and the Modest name as type only. Top chrome shows the Modest name plus **Edit Profile** (owner) or Mode Editor. Upload Story / Create Post / Premium, Page Customize, and Verified Atelier live inside Edit Profile — not on the main page.
 
 ### Closet Alchemy
 Profile → Archive → Closet Alchemy, Settings → Closet Alchemy, or the sparkle on Feed / Explore looks. Pick garments on the rack, set occasion and season, then run Outfit Match AI. The engine shows analyzing fabrics / silhouettes / occasion / season, then a suggested outfit and match score %.
