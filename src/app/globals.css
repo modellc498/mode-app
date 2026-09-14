@@ -1685,13 +1685,13 @@ html[data-theme="light"] .atelier-field {
   position: relative;
   isolation: isolate;
   display: flex;
-  width: 108px;
-  height: 158px;
+  width: 112px;
+  height: 172px;
   flex-shrink: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.05rem;
+  gap: 1.15rem;
   overflow: hidden;
   border: 0;
   border-radius: 28px;
@@ -1708,12 +1708,12 @@ html[data-theme="light"] .atelier-field {
 
 .story-yours-mark {
   display: flex;
-  height: 52px;
-  width: 52px;
+  height: 58px;
+  width: 58px;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  border: 1.35px dashed rgba(255, 255, 255, 0.55);
+  border: 1.4px dashed rgba(255, 255, 255, 0.58);
   color: rgba(255, 255, 255, 0.94);
 }
 
@@ -1730,13 +1730,13 @@ html[data-theme="light"] .atelier-field {
 }
 
 .story-book-stage {
-  --front: calc(100% - 88px);
-  --peek: 19px;
-  --step: 22px;
+  --front: calc(100% - 108px);
+  --peek: 24px;
+  --step: 27px;
   position: relative;
   min-width: 0;
   flex: 1;
-  height: 158px;
+  height: 172px;
   overflow: visible;
   perspective: 1100px;
   perspective-origin: 8% 50%;
@@ -1794,17 +1794,17 @@ html[data-theme="light"] .atelier-field {
 
 .story-book-card[data-depth="2"] {
   z-index: 6;
-  left: calc(var(--front) + 25px);
+  left: calc(var(--front) + 30px);
 }
 
 .story-book-card[data-depth="3"] {
   z-index: 5;
-  left: calc(var(--front) + 47px);
+  left: calc(var(--front) + 57px);
 }
 
 .story-book-card[data-depth="4"] {
   z-index: 4;
-  left: calc(var(--front) + 69px);
+  left: calc(var(--front) + 84px);
 }
 
 .story-book-card[data-depth="1"] .story-book-name,
@@ -1821,26 +1821,27 @@ html[data-theme="light"] .atelier-field {
   max-width: none;
   max-height: none;
   height: auto;
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 400;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   white-space: nowrap;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+  overflow: visible;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
 }
 
 .story-book-card[data-depth="1"] .story-book-ava,
 .story-book-card[data-depth="2"] .story-book-ava,
 .story-book-card[data-depth="3"] .story-book-ava,
 .story-book-card[data-depth="4"] .story-book-ava {
-  top: 7px;
+  top: 8px;
   right: 50%;
   left: auto;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 0;
   transform: translateX(50%);
-  box-shadow: 0 0 0 0.7px rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 0 0.8px rgba(255, 255, 255, 0.4);
 }
 
 .story-book-card.is-incoming,
@@ -1973,7 +1974,7 @@ html[data-theme="light"] .atelier-field {
 
 @keyframes storyRiseOne {
   from {
-    left: calc(var(--front) + 25px);
+    left: calc(var(--front) + 30px);
   }
   to {
     left: calc(var(--front) + 3px);
@@ -1982,19 +1983,19 @@ html[data-theme="light"] .atelier-field {
 
 @keyframes storyRiseTwo {
   from {
-    left: calc(var(--front) + 47px);
+    left: calc(var(--front) + 57px);
   }
   to {
-    left: calc(var(--front) + 25px);
+    left: calc(var(--front) + 30px);
   }
 }
 
 @keyframes storyRiseThree {
   from {
-    left: calc(var(--front) + 69px);
+    left: calc(var(--front) + 84px);
   }
   to {
-    left: calc(var(--front) + 47px);
+    left: calc(var(--front) + 57px);
   }
 }
 
@@ -2078,17 +2079,17 @@ html[data-theme="light"] .atelier-field {
 .story-book-ava {
   pointer-events: none;
   position: absolute;
-  top: 11px;
-  right: 11px;
+  top: 12px;
+  right: 12px;
   z-index: 5;
   display: block;
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   overflow: hidden;
   border-radius: 50%;
-  border: 1px dashed rgba(255, 255, 255, 0.88);
+  border: 1.15px dashed rgba(255, 255, 255, 0.92);
   background: rgba(8, 8, 10, 0.35);
-  padding: 2px;
+  padding: 2.5px;
   box-shadow: none;
 }
 

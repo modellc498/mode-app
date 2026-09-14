@@ -296,7 +296,7 @@ function BookCard({
   incoming?: boolean;
   onActivate: () => void;
 }) {
-  const still = cover || photo || "/looks/avery.jpg";
+  const portrait = photo || cover || "/looks/avery.jpg";
   return (
     <button
       type="button"
@@ -305,27 +305,11 @@ function BookCard({
       aria-label={`${name || "Story"} — ${live ? "open" : "turn to"}`}
       onClick={onActivate}
     >
-      {live ? (
-        <SyncedStoryMedia
-          userId={userId}
-          fallback={photo}
-          className="absolute inset-0"
-        />
-      ) : mediaType === "video" && cover ? (
-        <video
-          src={cover}
-          muted
-          playsInline
-          preload="metadata"
-          className="absolute inset-0 h-full w-full object-cover"
-        />
-      ) : (
-        <FashionImg src={still} alt="" className="absolute inset-0 h-full w-full" />
-      )}
+      <FashionImg src={portrait} alt="" className="absolute inset-0 h-full w-full" />
       <span className="story-book-veil" aria-hidden />
       <span className="story-book-curl" aria-hidden />
       <span className="story-book-ava">
-        <FashionImg src={photo || still} alt="" />
+        <FashionImg src={photo || portrait} alt="" />
       </span>
       <span className="story-book-name">{name}</span>
     </button>
