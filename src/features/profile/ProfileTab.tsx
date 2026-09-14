@@ -2,19 +2,16 @@
 
 import {
   Bell,
-  Building2,
   Check,
   ChevronLeft,
   ChevronRight,
   Columns2,
-  Cpu,
   Gem,
   LayoutGrid,
   Menu,
   Palette,
   Search,
   Settings,
-  ShieldCheck,
   Sparkles,
   Upload,
   Users,
@@ -34,6 +31,7 @@ import {
   ATELIER_BADGES,
   BANNER_STYLES,
   PAGE_ACCENTS,
+  PAGE_LAYOUTS,
   accentHex,
   houseName,
   pageBlocksOf,
@@ -127,13 +125,15 @@ export function ProfileTab({ userId }: { userId?: string }) {
         data-banner={page.banner}
         style={{ "--page-accent": accentHex(page.accent) } as CSSProperties}
       >
-        <SyncedStoryMedia
-          userId={viewingId}
-          fallback={person.headerMediaUrl || person.photoURL}
-          theater
-          className="pointer-events-none absolute inset-0"
-        />
-        <div className="profile-scrim absolute inset-0" />
+        <div className="profile-runway" aria-hidden>
+          <SyncedStoryMedia
+            userId={viewingId}
+            fallback={person.headerMediaUrl || person.photoURL}
+            theater
+            className="profile-runway-media"
+          />
+        </div>
+        <div className="profile-scrim" />
         <header className="profile-masthead relative z-10" style={{ color: "var(--profile-ink)" }}>
           <div className="profile-masthead-tools">
             <div className="profile-masthead-side is-left">
@@ -300,59 +300,81 @@ export function ProfileTab({ userId }: { userId?: string }) {
               {iFollow ? "Following" : "Follow"}
             </Button>
           ) : null}
-          <div className="profile-panels">
+          <div className="profile-board">
             {isOwner ? (
-              <section className="profile-panel">
-                <h3>Page Customize</h3>
-                <p className="mb-3 text-[11px] leading-relaxed text-white/60">
-                  Studio — drag Image Hero, Product Grid, Story Stack, and Text Editor. Live preview. Accent colors persist.
-                </p>
-                <button
-                  type="button"
-                  className="profile-cta"
-                  onClick={() => push({ type: "studio" })}
-                >
-                  <Palette />
-                  Open Page Studio
-                </button>
-                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                  Accent colors
-                </p>
-                <div className="profile-swatches">
-                  {PAGE_ACCENTS.map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      aria-label={a.label}
-                      className={cn("profile-swatch", page.accent === a.id && "is-on")}
-                      style={{ background: a.hex }}
-                      onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
-                    />
-                  ))}
+              <section className="profile-board-pane">
+                <h3>Profile Customization</h3>
+                <div className="profile-customize-row">
+                  <div>
+                    <p className="profile-mini-label">Theme Accent</p>
+                    <div className="profile-swatches">
+                      {PAGE_ACCENTS.map((a) => (
+                        <button
+                          key={a.id}
+                          type="button"
+                          aria-label={a.label}
+                          className={cn("profile-swatch", page.accent === a.id && "is-on")}
+                          style={{ background: a.hex }}
+                          onClick={() => void persistPage({ pageAccent: a.id as PageAccent })}
+                        />
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="profile-mini-label">Layout</p>
+                    <div className="profile-layout-picks">
+                      {PAGE_LAYOUTS.map((l) => (
+                        <button
+                          key={l.id}
+                          type="button"
+                          aria-label={l.label}
+                          className={cn("profile-mini-pick", page.layout === l.id && "is-on")}
+                          onClick={() => void persistPage({ pageLayout: l.id })}
+                        >
+                          {l.id === "grid" ? (
+                            <LayoutGrid strokeWidth={1.6} />
+                          ) : l.id === "runway" ? (
+                            <span className="profile-mini-runway" />
+                          ) : (
+                            <Columns2 strokeWidth={1.6} />
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div>
+                    <p className="profile-mini-label">Banner Style</p>
+                    <div className="profile-banner-picks">
+                      {BANNER_STYLES.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          aria-label={b.label}
+                          className={cn("profile-mini-pick is-banner", `is-${b.id}`, page.banner === b.id && "is-on")}
+                          onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 </div>
-                <p className="mb-2 mt-3 text-[9px] uppercase tracking-[0.18em] text-white/45">
-                  Banner style
-                </p>
-                <div className="profile-banner-picks">
-                  {BANNER_STYLES.map((b) => (
-                    <button
-                      key={b.id}
-                      type="button"
-                      className={cn("profile-mini-pick", page.banner === b.id && "is-on")}
-                      onClick={() => void persistPage({ bannerStyle: b.id as BannerStyle })}
-                    >
-                      {b.label[0]}
-                    </button>
-                  ))}
+                <div className="profile-board-foot">
+                  <button
+                    type="button"
+                    className="profile-cta is-quiet"
+                    onClick={() => push({ type: "studio" })}
+                  >
+                    <Palette />
+                    Open Page Studio
+                  </button>
+                  <p className="profile-saved">
+                    {savedFlash ? "Changes saved automatically" : "Changes save automatically"}
+                  </p>
                 </div>
-                <p className="profile-saved">
-                  {savedFlash ? "Changes saved automatically" : "Studio saves persist on this demo house"}
-                </p>
               </section>
             ) : (
-              <section className="profile-panel">
+              <section className="profile-board-pane">
                 <h3>House page</h3>
-                <p className="text-[11px] leading-relaxed text-white/65">
+                <p className="profile-house-lede">
                   {person.title || "Editorial house"} · {page.layout} layout · {page.banner} banner
                 </p>
               </section>
@@ -482,7 +504,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
             </div>
             <SavedLooks />
             {closet.map((item) => (
-              <div key={item.id} className="overflow-hidden rounded-[22px] border border-[var(--line)]">
+              <div key={item.id} className="glass-pane overflow-hidden rounded-[22px]">
                 <FashionImg src={item.imageUrl} alt={item.name} className="aspect-square w-full" />
                 <div className="p-3">
                   <div className="flex items-center gap-2">
@@ -551,37 +573,25 @@ export function ProfileTab({ userId }: { userId?: string }) {
 }
 
 function VerifiedAtelier({ active }: { active?: AtelierBadge }) {
-  const icons = {
-    user: ShieldCheck,
-    ai: Cpu,
-    company: Building2,
-  } as const;
   return (
-    <section className="profile-panel atelier-board">
-      <p className="atelier-kicker">Verified badge system</p>
-      <h3>Verified Atelier</h3>
+    <section className="profile-board-pane atelier-board">
+      <h3>Verified</h3>
       <p className="atelier-standard">Three tiers. One standard of excellence.</p>
-      <div className="atelier-tiers">
-        {ATELIER_BADGES.map((b) => {
-          const Icon = icons[b.id];
-          return (
-            <div
-              key={b.id}
-              className={cn("atelier-tier", `is-${b.id}`, active === b.id && "is-on")}
-            >
-              <span className="atelier-tier-icon" aria-hidden>
-                <Icon strokeWidth={1.7} />
-              </span>
-              <p>
-                {b.label}
-                <span>{b.kicker}</span>
-              </p>
-              <span className="atelier-tier-check" aria-hidden>
-                <Check strokeWidth={2.6} />
-              </span>
-            </div>
-          );
-        })}
+      <div className="verified-hex-row">
+        {ATELIER_BADGES.map((b, i) => (
+          <div
+            key={b.id}
+            className={cn("verified-hex", `is-${b.id}`, active === b.id && "is-on")}
+          >
+            <p>
+              ({i + 1}) {b.label}
+            </p>
+            <span className="verified-hexagon" aria-hidden>
+              <Check strokeWidth={2.6} />
+            </span>
+            <span>{b.kicker.replace(/ · /g, " + ")}</span>
+          </div>
+        ))}
       </div>
       <p className="atelier-foot">Premium ecosystem — verified by MODE</p>
     </section>
@@ -601,7 +611,7 @@ function SavedLooks() {
       </p>
       <div className="space-y-2">
         {docs.slice(0, 4).map((o) => (
-          <div key={o.id} className="rounded-2xl border border-[var(--line)] px-3 py-2">
+          <div key={o.id} className="glass-pane rounded-2xl px-3 py-2">
             <p className="text-sm">{o.name}</p>
             <p className="text-[11px] text-[var(--text-muted)]">
               {o.occasion} · {o.weaveIndex ?? "balanced"} · {o.score}

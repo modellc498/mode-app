@@ -67,7 +67,7 @@ function CreateCard({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full gap-4 rounded-[24px] border border-[var(--line)] bg-[var(--glass)] p-4 text-left backdrop-blur-xl"
+      className="glass-pane flex w-full gap-4 rounded-[24px] p-4 text-left"
     >
       <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--accent-blue)] to-[var(--accent-magenta)] text-white">
         {icon}
@@ -225,7 +225,7 @@ export function DigitizeFlow() {
           </p>
         )}
         {result && (
-          <div className="mt-5 space-y-3 rounded-[24px] border border-[var(--line)] bg-[var(--glass)] p-4 backdrop-blur-xl">
+          <div className="glass-pane mt-5 space-y-3 rounded-[24px] p-4">
             <p className="text-[10px] uppercase tracking-[0.24em] text-[var(--text-muted)]">
               Returned JSON · editable
             </p>

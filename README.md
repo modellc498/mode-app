@@ -12,7 +12,7 @@ npm run dev
 
 Dev server: [http://127.0.0.1:43123](http://127.0.0.1:43123)
 
-Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v7`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4`.
+Without Firebase or Gemini keys the app boots in **demo mode**: Google / “Enter the demo atelier” signs you into a preloaded universe (houses, stories, closet, DMs) stored in `localStorage` (`mode-demo-db-v8`). Editorial **photographs** live in `/looks/*.jpg` and story **clips** in `/public/stories/*.mp4`. Surfaces are glossy glass and brushed metal — no stacked matte charcoal slabs.
 
 Email signup still shows the non-dismissible **Pending Verification** gate (use “Open demo verification letter”).
 
@@ -46,7 +46,7 @@ Matches the editorial phone mock: **MODE** serif + **FASHION. CULTURE. MOMENT.**
 On every editorial photo — feed, Explore tiles, profile Vision / product grid, and fullscreen theater — slide **up from the bottom of the photo** to open a frosted comments sheet for that slot. Double-tap still likes. Counts stay numbers only. Share and fullscreen stay on the card.
 
 ### Profile theater
-The profile header follows the later editorial board: translucent runway/video behind a thin gold planet ring, frosted **Followers** (left) and **Following** (right) chips, Modest name + title + online under the avatar. Top chrome shows the Modest name (never MODE) plus Mode Editor. Upload Story / Create Post / Premium sit in that header zone. Customization and Verified Atelier (hex badges) stay on the same board.
+The profile header is a cinematic runway, not a stack of matte cards: translucent video behind a circulating gold planet ring, frosted glass **Followers** / **Following** chips, and the Modest name as type only — no nameplate slabs. Top chrome shows the Modest name (never MODE) plus Mode Editor. Upload Story / Create Post / Premium are luminous glass pills. Customization and Verified Atelier (hex badges) share one frosted board.
 
 ### Closet Alchemy
 Profile → Archive → Closet Alchemy, Settings → Closet Alchemy, or the sparkle on Feed / Explore looks. Pick garments on the rack, set occasion and season, then run Outfit Match AI. The engine shows analyzing fabrics / silhouettes / occasion / season, then a suggested outfit and match score %.

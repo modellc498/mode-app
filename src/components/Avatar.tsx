@@ -43,8 +43,12 @@ export function ProfileHalo({
           onError={() => setBroken(true)}
         />
       ) : (
-        <span className="profile-halo-photo profile-halo-fallback">{initials}</span>
+        <span className="profile-halo-photo profile-halo-fallback">
+          <i className="profile-halo-marble" aria-hidden />
+          <em>{initials.slice(0, 1) || "M"}</em>
+        </span>
       )}
+      <span className="profile-halo-sheen" aria-hidden />
     </span>
   );
 }

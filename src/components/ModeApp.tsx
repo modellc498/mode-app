@@ -102,14 +102,14 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
   return (
     <>
     <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-black">
-      {dataMode() === "demo" && demoChip && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
+      {dataMode() === "demo" && demoChip && tab === "feed" && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
         <button
           type="button"
           onClick={() => setDemoChip(false)}
           data-demo-chip=""
-          className="absolute left-3 right-3 bottom-[5.6rem] z-30 rounded-full border border-white/10 bg-[var(--glass-strong)] px-3 py-1.5 text-center text-[10px] uppercase tracking-[0.18em] text-[var(--text-muted)] backdrop-blur-xl"
+          className="glass-pill absolute left-1/2 z-30 -translate-x-1/2 bottom-[5.7rem] px-3 py-1 text-center text-[9px] uppercase tracking-[0.2em] text-white/55"
         >
-          Demo mode · local real-time store · tap to hide
+          Demo · local atelier · tap to hide
         </button>
       )}
       <main className="mode-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">

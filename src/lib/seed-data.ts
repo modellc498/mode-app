@@ -179,12 +179,12 @@ export const DEMO_PROFILE: UserProfile = {
   pageLayout: "magazine",
   bannerStyle: "cinema",
   pageBlocks: defaultPageBlocks("AVERY M."),
-  headerMediaUrl: clip("atelier"),
+  headerMediaUrl: clip("runway"),
   headerMediaType: "video",
 };
 
 export const HEADER_REELS: Record<string, string> = {
-  [DEMO_USER_ID]: clip("atelier"),
+  [DEMO_USER_ID]: clip("runway"),
   "creator-luna": clip("walk"),
   "creator-neon": clip("runway"),
   "creator-silk": clip("silk"),

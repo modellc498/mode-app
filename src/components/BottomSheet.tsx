@@ -31,7 +31,7 @@ export function BottomSheet({
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
             transition={{ type: "spring", stiffness: 280, damping: 32 }}
-            className="relative z-10 w-full max-w-[430px] rounded-t-[28px] border border-white/10 bg-[var(--bg-elevated)] p-5 pb-10 shadow-2xl"
+            className="glass-sheet relative z-10 w-full max-w-[430px] rounded-t-[28px] p-5 pb-10"
           >
             <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-[var(--text)]/20" />
             <h3 className="text-lg tracking-tight">{title}</h3>

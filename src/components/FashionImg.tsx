@@ -21,7 +21,7 @@ export function FashionImg({
     <img
       src={url}
       alt={alt}
-      className={cn("bg-[var(--bg-elevated)] object-cover", className)}
+      className={cn("bg-black object-cover", className)}
       onError={() => setFailed(true)}
     />
   );
