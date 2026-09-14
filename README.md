@@ -38,7 +38,7 @@ The door opens on **Matching Outfit Design Engine**, compresses to a metallic **
 The **MODE** lockup lives only on Feed. The O is a camera shutter that opens and closes. When it closes, an aurora / prism wave sweeps M → E across brushed-metal letters.
 
 ### Stories desk
-**Your story** stays alone on the left (dashed +). Other houses are a **closed book stack** on the right: newest full card in front (avatar top-right, name bottom-left); wrapped pages peek as vertical card faces with upright names. Swipe **left** (RTL) to turn — the front page goes solid → glass. Tap the front page for fullscreen.
+Matches the editorial phone mock: **MODE** serif + **FASHION. CULTURE. MOMENT.**, bell and hamburger. **Your story** is a standalone charcoal card (dashed circle + plus). The **book stack** sits to the right — front card is a full photo with the name bottom-left and a dotted avatar top-right; peeking pages show circular avatars on the top edge and **vertical names** down the spine. Swipe **left** (RTL) to turn; tap the front page for fullscreen.
 
 **Banner mode** replaces the entire top header (wordmark + desk). The video stays **pinned** while the feed scrolls underneath. Minimize a fullscreen story to enter banner mode; swipe down at the top of the page to close; tap to expand.
 

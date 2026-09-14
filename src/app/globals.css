@@ -410,10 +410,10 @@ body {
 }
 
 .mode-wordmark.is-desk {
-  gap: 0.02em;
+  gap: 0.01em;
   font-family: var(--font-display), "Cormorant Garamond", serif;
   font-weight: 400;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;
 }
 
 .mode-wordmark.is-desk .mode-m,
@@ -1615,7 +1615,7 @@ html[data-theme="light"] .atelier-field {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 1.15rem 1.25rem 0.15rem;
+  padding: 1.35rem 1.35rem 0.2rem;
   background: #000;
 }
 
@@ -1628,111 +1628,56 @@ html[data-theme="light"] .atelier-field {
 
 .desk-wordmark {
   margin: 0;
-  line-height: 0.9;
+  line-height: 0.86;
   display: flex;
   justify-content: flex-start;
 }
 
 .desk-wordmark .mode-wordmark {
-  font-size: 44px;
+  font-size: 42px;
 }
 
 .desk-kicker {
-  margin: 0.34rem 0 0 0.02em;
-  font-size: 6.5px;
+  margin: 0.42rem 0 0 0.04em;
+  font-size: 6.4px;
   font-weight: 500;
-  letter-spacing: 0.38em;
+  letter-spacing: 0.4em;
   text-transform: uppercase;
-  color: rgba(244, 241, 234, 0.38);
+  color: rgba(244, 241, 234, 0.4);
 }
 
 .desk-masthead-tools {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding-top: 2px;
+  gap: 14px;
+  padding-top: 6px;
 }
 
 .desk-tool {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border: 0;
   background: none;
   color: #f6f3ee;
 }
 
 .desk-tool svg {
-  width: 19px;
-  height: 19px;
-  stroke-width: 1.4;
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.25;
 }
 
 .story-desk-wrap {
   background: #000;
-  padding-bottom: 0.35rem;
-}
-
-.story-desk-head {
-  padding: 0.15rem 1.15rem 0;
-}
-
-.story-desk-kicker {
-  margin: 0;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: rgba(244, 241, 234, 0.72);
-}
-
-.story-desk-sub {
-  margin: 0.2rem 0 0;
-  font-size: 11px;
-  color: rgba(244, 241, 234, 0.42);
-}
-
-.story-desk-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 0 1.15rem 0.35rem;
-}
-
-.story-desk-foot span {
-  font-size: 8px;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: rgba(244, 241, 234, 0.4);
-}
-
-.story-desk-turns {
-  display: flex;
-  gap: 8px;
-}
-
-.story-desk-turns button {
-  width: 28px;
-  height: 22px;
-  border: 0;
-  border-radius: 99px;
-  background: rgba(255, 255, 255, 0.06);
-  color: #f4f1ea;
-  font-size: 13px;
-  line-height: 1;
-}
-
-.story-desk-turns button:disabled {
-  opacity: 0.28;
 }
 
 .story-desk {
   display: flex;
   align-items: stretch;
   gap: 0.7rem;
-  padding: 1.05rem 1.1rem 0.85rem;
+  padding: 1.15rem 1.2rem 1.2rem;
   background: #000;
 }
 
@@ -1740,19 +1685,19 @@ html[data-theme="light"] .atelier-field {
   position: relative;
   isolation: isolate;
   display: flex;
-  width: 118px;
-  height: 176px;
+  width: 108px;
+  height: 158px;
   flex-shrink: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.15rem;
+  gap: 1.05rem;
   overflow: hidden;
   border: 0;
-  border-radius: 26px;
-  background: #161618;
+  border-radius: 28px;
+  background: #1c1c1e;
   box-shadow: none;
-  color: rgba(255, 255, 255, 0.88);
+  color: rgba(255, 255, 255, 0.9);
 }
 
 .story-yours-mark,
@@ -1763,34 +1708,35 @@ html[data-theme="light"] .atelier-field {
 
 .story-yours-mark {
   display: flex;
-  height: 56px;
-  width: 56px;
+  height: 52px;
+  width: 52px;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  border: 1.2px dashed rgba(255, 255, 255, 0.52);
+  border: 1.35px dashed rgba(255, 255, 255, 0.55);
   color: rgba(255, 255, 255, 0.94);
 }
 
 .story-yours-mark svg {
-  height: 18px;
-  width: 18px;
+  height: 17px;
+  width: 17px;
 }
 
 .story-yours-label {
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 400;
   letter-spacing: 0;
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.78);
 }
 
 .story-book-stage {
-  --front: calc(100% - 100px);
-  --peek: 22px;
+  --front: calc(100% - 88px);
+  --peek: 19px;
+  --step: 22px;
   position: relative;
   min-width: 0;
   flex: 1;
-  height: 176px;
+  height: 158px;
   overflow: visible;
   perspective: 1100px;
   perspective-origin: 8% 50%;
@@ -1815,7 +1761,7 @@ html[data-theme="light"] .atelier-field {
   isolation: isolate;
   border: 0;
   padding: 0;
-  border-radius: 26px;
+  border-radius: 28px;
   background: #111113;
   color: #fff;
   cursor: pointer;
@@ -1843,22 +1789,22 @@ html[data-theme="light"] .atelier-field {
 
 .story-book-card[data-depth="1"] {
   z-index: 7;
-  left: calc(var(--front) + 4px);
+  left: calc(var(--front) + 3px);
 }
 
 .story-book-card[data-depth="2"] {
   z-index: 6;
-  left: calc(var(--front) + 28px);
+  left: calc(var(--front) + 25px);
 }
 
 .story-book-card[data-depth="3"] {
   z-index: 5;
-  left: calc(var(--front) + 52px);
+  left: calc(var(--front) + 47px);
 }
 
 .story-book-card[data-depth="4"] {
   z-index: 4;
-  left: calc(var(--front) + 76px);
+  left: calc(var(--front) + 69px);
 }
 
 .story-book-card[data-depth="1"] .story-book-name,
@@ -1866,26 +1812,35 @@ html[data-theme="light"] .atelier-field {
 .story-book-card[data-depth="3"] .story-book-name,
 .story-book-card[data-depth="4"] .story-book-name {
   writing-mode: vertical-rl;
+  text-orientation: mixed;
   transform: translateX(-50%);
   left: 50%;
-  bottom: 12px;
-  top: 40px;
+  right: auto;
+  bottom: 10px;
+  top: 36px;
   max-width: none;
   max-height: none;
   height: auto;
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 400;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.04em;
   white-space: nowrap;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
 }
 
 .story-book-card[data-depth="1"] .story-book-ava,
 .story-book-card[data-depth="2"] .story-book-ava,
 .story-book-card[data-depth="3"] .story-book-ava,
 .story-book-card[data-depth="4"] .story-book-ava {
-  top: 8px;
+  top: 7px;
   right: 50%;
+  left: auto;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
   transform: translateX(50%);
+  box-shadow: 0 0 0 0.7px rgba(255, 255, 255, 0.35);
 }
 
 .story-book-card.is-incoming,
@@ -2005,7 +1960,7 @@ html[data-theme="light"] .atelier-field {
 
 @keyframes storyRiseFront {
   from {
-    left: calc(var(--front) + 4px);
+    left: calc(var(--front) + 3px);
     width: var(--peek);
     filter: brightness(0.88);
   }
@@ -2018,28 +1973,28 @@ html[data-theme="light"] .atelier-field {
 
 @keyframes storyRiseOne {
   from {
-    left: calc(var(--front) + 28px);
+    left: calc(var(--front) + 25px);
   }
   to {
-    left: calc(var(--front) + 4px);
+    left: calc(var(--front) + 3px);
   }
 }
 
 @keyframes storyRiseTwo {
   from {
-    left: calc(var(--front) + 52px);
+    left: calc(var(--front) + 47px);
   }
   to {
-    left: calc(var(--front) + 28px);
+    left: calc(var(--front) + 25px);
   }
 }
 
 @keyframes storyRiseThree {
   from {
-    left: calc(var(--front) + 76px);
+    left: calc(var(--front) + 69px);
   }
   to {
-    left: calc(var(--front) + 52px);
+    left: calc(var(--front) + 47px);
   }
 }
 
@@ -2050,7 +2005,7 @@ html[data-theme="light"] .atelier-field {
     opacity: 1;
   }
   to {
-    left: calc(var(--front) + 4px);
+    left: calc(var(--front) + 3px);
     width: var(--peek);
     opacity: 0.96;
   }
@@ -2103,6 +2058,13 @@ html[data-theme="light"] .atelier-field {
   border-radius: 0;
 }
 
+.story-book-card[data-depth="1"] :is(img, video),
+.story-book-card[data-depth="2"] :is(img, video),
+.story-book-card[data-depth="3"] :is(img, video),
+.story-book-card[data-depth="4"] :is(img, video) {
+  object-position: 50% 18%;
+}
+
 .story-book-card[data-depth="0"]::after {
   content: "";
   position: absolute;
@@ -2116,15 +2078,15 @@ html[data-theme="light"] .atelier-field {
 .story-book-ava {
   pointer-events: none;
   position: absolute;
-  top: 10px;
-  right: 10px;
+  top: 11px;
+  right: 11px;
   z-index: 5;
   display: block;
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   overflow: hidden;
   border-radius: 50%;
-  border: 1px dashed rgba(255, 255, 255, 0.86);
+  border: 1px dashed rgba(255, 255, 255, 0.88);
   background: rgba(8, 8, 10, 0.35);
   padding: 2px;
   box-shadow: none;
@@ -2140,16 +2102,16 @@ html[data-theme="light"] .atelier-field {
 .story-book-name {
   position: absolute;
   left: 14px;
-  bottom: 14px;
+  bottom: 13px;
   z-index: 5;
   max-width: calc(100% - 40px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 400;
   letter-spacing: 0.01em;
-  color: #f4f1ea;
+  color: #f6f3ee;
   text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
 }
 

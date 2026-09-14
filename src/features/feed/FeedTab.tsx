@@ -1,6 +1,6 @@
 "use client";
 
-import { Bell, ChevronLeft, ChevronRight, Maximize2, Menu, Plus, Send, X } from "lucide-react";
+import { Bell, Maximize2, Menu, Plus, Send, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
@@ -219,85 +219,58 @@ export function StoryTray({
   }
 
   return (
-    <div className="story-desk-wrap">
-      <div className="story-desk-head">
-        <p className="story-desk-kicker">Storybook stack</p>
-        <p className="story-desk-sub">Exactly like a closed book</p>
-      </div>
-      <div className="story-desk">
-        <button type="button" className="story-yours" onClick={openMine}>
-          <span className="story-yours-mark" aria-hidden>
-            <Plus strokeWidth={1.15} />
-          </span>
-          <span className="story-yours-label">Your story</span>
-        </button>
+    <div className="story-desk">
+      <button type="button" className="story-yours" onClick={openMine}>
+        <span className="story-yours-mark" aria-hidden>
+          <Plus strokeWidth={1.1} />
+        </span>
+        <span className="story-yours-label">Your story</span>
+      </button>
 
-        {others.length === 0 ? (
-          <p className="story-book-empty">Follow a house to fill the issue.</p>
-        ) : (
-          <div
-            ref={stageRef}
-            className={cn(
-              "story-book-stage",
-              flip === "next" && "is-next",
-              flip === "prev" && "is-prev",
-            )}
-            onPointerDown={onPointerDown}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            onPointerCancel={onPointerCancel}
-          >
-            {incomingPrev && (
+      {others.length === 0 ? (
+        <p className="story-book-empty">Follow a house to fill the issue.</p>
+      ) : (
+        <div
+          ref={stageRef}
+          className={cn(
+            "story-book-stage",
+            flip === "next" && "is-next",
+            flip === "prev" && "is-prev",
+          )}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={onPointerCancel}
+        >
+          {incomingPrev && (
+            <BookCard
+              key={`in-${incomingPrev}`}
+              userId={incomingPrev}
+              name={creator(incomingPrev)?.displayName || ""}
+              photo={creator(incomingPrev)?.photoURL}
+              {...coverFor(incomingPrev)}
+              live
+              incoming
+              onActivate={() => undefined}
+            />
+          )}
+          {stackIds.map((id, i) => {
+            const c = creator(id);
+            return (
               <BookCard
-                key={`in-${incomingPrev}`}
-                userId={incomingPrev}
-                name={creator(incomingPrev)?.displayName || ""}
-                photo={creator(incomingPrev)?.photoURL}
-                {...coverFor(incomingPrev)}
-                live
-                incoming
-                onActivate={() => undefined}
+                key={id}
+                userId={id}
+                name={c?.displayName || ""}
+                photo={c?.photoURL}
+                {...coverFor(id)}
+                depth={i}
+                live={i === 0}
+                onActivate={() => activateCard(i)}
               />
-            )}
-            {stackIds.map((id, i) => {
-              const c = creator(id);
-              return (
-                <BookCard
-                  key={id}
-                  userId={id}
-                  name={c?.displayName || ""}
-                  photo={c?.photoURL}
-                  {...coverFor(id)}
-                  depth={i}
-                  live={i === 0}
-                  onActivate={() => activateCard(i)}
-                />
-              );
-            })}
-          </div>
-        )}
-      </div>
-      <div className="story-desk-foot">
-        <span>Page-turn motion — RTL</span>
-        <div className="story-desk-turns">
-          <button
-            type="button"
-            aria-label="Previous page"
-            onClick={() => turn(-1)}
-            disabled={deckIndex < 1}
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Next page"
-            onClick={() => turn(1)}
-            disabled={deckIndex + 1 >= others.length}
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
+            );
+          })}
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -437,7 +410,7 @@ export function FeedTab() {
               <h1 className="desk-wordmark">
                 <ModeWordmark size="lg" variant="desk" />
               </h1>
-              <p className="desk-kicker">Fashion. Culture. Moment.</p>
+              <p className="desk-kicker">FASHION. CULTURE. MOMENT.</p>
             </div>
             <div className="desk-masthead-tools">
               <button
