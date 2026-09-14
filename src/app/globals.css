@@ -1685,13 +1685,13 @@ html[data-theme="light"] .atelier-field {
   position: relative;
   isolation: isolate;
   display: flex;
-  width: 112px;
-  height: 172px;
+  width: 104px;
+  height: 164px;
   flex-shrink: 0;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.15rem;
+  gap: 1.1rem;
   overflow: hidden;
   border: 0;
   border-radius: 28px;
@@ -1730,13 +1730,13 @@ html[data-theme="light"] .atelier-field {
 }
 
 .story-book-stage {
-  --front: calc(100% - 108px);
-  --peek: 24px;
-  --step: 27px;
+  --front: calc(100% - 76px);
+  --peek: 17px;
+  --step: 19px;
   position: relative;
   min-width: 0;
   flex: 1;
-  height: 172px;
+  height: 164px;
   overflow: visible;
   perspective: 1100px;
   perspective-origin: 8% 50%;
@@ -1789,22 +1789,22 @@ html[data-theme="light"] .atelier-field {
 
 .story-book-card[data-depth="1"] {
   z-index: 7;
-  left: calc(var(--front) + 3px);
+  left: calc(var(--front) + 2px);
 }
 
 .story-book-card[data-depth="2"] {
   z-index: 6;
-  left: calc(var(--front) + 30px);
+  left: calc(var(--front) + 21px);
 }
 
 .story-book-card[data-depth="3"] {
   z-index: 5;
-  left: calc(var(--front) + 57px);
+  left: calc(var(--front) + 40px);
 }
 
 .story-book-card[data-depth="4"] {
   z-index: 4;
-  left: calc(var(--front) + 84px);
+  left: calc(var(--front) + 59px);
 }
 
 .story-book-card[data-depth="1"] .story-book-name,
@@ -1821,27 +1821,28 @@ html[data-theme="light"] .atelier-field {
   max-width: none;
   max-height: none;
   height: auto;
-  font-size: 9px;
-  font-weight: 400;
-  letter-spacing: 0.06em;
+  font-size: 8px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
   white-space: nowrap;
   overflow: visible;
-  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.75);
+  color: #fff;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.85);
 }
 
 .story-book-card[data-depth="1"] .story-book-ava,
 .story-book-card[data-depth="2"] .story-book-ava,
 .story-book-card[data-depth="3"] .story-book-ava,
 .story-book-card[data-depth="4"] .story-book-ava {
-  top: 8px;
+  top: 7px;
   right: 50%;
   left: auto;
-  width: 18px;
-  height: 18px;
+  width: 14px;
+  height: 14px;
   padding: 0;
   border: 0;
   transform: translateX(50%);
-  box-shadow: 0 0 0 0.8px rgba(255, 255, 255, 0.4);
+  box-shadow: 0 0 0 0.7px rgba(255, 255, 255, 0.55);
 }
 
 .story-book-card.is-incoming,
@@ -1961,7 +1962,7 @@ html[data-theme="light"] .atelier-field {
 
 @keyframes storyRiseFront {
   from {
-    left: calc(var(--front) + 3px);
+    left: calc(var(--front) + 2px);
     width: var(--peek);
     filter: brightness(0.88);
   }
@@ -1974,28 +1975,28 @@ html[data-theme="light"] .atelier-field {
 
 @keyframes storyRiseOne {
   from {
-    left: calc(var(--front) + 30px);
+    left: calc(var(--front) + 21px);
   }
   to {
-    left: calc(var(--front) + 3px);
+    left: calc(var(--front) + 2px);
   }
 }
 
 @keyframes storyRiseTwo {
   from {
-    left: calc(var(--front) + 57px);
+    left: calc(var(--front) + 40px);
   }
   to {
-    left: calc(var(--front) + 30px);
+    left: calc(var(--front) + 21px);
   }
 }
 
 @keyframes storyRiseThree {
   from {
-    left: calc(var(--front) + 84px);
+    left: calc(var(--front) + 59px);
   }
   to {
-    left: calc(var(--front) + 57px);
+    left: calc(var(--front) + 40px);
   }
 }
 
@@ -2006,7 +2007,7 @@ html[data-theme="light"] .atelier-field {
     opacity: 1;
   }
   to {
-    left: calc(var(--front) + 3px);
+    left: calc(var(--front) + 2px);
     width: var(--peek);
     opacity: 0.96;
   }
@@ -2102,18 +2103,19 @@ html[data-theme="light"] .atelier-field {
 
 .story-book-name {
   position: absolute;
-  left: 14px;
-  bottom: 13px;
+  left: 16px;
+  bottom: 14px;
   z-index: 5;
-  max-width: calc(100% - 40px);
+  max-width: calc(100% - 44px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 400;
   letter-spacing: 0.01em;
-  color: #f6f3ee;
-  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
+  text-align: left;
+  color: #fff;
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.6);
 }
 
 .story-book-empty {
