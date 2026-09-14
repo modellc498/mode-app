@@ -38,11 +38,30 @@ export const PAGE_BLOCK_KINDS: {
   label: string;
   hint: string;
 }[] = [
-  { id: "imageHero", label: "Image Hero", hint: "Full-bleed header still" },
-  { id: "productGrid", label: "Product Grid", hint: "Editorial tiles" },
-  { id: "storyStack", label: "Story Stack", hint: "Closed-book peeks" },
-  { id: "textEditor", label: "Text Editor", hint: "Editor’s note" },
+  { id: "imageHero", label: "Cover photo", hint: "Full-bleed header still" },
+  { id: "productGrid", label: "Grid", hint: "Photo tiles" },
+  { id: "storyStack", label: "Stories", hint: "Story covers" },
+  { id: "textEditor", label: "Text", hint: "A short note" },
 ];
+
+const LEGACY_BLOCK_TITLES = new Set([
+  "Image Hero",
+  "Product Grid",
+  "Story Stack",
+  "Text Editor",
+  "Editor’s note",
+  "Editor's note",
+]);
+
+export function blockKindLabel(kind: PageBlockKind) {
+  return PAGE_BLOCK_KINDS.find((k) => k.id === kind)?.label ?? kind;
+}
+
+export function displayBlockTitle(block: Pick<PageBlock, "kind" | "title">) {
+  const kindLabel = blockKindLabel(block.kind);
+  if (!block.title || LEGACY_BLOCK_TITLES.has(block.title)) return kindLabel;
+  return block.title;
+}
 
 export const DEFAULT_EDITOR_NOTE =
   "Fashion is not a feeling. It is about a language, a world you create.";
@@ -89,13 +108,13 @@ export function newPageBlock(kind: PageBlockKind): PageBlock {
 
 export function defaultPageBlocks(modest?: string): PageBlock[] {
   return [
-    { id: "blk-hero", kind: "imageHero", title: "Image Hero" },
-    { id: "blk-grid", kind: "productGrid", title: "Product Grid" },
-    { id: "blk-stack", kind: "storyStack", title: "Story Stack" },
+    { id: "blk-hero", kind: "imageHero", title: "Cover photo" },
+    { id: "blk-grid", kind: "productGrid", title: "Grid" },
+    { id: "blk-stack", kind: "storyStack", title: "Stories" },
     {
       id: "blk-note",
       kind: "textEditor",
-      title: "Editor’s note",
+      title: "Text",
       body: modest
         ? `${modest} — fashion is not a feeling. It is a language, a world you create.`
         : DEFAULT_EDITOR_NOTE,

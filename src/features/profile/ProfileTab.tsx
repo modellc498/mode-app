@@ -4,7 +4,6 @@ import {
   Bell,
   Check,
   ChevronLeft,
-  ChevronRight,
   Columns2,
   Gem,
   LayoutGrid,
@@ -14,7 +13,6 @@ import {
   Settings,
   Sparkles,
   Upload,
-  Users,
 } from "lucide-react";
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
@@ -33,7 +31,6 @@ import {
   PAGE_ACCENTS,
   PAGE_LAYOUTS,
   accentHex,
-  houseName,
   pageBlocksOf,
   pageStyleOf,
 } from "@/lib/atelier";
@@ -105,7 +102,6 @@ export function ProfileTab({ userId }: { userId?: string }) {
     );
   }
 
-  const lockup = houseName(person);
   const titleLine = [person.title || "House", person.city].filter(Boolean).join(" · ");
 
   async function persistPage(partial: Partial<UserProfile>) {
@@ -149,7 +145,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 </button>
               )}
               <div className="profile-masthead-lockup">
-                <h1 className="profile-masthead-name">{lockup}</h1>
+                <h1 className="profile-masthead-name">{person.handle}</h1>
                 <p className="profile-masthead-kicker">Profile</p>
               </div>
             </div>
@@ -190,56 +186,59 @@ export function ProfileTab({ userId }: { userId?: string }) {
             </div>
           </div>
           <div className="profile-identity">
-            <div className="profile-orbit" aria-label={`${person.displayName} house`}>
+            <div className="profile-identity-row">
               <button
                 type="button"
-                className="profile-orbit-chip is-followers"
-                onClick={() =>
-                  push({ type: "followers", userId: viewingId, mode: "followers" })
-                }
+                className="profile-identity-mark"
+                onClick={() => {
+                  if (hasLiveMedia) {
+                    push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
+                  }
+                }}
+                aria-label={`${person.displayName} profile photo`}
               >
-                <span className="profile-orbit-k">Followers</span>
-                <span className="profile-orbit-line">
-                  <span className="profile-orbit-n">{formatCount(followers.length)}</span>
-                  <Users strokeWidth={1.6} />
-                </span>
+                <ProfileHalo
+                  src={person.photoURL}
+                  name={person.displayName}
+                  live={hasLiveMedia}
+                  size={104}
+                  className="is-orbit"
+                />
               </button>
-              <div className="profile-identity-mark">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (hasLiveMedia) {
-                      push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
+              <div className="profile-identity-meta">
+                <p className="profile-identity-name">{person.displayName}</p>
+                <p className="profile-handle">@{person.handle}</p>
+                <div className="profile-stats" aria-label="Profile stats">
+                  <span className="profile-stat">
+                    <b>{formatCount(mine.length)}</b>
+                    <i>Posts</i>
+                  </span>
+                  <button
+                    type="button"
+                    className="profile-stat"
+                    onClick={() =>
+                      push({ type: "followers", userId: viewingId, mode: "followers" })
                     }
-                  }}
-                  aria-label={`${person.displayName} profile photo`}
-                >
-                  <ProfileHalo
-                    src={person.photoURL}
-                    name={person.displayName}
-                    live={hasLiveMedia}
-                    size={156}
-                    className="is-orbit"
-                  />
-                </button>
+                  >
+                    <b>{formatCount(followers.length)}</b>
+                    <i>Followers</i>
+                  </button>
+                  <button
+                    type="button"
+                    className="profile-stat"
+                    onClick={() =>
+                      push({ type: "followers", userId: viewingId, mode: "following" })
+                    }
+                  >
+                    <b>{formatCount(following.length)}</b>
+                    <i>Following</i>
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                className="profile-orbit-chip is-following"
-                onClick={() =>
-                  push({ type: "followers", userId: viewingId, mode: "following" })
-                }
-              >
-                <span className="profile-orbit-k">Following</span>
-                <span className="profile-orbit-line">
-                  <span className="profile-orbit-n">{formatCount(following.length)}</span>
-                  <ChevronRight strokeWidth={1.8} />
-                </span>
-              </button>
             </div>
             <div className="profile-identity-lockup">
-              <p className="profile-identity-name">{lockup}</p>
-              <p className="profile-identity-kicker">{titleLine}</p>
+              {titleLine ? <p className="profile-identity-kicker">{titleLine}</p> : null}
+              {person.bio ? <p className="profile-bio">{person.bio}</p> : null}
               <p className="profile-online">
                 <i aria-hidden />
                 {person.online === false ? "Away" : "Online"}
@@ -1068,7 +1067,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         ))}
       </div>
       <p className="mt-2 text-xs text-[var(--text-muted)]">
-        Auto stays on the dark editorial grade ({resolved} now). Light is graphite, never beige.
+        Auto follows your system appearance ({resolved} now). Dark is editorial black; light is gallery stone.
       </p>
       <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "editProfile" })}>
         Edit Profile

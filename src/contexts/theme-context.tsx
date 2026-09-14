@@ -23,11 +23,12 @@ const ThemeContext = createContext<ThemeCtx | null>(null);
 const LS = "mode-theme-preference";
 
 function computeAuto(): Resolved {
-  return "dark";
+  if (typeof window === "undefined") return "dark";
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPref] = useState<ThemePreference>("dark");
+  const [preference, setPref] = useState<ThemePreference>("auto");
   const [resolved, setResolved] = useState<Resolved>("dark");
 
   useEffect(() => {
@@ -43,8 +44,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       document.documentElement.style.colorScheme = r;
     };
     apply();
-    const id = window.setInterval(apply, 60_000);
-    return () => window.clearInterval(id);
+    if (preference !== "auto") return;
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    mq.addEventListener("change", apply);
+    return () => mq.removeEventListener("change", apply);
   }, [preference]);
 
   const setPreference = useCallback((p: ThemePreference) => {

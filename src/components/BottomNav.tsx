@@ -61,7 +61,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
               aria-current={active ? "page" : undefined}
             >
               <span className="mode-tab-mark">
-                <t.Icon strokeWidth={1.6} aria-hidden />
+                <t.Icon strokeWidth={2.4} fill="currentColor" aria-hidden />
               </span>
               <span className="mode-tab-label">{t.label}</span>
               {t.id === "inbox" && unread > 0 && <span className="mode-tab-dot" />}

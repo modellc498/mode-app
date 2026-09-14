@@ -20,6 +20,7 @@ import {
   PAGE_ACCENTS,
   PAGE_BLOCK_KINDS,
   accentHex,
+  displayBlockTitle,
   newPageBlock,
   pageBlocksOf,
   pageStyleOf,
@@ -188,7 +189,7 @@ export function PageStudio({ onClose }: { onClose: () => void }) {
                   </span>
                   <Icon />
                   <div className="min-w-0 flex-1">
-                    <p>{block.title || PAGE_BLOCK_KINDS.find((k) => k.id === block.kind)?.label}</p>
+                    <p>{displayBlockTitle(block)}</p>
                     {block.kind === "textEditor" ? (
                       <textarea
                         className="studio-note"
@@ -285,7 +286,7 @@ export function PageCanvas({
   return (
     <div className="page-canvas" style={{ "--page-accent": accentHex(accent) } as CSSProperties}>
       {blocks.length === 0 && (
-        <p className="studio-empty">No blocks yet — add Image Hero, Product Grid, Story Stack, or Text Editor.</p>
+        <p className="studio-empty">No blocks yet — add Cover photo, Grid, Stories, or Text.</p>
       )}
       {blocks.map((block) => {
         if (block.kind === "imageHero") {
@@ -298,14 +299,14 @@ export function PageCanvas({
               ) : (
                 <FashionImg src={hero} alt="" />
               )}
-              <figcaption>{block.title || "Image Hero"}</figcaption>
+              <figcaption>{displayBlockTitle(block)}</figcaption>
             </figure>
           );
         }
         if (block.kind === "productGrid") {
           return (
             <section key={block.id} className="page-block-grid-wrap">
-              <p className="page-block-kicker">{block.title || "Product Grid"}</p>
+              <p className="page-block-kicker">{displayBlockTitle(block)}</p>
               {tiles.length === 0 ? (
                 <p className="studio-empty">No editorials on this house yet.</p>
               ) : (
@@ -338,7 +339,7 @@ export function PageCanvas({
           const covers = stories.slice(0, 4);
           return (
             <section key={block.id} className="page-block-stack-wrap">
-              <p className="page-block-kicker">{block.title || "Story Stack"}</p>
+              <p className="page-block-kicker">{displayBlockTitle(block)}</p>
               {covers.length === 0 ? (
                 <p className="studio-empty">No live stories on this house.</p>
               ) : (
@@ -364,7 +365,7 @@ export function PageCanvas({
         }
         return (
           <blockquote key={block.id} className="page-block-note">
-            <p className="page-block-kicker">{block.title || "Editor’s note"}</p>
+            <p className="page-block-kicker">{displayBlockTitle(block)}</p>
             <p>{block.body || "Write the house note in Page Studio."}</p>
           </blockquote>
         );

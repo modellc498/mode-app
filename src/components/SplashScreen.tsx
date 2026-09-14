@@ -85,6 +85,16 @@ export function SplashScreen({ onDone }: { onDone: () => void }) {
       tabIndex={0}
       aria-label="MODE splash. Tap to enter."
     >
+      <video
+        className="splash-video"
+        src="/splash.mp4"
+        muted
+        autoPlay
+        playsInline
+        loop
+        preload="auto"
+        aria-hidden
+      />
       <div className="splash-void" aria-hidden />
       <div className="splash-grain" aria-hidden />
 

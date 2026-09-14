@@ -38,7 +38,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0B0B0C",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#F3F2EF" },
+    { media: "(prefers-color-scheme: dark)", color: "#0B0B0C" },
+  ],
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -48,6 +51,13 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${display.variable} h-full antialiased`} data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(()=>{try{var p=localStorage.getItem("mode-theme-preference");var r=p==="light"||p==="dark"?p:(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.dataset.theme=r;document.documentElement.style.colorScheme=r;}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body className="atelier-field min-h-full bg-[var(--bg)] text-[var(--text)]">{children}</body>
     </html>
   );

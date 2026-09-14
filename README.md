@@ -30,7 +30,7 @@ See `.env.example`.
 Gemini model: **`gemini-2.5-flash-preview-09-2025`**. When unset, generative surfaces fall back to offline heuristics.
 
 ### Splash
-The door opens on **Matching Outfit Design Engine**, compresses to a metallic **MODE** (mechanical shutter O + aurora), slams the iris, bursts prism light, then the wordmark flies up into the login folio. One wordmark only — never a second MODE mark on the same frame.
+`/splash.mp4` plays muted, autoplay, cover behind the existing door: **Matching Outfit Design Engine** compresses to a metallic **MODE** (mechanical shutter O + aurora), slams the iris, bursts prism light, then the wordmark flies up into the login folio. One wordmark only — never a second MODE mark on the same frame.
 
 ## What this issue prints
 
@@ -45,14 +45,14 @@ Matches the editorial phone mock: **MODE** serif + **FASHION. CULTURE. MOMENT.**
 ### Slide-up comments
 On every editorial photo — feed, Explore tiles, profile Vision / product grid, and fullscreen theater — slide **up from the bottom of the photo** to open a frosted comments sheet for that slot. Double-tap still likes. Counts stay numbers only. Share and fullscreen stay on the card.
 
-### Profile theater
-The profile header is a cinematic runway: translucent video behind a circulating gold planet ring, frosted glass **Followers** / **Following** chips, and the Modest name as type only. Top chrome shows the Modest name plus **Edit Profile** (owner) or Mode Editor. Upload Story / Create Post / Premium, Page Customize, and Verified Atelier live inside Edit Profile — not on the main page.
+### Profile
+A recognizable social header over the cinematic cover: gold-halo avatar, display name, handle, bio, and a tight **Posts / Followers / Following** row. Top chrome shows the handle plus **Edit Profile** (owner) or Mode Editor. Upload Story / Create Post / Premium, Page Customize, and Verified Atelier live inside Edit Profile — not on the main page.
 
 ### Closet Alchemy
 Profile → Archive → Closet Alchemy, Settings → Closet Alchemy, or the sparkle on Feed / Explore looks. Pick garments on the rack, set occasion and season, then run Outfit Match AI. The engine shows analyzing fabrics / silhouettes / occasion / season, then a suggested outfit and match score %.
 
 ### Page Customize
-Profile header → Open Page Studio (also Settings). Drag Image Hero, Product Grid, Story Stack, and Text Editor onto the page stack, edit the note, pick accent swatches, and save. Vision renders the live composed page.
+Edit Profile → Open Page Studio (also Settings). Drag Cover photo, Grid, Stories, and Text onto the page stack, edit the note, pick accent swatches, and save. Vision renders the live composed page.
 
 ### Verified Atelier
 Profile header board: Users (gold), AI (purple), Companies (ivory/gold). Copy from the Unique Features board — Authentic · Active · Trusted / Verified · Trained · Transparent / Certified · Ethical · Established. “Three tiers. One standard of excellence.” / “Premium ecosystem — verified by MODE.”
