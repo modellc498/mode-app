@@ -10,6 +10,7 @@ import { Box, Layers, Lightbulb, Menu, Sparkles, SunMedium, X } from "lucide-rea
 import { useMemo, useState } from "react";
 import { FashionImg } from "@/components/FashionImg";
 import { GenesisBadge, GenesisChips, GenesisGuessHeader } from "@/components/GenesisGuess";
+import { GenesisFace, useGenesisQueryOverride, type GenesisFaceState } from "@/components/genesis/GenesisFace";
 import { useLabsPrefs } from "@/components/LabsOrb";
 import { ModeWordmark } from "@/components/ModeWordmark";
 import { Button } from "@/components/ui/button";
@@ -239,6 +240,8 @@ export function DigitizeFlow() {
   const [nameTouched, setNameTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState(false);
+  const genesisOverride = useGenesisQueryOverride();
+  const presence: GenesisFaceState = genesisOverride ?? (busy ? "thinking" : result ? "speaking" : "idle");
   // Text-only shop link (colour name + fabric + category). No image involved.
   const url = useMemo(
     () => (result ? lensSearchUrl(result.itemCategory, result.dominantHexCode, result.materialComposition) : ""),
@@ -370,13 +373,16 @@ export function DigitizeFlow() {
             Use sample garment
           </button>
         )}
-        <div className="mt-5 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)] bg-[var(--bg-elevated)]">
+        <div className="digitize-frame mt-5 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)] bg-[var(--bg-elevated)]">
           {preview ? (
             <img src={preview} alt="" className="h-full w-full object-cover" />
           ) : (
-            <span className="px-8 text-center text-sm text-[var(--text-muted)]">
-              {busy ? "Reading the cloth…" : "No frame yet"}
-            </span>
+            <GenesisFace state={presence} />
+          )}
+          {preview && (
+            <div className="digitize-genesis-chip">
+              <GenesisFace state={presence} size="badge" />
+            </div>
           )}
         </div>
         {busy && (

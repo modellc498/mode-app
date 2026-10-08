@@ -4,6 +4,7 @@ import { apiFetch, lensSearchUrl } from "@/lib/api-local";
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
+import { GenesisFace, useGenesisQueryOverride, type GenesisFaceState } from "@/components/genesis/GenesisFace";
 import { ModeWordmark } from "@/components/ModeWordmark";
 import { Button } from "@/components/ui/button";
 import { useAppNav } from "@/contexts/app-nav-context";
@@ -56,10 +57,27 @@ export function FashionSense() {
   const [hits, setHits] = useState<SenseHit[]>([]);
   const [status, setStatus] = useState("Ready the shutter");
   const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<"success" | "speaking" | null>(null);
+  const genesisOverride = useGenesisQueryOverride();
 
   useEffect(() => {
     return () => stopLive();
   }, []);
+
+  // Genesis presence: bloom on a fresh reading, then settle into speaking.
+  useEffect(() => {
+    if (busy || !frame || !reading) {
+      setPhase(null);
+      return;
+    }
+    setPhase("success");
+    const id = window.setTimeout(() => setPhase("speaking"), 1700);
+    return () => window.clearTimeout(id);
+  }, [busy, frame, reading]);
+
+  const presence: GenesisFaceState =
+    genesisOverride ??
+    (busy ? "thinking" : live ? "listening" : phase === "success" ? "success" : phase === "speaking" ? "speaking" : "idle");
 
   function stopLive() {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -213,8 +231,8 @@ export function FashionSense() {
   }
 
   return (
-    <div className="sense-shell">
-      <header className="sense-top">
+    <div className="sense-shell" data-genesis-state={presence}>
+      <header className={live || frame ? "sense-top has-genesis" : "sense-top"}>
         <button type="button" className="sense-close" onClick={pop} aria-label="Close Genesis Fashion Sense">
           <X className="h-5 w-5" />
         </button>
@@ -222,10 +240,12 @@ export function FashionSense() {
           <ModeWordmark size="lg" variant="type" />
           <p>{GENESIS_LOCKUP}</p>
         </div>
-        <span />
+        <div className="sense-genesis-slot">
+          {(live || frame) && <GenesisFace state={presence} size="badge" />}
+        </div>
       </header>
 
-      <div className="sense-stage">
+      <div className={presence === "thinking" ? "sense-stage is-thinking" : "sense-stage"}>
         <span className="sense-corner is-tl" />
         <span className="sense-corner is-tr" />
         <span className="sense-corner is-bl" />
@@ -236,8 +256,8 @@ export function FashionSense() {
           <img src={frame} alt="" className="sense-frame" />
         ) : (
           <div className="sense-empty">
-            <span className="sense-shutter-idle" aria-hidden />
-            <p>Engage the iris. Photograph a garment.</p>
+            <GenesisFace state={presence} />
+            <p className="sense-empty-copy">Engage the iris. Photograph a garment.</p>
           </div>
         )}
         {hexes.map((c, i) => {

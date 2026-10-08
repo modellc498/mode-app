@@ -177,6 +177,14 @@ function Gate({
       setTab("feed");
       window.setTimeout(() => window.dispatchEvent(new Event("mode-labs-open")), 280);
     }
+    if (preview === "sense") {
+      setTab("profile");
+      push({ type: "fashionSense" });
+    }
+    if (preview === "digitize") {
+      setTab("create");
+      push({ type: "create", view: "digitize" });
+    }
   }, [preview, ready, mode, user, profileReady, profile?.onboardingComplete, auth, setTab, push]);
 
   useEffect(() => {

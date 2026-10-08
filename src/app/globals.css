@@ -2996,22 +2996,27 @@ html[data-native-lens="1"] .corner-nav {
 }
 
 .sense-empty {
-  display: grid;
+  position: relative;
   height: 100%;
-  place-items: center;
-  padding: 24px;
-  text-align: center;
-  color: rgba(244, 241, 234, 0.55);
+  color: rgba(244, 241, 234, 0.78);
   font-size: 13px;
 }
 
-.sense-shutter-idle {
-  display: block;
-  width: 54px;
-  height: 54px;
-  margin-bottom: 10px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 2px rgba(244, 241, 234, 0.35);
+.sense-empty > .genesis-face {
+  position: absolute;
+  inset: 0;
+}
+
+.sense-empty-copy {
+  position: absolute;
+  z-index: 2;
+  left: 18px;
+  right: 18px;
+  bottom: 16px;
+  margin: 0;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.8);
 }
 
 .sense-corner {
@@ -7389,3 +7394,123 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
 .splash-fg { filter: none; }
 /* Pass 49: the dolly scales the whole medallion - composite it instead of re-rastering every frame */
 .splash-frame[data-phase="suck"] .medallion, .splash-frame[data-phase="charge"] .medallion { will-change: transform; }
+
+/* ---- Genesis live face (locked singularity plate) ---- */
+.sense-top.has-genesis {
+  grid-template-columns: 36px 1fr 76px;
+}
+
+.sense-genesis-slot {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+}
+
+.genesis-face {
+  --lean-x: 0;
+  --lean-y: 0;
+  --glow: 0.45;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #05040c;
+  perspective: 900px;
+  touch-action: pan-y;
+}
+
+.genesis-face canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 46%;
+  opacity: 0;
+  transform: rotateX(calc(var(--lean-y) * -6deg)) rotateY(calc(var(--lean-x) * 8deg)) scale(1.045);
+  transition: opacity 0.45s ease;
+}
+
+.genesis-face.is-ready canvas {
+  opacity: 1;
+}
+
+.genesis-face-veil {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 48%, transparent 46%, rgba(0, 0, 0, 0.58) 100%);
+}
+
+.genesis-face-veil::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(150, 100, 255, calc(var(--glow) * 0.28)), transparent 42%),
+    radial-gradient(circle at 64% 66%, rgba(242, 106, 58, calc(var(--glow) * 0.12)), transparent 30%);
+  mix-blend-mode: screen;
+}
+
+.genesis-face.is-badge {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px rgba(230, 197, 106, 0.55),
+    0 0 18px rgba(110, 70, 200, calc(var(--glow) * 0.7));
+}
+
+.genesis-face.is-badge canvas {
+  object-position: center 42%;
+}
+
+.genesis-face-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 8px;
+  font-family: var(--font-display), "Cormorant Garamond", serif;
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  text-align: center;
+  color: #d5c6ff;
+}
+
+.sense-stage.is-thinking .sense-corner {
+  animation: genesis-corner 1.15s ease-in-out infinite;
+}
+
+@keyframes genesis-corner {
+  50% {
+    border-color: rgba(196, 168, 255, 0.95);
+  }
+}
+
+.digitize-frame {
+  position: relative;
+}
+
+.digitize-frame > .genesis-face {
+  position: absolute;
+  inset: 0;
+}
+
+.digitize-genesis-chip {
+  position: absolute;
+  z-index: 2;
+  top: 12px;
+  left: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .genesis-face canvas {
+    transform: none;
+  }
+
+  .sense-stage.is-thinking .sense-corner {
+    animation: none;
+  }
+}
