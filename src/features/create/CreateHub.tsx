@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-local";
+
 import { Box, Layers, Lightbulb, Menu, Sparkles, SunMedium, X } from "lucide-react";
 import { useState } from "react";
 import { useLabsPrefs } from "@/components/LabsOrb";
@@ -232,7 +234,7 @@ export function DigitizeFlow() {
     try {
       const image = await compressImage(file);
       setPreview(image);
-      const dig = await fetch("/api/gemini/digitize", {
+      const dig = await apiFetch("/api/gemini/digitize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageBase64: image, mimeType: file.type }),
@@ -246,7 +248,7 @@ export function DigitizeFlow() {
       setResult(next);
       setStub(Boolean(dig.stub));
       setName(dig.itemCategory || "Garment");
-      const lens = await fetch("/api/lens", {
+      const lens = await apiFetch("/api/lens", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

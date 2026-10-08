@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-local";
+
 import { useEffect, useState } from "react";
 import { extractPaletteFromImage, fallbackPalette, dotPositions, uniqueHexes } from "@/lib/color-scan";
 import { cn } from "@/lib/utils";
@@ -29,7 +31,7 @@ export function ColorScanner({
       const next = uniqueHexes(found);
       if (next.length >= 3) setHexes(next);
     });
-    void fetch("/api/gemini/scan", {
+    void apiFetch("/api/gemini/scan", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ imageUrl, seed, lookHex }),

@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-local";
+
 import {
   Bell,
   ChevronLeft,
@@ -681,7 +683,7 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
     if (!item) return;
     setBusy(true);
     try {
-      const res = await fetch("/api/gemini/outfit", {
+      const res = await apiFetch("/api/gemini/outfit", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

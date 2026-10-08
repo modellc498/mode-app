@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-local";
+
 import { Check, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { FashionImg } from "@/components/FashionImg";
@@ -97,7 +99,7 @@ export function AlchemySheet({
       ? { post, closet }
       : { post: null, closet, occasion, season, selectedIds: picked };
     try {
-      const res = await fetch("/api/gemini/alchemy", {
+      const res = await apiFetch("/api/gemini/alchemy", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

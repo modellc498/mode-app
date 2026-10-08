@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-local";
+
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { ModeWordmark } from "@/components/ModeWordmark";
@@ -95,7 +97,7 @@ export function FashionSense() {
     try {
       const found = await extractPaletteFromImage(image);
       let palette = uniqueHexes(found, 5);
-      const dig = await fetch("/api/gemini/digitize", {
+      const dig = await apiFetch("/api/gemini/digitize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageBase64: image, mimeType: "image/jpeg" }),
@@ -110,7 +112,7 @@ export function FashionSense() {
       }
       setHexes(palette);
 
-      const lens = await fetch("/api/lens", {
+      const lens = await apiFetch("/api/lens", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

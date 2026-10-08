@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch } from "@/lib/api-local";
+
 import { useEffect, useState } from "react";
 import { BottomSheet } from "@/components/BottomSheet";
 import { FashionImg } from "@/components/FashionImg";
@@ -28,7 +30,7 @@ export function AuraSheet({ postId, onClose }: { postId: string; onClose: () => 
     setAura(local);
     void getDataLayer().setDoc(paths.auraScore(auraId(post.id, user.uid)), local);
     setBusy(true);
-    void fetch("/api/gemini/aura", {
+    void apiFetch("/api/gemini/aura", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ post, closet, viewerId: user.uid }),

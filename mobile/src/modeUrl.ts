@@ -41,3 +41,14 @@ export function getModeUrl(): string {
 export function isLoopbackModeUrl(url: string): boolean {
   return LOOPBACK.test(url);
 }
+
+/**
+ * Where the WebView content comes from (`EXPO_PUBLIC_MODE_SOURCE`):
+ * - "bundle": only the site bundled into the binary (store builds).
+ * - "remote": always the hosted URL from getModeUrl().
+ * - "auto" (default): the bundle when present, else the hosted URL.
+ */
+export function getWebSource(): "bundle" | "remote" | "auto" {
+  const raw = process.env.EXPO_PUBLIC_MODE_SOURCE?.trim().toLowerCase();
+  return raw === "bundle" || raw === "remote" ? raw : "auto";
+}

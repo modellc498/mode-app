@@ -1,9 +1,10 @@
 import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -13,7 +14,8 @@ import {
 } from "react-native";
 import { WebView } from "react-native-webview";
 
-import { getModeUrl, isLoopbackModeUrl } from "./src/modeUrl";
+import { getModeUrl, getWebSource, isLoopbackModeUrl } from "./src/modeUrl";
+import { LocalWebServer, bundledWebRoot } from "./src/server/localServer";
 import { NativeLens, type LensCapture, type LensCommand } from "./src/NativeLens";
 import { runVerificationIap, startVerificationIap } from "./src/verificationIap";
 
@@ -22,7 +24,8 @@ void SplashScreen.preventAutoHideAsync();
 const CHARCOAL = "#0B0B0C";
 
 export default function App() {
-  const modeUrl = useMemo(() => getModeUrl(), []);
+  const [modeUrl, setModeUrl] = useState<string | null>(null);
+  const serverRef = useRef<LocalWebServer | null>(null);
   const webViewRef = useRef<WebView>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +37,55 @@ export default function App() {
 
   const hideNativeSplash = useCallback(() => {
     void SplashScreen.hideAsync();
+  }, []);
+
+  // Pick the web source once: the site bundled in this binary (served on
+  // 127.0.0.1), or a hosted URL when no bundle is present (Expo Go / dev).
+  useEffect(() => {
+    let cancelled = false;
+    const source = getWebSource();
+    const root = source === "remote" ? null : bundledWebRoot();
+    if (!root) {
+      if (source === "bundle") {
+        setLoading(false);
+        hideNativeSplash();
+        setError("This build is missing its bundled MODE web app.");
+        return;
+      }
+      setModeUrl(getModeUrl());
+      return;
+    }
+    const server = new LocalWebServer(root);
+    serverRef.current = server;
+    server
+      .start()
+      .then((url) => {
+        if (!cancelled) setModeUrl(url);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setLoading(false);
+        hideNativeSplash();
+        setError(err instanceof Error ? err.message : "Could not start the bundled MODE web app.");
+      });
+    return () => {
+      cancelled = true;
+      void server.stop();
+      serverRef.current = null;
+    };
+  }, [hideNativeSplash]);
+
+  // iOS can tear down the listening socket while the app is suspended.
+  useEffect(() => {
+    let wasBackground = false;
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background") wasBackground = true;
+      if (state === "active" && wasBackground) {
+        wasBackground = false;
+        void serverRef.current?.restart();
+      }
+    });
+    return () => sub.remove();
   }, []);
 
   const retry = useCallback(() => {
@@ -100,8 +152,13 @@ export default function App() {
   const onError = useCallback(() => {
     setLoading(false);
     hideNativeSplash();
+    if (serverRef.current) {
+      setError("The bundled MODE web app did not load. Try again.");
+      void serverRef.current.restart();
+      return;
+    }
     setError(
-      isLoopbackModeUrl(modeUrl)
+      modeUrl && isLoopbackModeUrl(modeUrl)
         ? "Could not reach MODE. Start the Next.js app (`npm run dev` in the repo root) or point EXPO_PUBLIC_MODE_URL at a machine the phone can reach."
         : "Could not load MODE. Check EXPO_PUBLIC_MODE_URL and your network.",
     );
@@ -110,6 +167,7 @@ export default function App() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
+      {modeUrl ? (
       <WebView
         key={reloadToken}
         ref={webViewRef}
@@ -133,8 +191,11 @@ export default function App() {
         mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
         automaticallyAdjustContentInsets={false}
         contentInsetAdjustmentBehavior="never"
+        onContentProcessDidTerminate={() => webViewRef.current?.reload()}
+        allowsLinkPreview={false}
         injectedJavaScriptBeforeContentLoaded={`document.documentElement.style.setProperty('--mode-safe-top', '${Math.round(Constants.statusBarHeight || 0)}px'); window.__MODE_NATIVE__ = true; true;`}
       />
+      ) : null}
 
       {lensOn ? (
         <View style={styles.lens} pointerEvents="none">
@@ -165,9 +226,11 @@ export default function App() {
           <Text style={styles.wordmark}>MODE</Text>
           <Text style={styles.errorTitle}>Atelier unreachable</Text>
           <Text style={styles.errorBody}>{error}</Text>
-          <Text style={styles.url} selectable>
-            {modeUrl}
-          </Text>
+          {modeUrl ? (
+            <Text style={styles.url} selectable>
+              {modeUrl}
+            </Text>
+          ) : null}
           <Pressable onPress={retry} style={styles.retry}>
             <Text style={styles.retryLabel}>Try again</Text>
           </Pressable>

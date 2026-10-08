@@ -70,7 +70,8 @@
           "imageWidth": 220,
           "resizeMode": "contain"
         }
-      ]
+      ],
+      "./plugins/withWebBundle"
     ],
     "extra": {
       "modeUrl": "https://mode-matching-outfit.netlify.app",
