@@ -8,6 +8,7 @@ import { FashionImg } from "@/components/FashionImg";
 import { MagSpinner } from "@/components/Avatar";
 import { useAuth } from "@/contexts/auth-context";
 import { useLiveCollection } from "@/hooks/use-collection";
+import { GenesisBadge } from "@/components/GenesisGuess";
 import { computeAura } from "@/lib/fashion-engine";
 import { getDataLayer } from "@/lib/data-layer";
 import { auraId, paths } from "@/lib/paths";
@@ -56,6 +57,7 @@ export function AuraSheet({ postId, onClose }: { postId: string; onClose: () => 
         <p className="text-sm text-[var(--text-muted)]">This page left the desk.</p>
       ) : (
         <div className="max-h-[62vh] space-y-4 overflow-y-auto">
+          <GenesisBadge />
           <div className="flex items-end justify-between">
             <p className="text-4xl tracking-tight">{aura?.score ?? "—"}</p>
             <p className="text-[11px] uppercase tracking-[0.2em] text-[var(--text-muted)]">

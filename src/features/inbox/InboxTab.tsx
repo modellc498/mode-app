@@ -3,6 +3,7 @@
 import { ChevronLeft, Pencil, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
+import { FashionImg } from "@/components/FashionImg";
 import { VerifiedMark } from "@/components/VerifiedMark";
 import { entitledBadge } from "@/lib/verification";
 import { Button } from "@/components/ui/button";
@@ -313,7 +314,7 @@ export function ChatScreen({
                     onClick={() => m.closetUrl && window.open(m.closetUrl, "_blank")}
                   >
                     { }
-                    <img src={m.closetImage} alt="" className="h-28 w-28 object-cover" />
+                    <FashionImg src={m.closetImage} alt="" className="h-28 w-28" />
                     <p className="bg-black/30 px-2 py-1 text-[10px]">{m.closetName}</p>
                   </button>
                 )}
@@ -334,8 +335,7 @@ export function ChatScreen({
                 embed === c.id ? "border-[var(--accent-gold)]" : "border-transparent",
               )}
             >
-              { }
-              <img src={c.imageUrl} alt="" className="h-full w-full object-cover" />
+              <FashionImg src={c.imageUrl} alt="" className="h-full w-full" />
             </button>
           ))}
         </div>

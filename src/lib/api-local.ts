@@ -1,92 +1,80 @@
 /**
- * On-device versions of the /api routes.
+ * On-device answers for every Fashion Sense `/api/*` route — Genesis.
  *
- * The iOS app ships a static export of this site inside the app bundle, so
- * there is no Next.js server to answer `/api/*`. These are the same
- * fallbacks the routes return when no GEMINI_API_KEY is configured
- * (`stub: true`), computed in the page instead.
+ * The iOS app ships a static export with no server, and Genesis is approved
+ * as on-device only, so these run in the page on every build: photos are
+ * decoded with a canvas here and never posted anywhere. `localApi` must not
+ * call `fetch` (scripts/test-genesis.mjs asserts this).
  */
-import { fallbackPalette } from "@/lib/color-scan";
+import { fallbackPalette, scanImageColors } from "@/lib/color-scan";
 import {
   closetAlchemyLook,
   computeAura,
   localAlchemy,
   localOutfitMatchAdvanced,
   sonicById,
+  withLookColor,
 } from "@/lib/fashion-engine";
-import type { ClimateEstimate, ClosetItem, DigitizeResult, Post, SonicVibeId } from "@/lib/types";
+import { genesisDigitize } from "@/lib/genesis/digitize";
+import { GENESIS_ON_DEVICE, GENESIS_PROVIDER, isGenesisRoute } from "@/lib/genesis/persona";
+import { STATIC_BUILD } from "@/lib/genesis/privacy";
+import { shopSearchUrl } from "@/lib/genesis/shop";
+import type { ClimateEstimate, ClosetItem, Post, SonicVibeId } from "@/lib/types";
 
 /** True in the bundled (static export) build used by the native app. */
-export const STATIC_BUILD = process.env.NEXT_PUBLIC_MODE_STATIC === "1";
+export { STATIC_BUILD };
 
-function slug(s: string) {
-  return encodeURIComponent(s.replace(/\s+/g, " ").trim());
-}
-
-export function lensStubUrl(category: string, hex: string, material: string): string {
-  const q = `${category} ${material} ${hex}`.trim();
-  const partners = [
-    `https://www.net-a-porter.com/en-us/shop/search?q=${slug(q)}`,
-    `https://www.farfetch.com/shopping/search/items.aspx?q=${slug(q)}`,
-    `https://www.ssense.com/en-us/search?q=${slug(q)}`,
-    `https://www.matchesfashion.com/us/search?q=${slug(q)}`,
-    `https://www.shopbop.com/search?q=${slug(q)}`,
-    `https://rstyle.me/+MODE?q=${slug(q)}`,
-  ];
-  const i = Math.abs(q.split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % partners.length;
-  return partners[i];
-}
-
-const DIGITIZE_PALETTES: DigitizeResult[] = [
-  { dominantHexCode: "#1E4DB7", materialComposition: "Compact cotton twill", itemCategory: "Tailored jacket" },
-  { dominantHexCode: "#2EC4B6", materialComposition: "Silk-satin", itemCategory: "Blouse" },
-  { dominantHexCode: "#E8B84A", materialComposition: "Brushed wool", itemCategory: "Coat" },
-  { dominantHexCode: "#F26A3A", materialComposition: "Nappa leather", itemCategory: "Accessory" },
-  { dominantHexCode: "#E23E8C", materialComposition: "Crepe de chine", itemCategory: "Dress" },
-  { dominantHexCode: "#2A2A2C", materialComposition: "Merino wool", itemCategory: "Knitwear" },
-];
-
-export function stubDigitize(): DigitizeResult {
-  return DIGITIZE_PALETTES[Math.floor(Math.random() * DIGITIZE_PALETTES.length)];
+/** Text-only retailer search for a garment (no image). */
+export function lensSearchUrl(category: string, hex: string, material: string): string {
+  return shopSearchUrl({ category, hex, material });
 }
 
 type Out = { status: number; json: unknown };
 type Body = Record<string, unknown>;
 
-/** Route-for-route local answers. Unknown paths get a 404 JSON body. */
-export function localApi(path: string, body: Body): Out {
+const tag = { provider: GENESIS_PROVIDER, onDevice: true, stub: false } as const;
+
+/** Route-for-route on-device answers. Unknown paths get a 404 JSON body. */
+export async function localApi(path: string, body: Body): Promise<Out> {
   const route = path.split("?")[0].replace(/\/+$/, "");
   try {
     switch (route) {
       case "/api/gemini/scan": {
-        const b = body as { seed?: string[]; lookHex?: string };
-        return { status: 200, json: { hexes: fallbackPalette(b.seed, b.lookHex), stub: true } };
+        const b = body as { imageUrl?: string; seed?: string[]; lookHex?: string };
+        const colors = b.imageUrl ? await scanImageColors(b.imageUrl, 5) : [];
+        if (colors.length >= 3) {
+          return { status: 200, json: { hexes: colors.map((c) => c.hex), colors, ...tag } };
+        }
+        // Photo unreadable here: seed palette, clearly flagged as a fallback.
+        return { status: 200, json: { hexes: fallbackPalette(b.seed, b.lookHex), ...tag, fallback: true } };
       }
       case "/api/gemini/digitize": {
-        if (!body.imageBase64) return { status: 400, json: { error: "imageBase64 required" } };
-        return { status: 200, json: { ...stubDigitize(), stub: true } };
+        const b = body as { imageBase64?: string };
+        if (!b.imageBase64) return { status: 400, json: { error: "imageBase64 required" } };
+        return { status: 200, json: await genesisDigitize(b.imageBase64) };
       }
       case "/api/lens": {
         const b = body as { itemCategory?: string; dominantHexCode?: string; materialComposition?: string };
         return {
           status: 200,
           json: {
-            sourcingUrl: lensStubUrl(b.itemCategory || "fashion item", b.dominantHexCode || "#111111", b.materialComposition || "unknown"),
-            provider: "simulated-google-lens",
-            stub: true,
+            sourcingUrl: lensSearchUrl(b.itemCategory || "", b.dominantHexCode || "", b.materialComposition || ""),
+            textOnly: true,
+            ...tag,
           },
         };
       }
       case "/api/gemini/aura": {
         const b = body as { post: Post; closet?: ClosetItem[]; viewerId: string };
-        return { status: 200, json: { ...computeAura(b.post, b.closet ?? [], b.viewerId), stub: true } };
+        const post = await withLookColor(b.post);
+        return { status: 200, json: { ...computeAura(post, b.closet ?? [], b.viewerId), lookHex: post.lookHex, ...tag } };
       }
       case "/api/gemini/alchemy": {
         const b = body as { post?: Post | null; closet?: ClosetItem[]; occasion?: string; season?: string; selectedIds?: string[] };
         const out = b.post
-          ? localAlchemy(b.post, b.closet ?? [])
+          ? localAlchemy(await withLookColor(b.post), b.closet ?? [])
           : closetAlchemyLook(b.closet ?? [], b.occasion || "atelier", b.season || "now", b.selectedIds);
-        return { status: 200, json: { ...out, stub: true } };
+        return { status: 200, json: { ...out, ...tag } };
       }
       case "/api/gemini/outfit": {
         const b = body as {
@@ -105,30 +93,36 @@ export function localApi(path: string, body: Body): Out {
         const sonic = b.sonicVibe ? sonicById(b.sonicVibe) : null;
         return {
           status: 200,
-          json: { ...localOutfitMatchAdvanced(items, anchors, b.prompt || "Casual look", b.climate, sonic), stub: true },
+          json: { ...localOutfitMatchAdvanced(items, anchors, b.prompt || "Casual look", b.climate, sonic), ...tag },
         };
       }
       default:
         return { status: 404, json: { error: `No on-device handler for ${route}` } };
     }
   } catch (err) {
-    return { status: 500, json: { error: err instanceof Error ? err.message : "Local engine failed" } };
+    return { status: 500, json: { error: err instanceof Error ? err.message : "Genesis could not finish on-device" } };
   }
 }
 
+/** True when this path must be answered in the page (never over the network). */
+export function answersOnDevice(path: string): boolean {
+  return STATIC_BUILD || (GENESIS_ON_DEVICE && isGenesisRoute(path));
+}
+
 /**
- * `fetch` for `/api/*`. On the web it hits the Next.js route; in the bundled
- * app build it answers on-device with the same JSON shape.
+ * `fetch` for `/api/*`. Fashion Sense (Genesis) routes are always answered
+ * on-device; in the bundled app build everything is. Only non-AI routes on
+ * the web build reach the network.
  */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  if (!STATIC_BUILD) return fetch(path, init);
+  if (!answersOnDevice(path)) return fetch(path, init);
   let body: Body = {};
   try {
     body = typeof init.body === "string" ? (JSON.parse(init.body) as Body) : {};
   } catch {
     body = {};
   }
-  const out = localApi(path, body);
+  const out = await localApi(path, body);
   return new Response(JSON.stringify(out.json), {
     status: out.status,
     headers: { "Content-Type": "application/json" },

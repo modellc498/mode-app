@@ -1,102 +1,64 @@
-import { hexToRgb } from "./utils";
+/**
+ * Fashion Sense Scan — on-device colour reading for a look or garment photo.
+ * Backed by Genesis (src/lib/genesis): Lab k-means, frame-edge background
+ * removal, friendly colour names and per-colour positions. Pixels are read
+ * in the page; nothing is uploaded.
+ */
+import { hexDeltaE, normalizeHex } from "./genesis/color";
+import { colorName, paletteFromPixels, type PaletteColor } from "./genesis/palette";
+import { readImagePixels } from "./genesis/pixels";
 
-function rgbToHex(r: number, g: number, b: number) {
-  return (
-    "#" +
-    [r, g, b]
-      .map((n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0"))
-      .join("")
-      .toUpperCase()
-  );
+export type ScanColor = PaletteColor;
+
+/** Full reading: hex, friendly name, share and where it sits in the frame. */
+export async function scanImageColors(src: string, max = 5): Promise<ScanColor[]> {
+  if (!src) return [];
+  try {
+    const px = await readImagePixels(src, 96);
+    if (!px) return [];
+    return paletteFromPixels(px, { max });
+  } catch {
+    return [];
+  }
 }
 
-function quantize(n: number, bins = 12) {
-  const step = 255 / (bins - 1);
-  return Math.round(Math.round(n / step) * step);
-}
-
-/** Same-origin heuristic: sample the photograph and return 4–6 fashion hexes. */
-export function extractPaletteFromImage(src: string): Promise<string[]> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = "anonymous";
-    img.onload = () => {
-      try {
-        const w = 48;
-        const h = Math.max(32, Math.round((img.height / img.width) * w));
-        const canvas = document.createElement("canvas");
-        canvas.width = w;
-        canvas.height = h;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) {
-          resolve([]);
-          return;
-        }
-        ctx.drawImage(img, 0, 0, w, h);
-        const data = ctx.getImageData(0, 0, w, h).data;
-        const buckets = new Map<string, { n: number; r: number; g: number; b: number }>();
-        for (let i = 0; i < data.length; i += 4) {
-          const r = data[i];
-          const g = data[i + 1];
-          const b = data[i + 2];
-          const a = data[i + 3];
-          if (a < 180) continue;
-          const l = (r + g + b) / 3;
-          if (l < 14 || l > 246) continue;
-          const key = `${quantize(r)}-${quantize(g)}-${quantize(b)}`;
-          const cur = buckets.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
-          cur.n += 1;
-          cur.r += r;
-          cur.g += g;
-          cur.b += b;
-          buckets.set(key, cur);
-        }
-        const ranked = [...buckets.values()]
-          .sort((a, b) => b.n - a.n)
-          .slice(0, 8)
-          .map((c) => rgbToHex(c.r / c.n, c.g / c.n, c.b / c.n));
-        const unique: string[] = [];
-        for (const hex of ranked) {
-          if (unique.every((u) => hexDistance(u, hex) > 28)) unique.push(hex);
-          if (unique.length >= 5) break;
-        }
-        resolve(unique);
-      } catch {
-        resolve([]);
-      }
-    };
-    img.onerror = () => resolve([]);
-    img.src = src;
-  });
-}
-
-function hexDistance(a: string, b: string) {
-  const pa = hexToRgb(a);
-  const pb = hexToRgb(b);
-  if (!pa || !pb) return 999;
-  return Math.hypot(pa.r - pb.r, pa.g - pb.g, pa.b - pb.b);
+/** Back-compat: just the hexes (4–6 fashion colours, background ignored). */
+export async function extractPaletteFromImage(src: string): Promise<string[]> {
+  const colors = await scanImageColors(src, 5);
+  return colors.map((c) => c.hex);
 }
 
 export function uniqueHexes(list: string[], max = 6) {
   const out: string[] = [];
   for (const raw of list) {
     if (!raw) continue;
-    const h = raw.startsWith("#") ? raw.toUpperCase() : `#${raw.toUpperCase()}`;
-    if (!out.includes(h)) out.push(h);
+    const h = normalizeHex(raw);
+    if (!h) continue;
+    if (out.every((u) => hexDeltaE(u, h) > 4)) out.push(h);
     if (out.length >= max) break;
   }
   return out;
 }
 
+/**
+ * Seed-only palette for when the photo cannot be read (remote image without
+ * CORS, decode failure). Never shown over a real reading.
+ */
 export function fallbackPalette(seed?: string[], lookHex?: string) {
   const base = [...(seed ?? [])];
   if (lookHex && !base.includes(lookHex)) base.unshift(lookHex);
   const extras = ["#1C1C1E", "#F4EFE6", "#C4A574", "#E8B84A", "#E23E8C"];
   for (const h of extras) {
-    if (base.every((u) => hexDistance(u, h) > 24)) base.push(h);
+    if (base.every((u) => hexDeltaE(u, h) > 10)) base.push(h);
     if (base.length >= 5) break;
   }
   return uniqueHexes(base, 5);
+}
+
+export function fallbackColors(seed?: string[], lookHex?: string): ScanColor[] {
+  const hexes = fallbackPalette(seed, lookHex);
+  const pos = dotPositions(hexes.length);
+  return hexes.map((hex, i) => ({ hex, name: colorName(hex), share: 0, x: pos[i]?.x ?? 50, y: pos[i]?.y ?? 50 }));
 }
 
 export function dotPositions(count: number) {
@@ -106,6 +68,7 @@ export function dotPositions(count: number) {
     { x: 32, y: 62 },
     { x: 68, y: 70 },
     { x: 50, y: 44 },
+    { x: 50, y: 82 },
   ];
   return presets.slice(0, Math.max(3, count));
 }

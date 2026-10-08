@@ -206,10 +206,10 @@ export function ExploreTab() {
         </div>
       ) : (
         <>
-          <section className="ai-atelier" aria-label="AI Explore">
+          <section className="ai-atelier" aria-label="Genesis Fashion Sense">
             <header>
-              <p>AI Atelier</p>
-              <span>Create. Enhance. Inspire.</span>
+              <p>Genesis · Fashion Sense</p>
+              <span>On-device. Photos stay on your phone.</span>
             </header>
             <button type="button" onClick={() => push({ type: "create", view: "digitize" })}>
               <ScanLine />
@@ -230,15 +230,15 @@ export function ExploreTab() {
               <Sparkles />
               <span>
                 <strong>Aura</strong>
-                <em>AI mood and concept boards.</em>
+                <em>How their look meets your closet.</em>
               </span>
               <ChevronRight />
             </button>
             <button type="button" onClick={() => push({ type: "alchemy", postId: shelf[0]?.id })}>
               <Wand2 />
               <span>
-                <strong>Outfit AI</strong>
-                <em>Generate complete looks.</em>
+                <strong>Alchemy</strong>
+                <em>Complete looks from your rack.</em>
               </span>
               <ChevronRight />
             </button>

@@ -1,9 +1,15 @@
 "use client";
 
-import { apiFetch } from "@/lib/api-local";
+import { apiFetch, lensSearchUrl } from "@/lib/api-local";
+import { scanImageColors } from "@/lib/color-scan";
+import { colorName, dominantOf } from "@/lib/genesis/palette";
+import { GENESIS_CATEGORIES, GENESIS_MATERIALS } from "@/lib/genesis/digitize";
+import { storeClosetPhoto } from "@/lib/genesis/privacy";
 
 import { Box, Layers, Lightbulb, Menu, Sparkles, SunMedium, X } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { FashionImg } from "@/components/FashionImg";
+import { GenesisBadge, GenesisChips, GenesisGuessHeader } from "@/components/GenesisGuess";
 import { useLabsPrefs } from "@/components/LabsOrb";
 import { ModeWordmark } from "@/components/ModeWordmark";
 import { Button } from "@/components/ui/button";
@@ -115,7 +121,7 @@ export function CreateHub() {
           <img src="/looks/post-silk-2.jpg" alt="" />
           <span className="create-tile-copy">
             <strong>Closet Scan</strong>
-            <em>Discover. Archive. Inspire.</em>
+            <em>Fashion Sense · on-device</em>
           </span>
         </button>
 
@@ -217,51 +223,63 @@ function TileIcon({ kind }: { kind: "diamond" | "spiral" | "box" }) {
   );
 }
 
+type DigitizeReading = DigitizeResult & {
+  colorName?: string;
+  confidence?: number;
+  alternatives?: { itemCategory?: string[]; materialComposition?: string[]; dominantHexCode?: string[] };
+};
+
 export function DigitizeFlow() {
   const { user } = useAuth();
   const { pop } = useAppNav();
   const { show } = useModal();
   const [preview, setPreview] = useState<string | null>(null);
-  const [result, setResult] = useState<DigitizeResult | null>(null);
-  const [url, setUrl] = useState<string>("");
+  const [result, setResult] = useState<DigitizeReading | null>(null);
   const [name, setName] = useState("");
+  const [nameTouched, setNameTouched] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [stub, setStub] = useState(false);
+  const [custom, setCustom] = useState(false);
+  // Text-only shop link (colour name + fabric + category). No image involved.
+  const url = useMemo(
+    () => (result ? lensSearchUrl(result.itemCategory, result.dominantHexCode, result.materialComposition) : ""),
+    [result],
+  );
+
+  function patch(next: Partial<DigitizeReading>) {
+    if (!result) return;
+    const merged = { ...result, ...next };
+    setResult(merged);
+    if (!nameTouched) setName(defaultName(merged));
+  }
 
   async function analyze(file: File) {
     setBusy(true);
     setResult(null);
+    setCustom(false);
+    setNameTouched(false);
     try {
       const image = await compressImage(file);
       setPreview(image);
+      // Genesis reads the pixels in this page — the photo is never uploaded.
       const dig = await apiFetch("/api/gemini/digitize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ imageBase64: image, mimeType: file.type }),
       }).then((r) => r.json());
       if (dig.error && !dig.dominantHexCode) throw new Error(dig.error);
-      const next = {
+      const next: DigitizeReading = {
         dominantHexCode: dig.dominantHexCode,
         materialComposition: dig.materialComposition,
         itemCategory: dig.itemCategory,
+        colorName: dig.colorName,
+        confidence: dig.confidence,
+        alternatives: dig.alternatives,
       };
       setResult(next);
-      setStub(Boolean(dig.stub));
-      setName(dig.itemCategory || "Garment");
-      const lens = await apiFetch("/api/lens", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemCategory: next.itemCategory,
-          dominantHexCode: next.dominantHexCode,
-          materialComposition: next.materialComposition,
-          imageBase64: image,
-        }),
-      }).then((r) => r.json());
-      setUrl(lens.sourcingUrl);
+      setName(defaultName(next));
     } catch (err) {
       await show({
-        title: "Digitize failed",
+        title: "Fashion Sense couldn't read that",
         message: err instanceof Error ? err.message : "Try another photograph of a single garment.",
         variant: "error",
       });
@@ -274,20 +292,23 @@ export function DigitizeFlow() {
     if (!user || !preview || !result) return;
     if (!/^#?[0-9a-fA-F]{6}$/.test(result.dominantHexCode.trim())) {
       await show({
-        title: "Hex needed",
-        message: "dominantHexCode must be a six-digit hex, e.g. #3A3A3C.",
+        title: "Colour needed",
+        message: "Pick a colour chip, or type a six-digit hex like #3A3A3C.",
         variant: "error",
       });
       return;
     }
-    const hex = result.dominantHexCode.startsWith("#")
+    const hex = (result.dominantHexCode.startsWith("#")
       ? result.dominantHexCode
-      : `#${result.dominantHexCode}`;
+      : `#${result.dominantHexCode}`
+    ).toUpperCase();
     const id = uid("closet");
+    // Bundled app: the photo goes to on-device storage; only a ref is saved.
+    const imageUrl = await storeClosetPhoto(preview);
     await getDataLayer().setDoc(paths.closetItem(user.uid, id), {
       id,
       userId: user.uid,
-      imageUrl: preview,
+      imageUrl,
       name: name || result.itemCategory,
       dominantHexCode: hex,
       materialComposition: result.materialComposition,
@@ -297,20 +318,22 @@ export function DigitizeFlow() {
     });
     await show({
       title: "Filed in the closet",
-      message: stub
-        ? "Saved with a simulated analysis (no Gemini key). Add GEMINI_API_KEY for live Fashion Sense."
-        : "Color, cloth, and sourcing are on the private rack.",
+      message: "Colour, cloth and a shop search are on your private rack. The photo stays on this phone.",
       variant: "success",
     });
     pop();
   }
 
+  const alts = result?.alternatives ?? {};
+
   return (
     <Full>
       <Top onClose={pop} title="Digitize Item" />
       <div className="px-5 pb-8">
-        <p className="text-sm text-[var(--text-muted)]">
-          Isolate one garment. Camera or library — then edit the Fashion Sense JSON before it files.
+        <GenesisBadge />
+        <p className="mt-2 text-sm text-[var(--text-muted)]">
+          Isolate one garment on a plain backdrop. Genesis reads the colour from the photo, guesses the cloth and
+          category — tap to fix anything before it files.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2">
           <label className="flex cursor-pointer items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl">
@@ -338,7 +361,8 @@ export function DigitizeFlow() {
             type="button"
             className="mt-2 w-full rounded-2xl border border-dashed border-[var(--line)] py-2.5 text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]"
             onClick={async () => {
-              const res = await fetch("/looks/avery.jpg");
+              // bundled sample asset, served from the app itself
+              const res = await fetch("/looks/closet-tee.jpg");
               const blob = await res.blob();
               await analyze(new File([blob], "sample.jpg", { type: blob.type || "image/jpeg" }));
             }}
@@ -357,51 +381,83 @@ export function DigitizeFlow() {
         </div>
         {busy && (
           <p className="mt-4 text-center text-sm text-[var(--accent-gold)]">
-            Fashion Sense is reading hue, hand, and category…
+            Fashion Sense is reading the cloth…
           </p>
         )}
         {result && (
-          <div className="glass-pane mt-5 space-y-3 rounded-[24px] p-4">
-            <p className="text-[10px] uppercase tracking-[0.24em] text-[var(--text-muted)]">
-              Returned JSON · editable
-            </p>
+          <div className="glass-pane mt-5 space-y-4 rounded-[24px] p-4">
+            <GenesisGuessHeader confidence={result.confidence} />
             <div className="flex items-center gap-3">
               <span
-                className="h-12 w-12 rounded-full border border-white/20 shadow-inner"
+                className="h-12 w-12 shrink-0 rounded-full border border-white/20 shadow-inner"
                 style={{ background: result.dominantHexCode }}
               />
-              <div className="flex-1">
-                <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                  dominantHexCode
+              <div className="min-w-0">
+                <p className="text-base">
+                  {colorName(result.dominantHexCode)} {result.materialComposition.toLowerCase()}{" "}
+                  {result.itemCategory.toLowerCase()}
                 </p>
-                <Input
-                  value={result.dominantHexCode}
-                  onChange={(e) =>
-                    setResult({ ...result, dominantHexCode: e.target.value })
-                  }
-                />
+                <p className="font-mono text-[11px] text-[var(--text-muted)]">{result.dominantHexCode}</p>
               </div>
             </div>
-            <label className="block text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
-              materialComposition
-              <Input
-                className="mt-1"
-                value={result.materialComposition}
-                onChange={(e) =>
-                  setResult({ ...result, materialComposition: e.target.value })
-                }
-              />
-            </label>
-            <label className="block text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
-              itemCategory
-              <Input
-                className="mt-1"
-                value={result.itemCategory}
-                onChange={(e) => setResult({ ...result, itemCategory: e.target.value })}
-              />
-            </label>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name in closet" />
-            <p className="break-all text-[11px] text-[var(--accent-teal)]">{url}</p>
+            <GenesisChips
+              label="Colour"
+              swatch
+              value={result.dominantHexCode}
+              options={alts.dominantHexCode ?? []}
+              onPick={(v) => patch({ dominantHexCode: v })}
+            />
+            <GenesisChips
+              label="Category"
+              value={result.itemCategory}
+              options={[...(alts.itemCategory ?? []), ...GENESIS_CATEGORIES]}
+              onPick={(v) => patch({ itemCategory: v })}
+            />
+            <GenesisChips
+              label="Fabric"
+              value={result.materialComposition}
+              options={[...(alts.materialComposition ?? []), ...GENESIS_MATERIALS]}
+              onPick={(v) => patch({ materialComposition: v })}
+            />
+            <button
+              type="button"
+              className="text-[11px] uppercase tracking-[0.18em] text-[var(--text-muted)] underline-offset-4 hover:underline"
+              onClick={() => setCustom((v) => !v)}
+            >
+              {custom ? "Hide custom fields" : "Not listed? Type it"}
+            </button>
+            {custom && (
+              <div className="space-y-2">
+                <Input
+                  aria-label="Hex colour"
+                  value={result.dominantHexCode}
+                  onChange={(e) => patch({ dominantHexCode: e.target.value })}
+                />
+                <Input
+                  aria-label="Category"
+                  value={result.itemCategory}
+                  onChange={(e) => patch({ itemCategory: e.target.value })}
+                />
+                <Input
+                  aria-label="Fabric"
+                  value={result.materialComposition}
+                  onChange={(e) => patch({ materialComposition: e.target.value })}
+                />
+              </div>
+            )}
+            <Input
+              value={name}
+              onChange={(e) => {
+                setNameTouched(true);
+                setName(e.target.value);
+              }}
+              placeholder="Name in closet"
+            />
+            {url && (
+              <p className="break-all text-[11px] text-[var(--accent-teal)]">
+                Shop similar (text search): {url}
+              </p>
+            )}
             <Button className="w-full" onClick={() => void save()}>
               Save to Digital Closet
             </Button>
@@ -410,6 +466,11 @@ export function DigitizeFlow() {
       </div>
     </Full>
   );
+}
+
+function defaultName(r: DigitizeResult) {
+  if (!/^#?[0-9a-fA-F]{6}$/.test(r.dominantHexCode.trim())) return r.itemCategory || "Garment";
+  return `${colorName(r.dominantHexCode)} ${(r.itemCategory || "garment").toLowerCase()}`;
 }
 
 export function NewPostFlow() {
@@ -431,6 +492,10 @@ export function NewPostFlow() {
     const item = closet.find((c) => c.id === itemId);
     const hashtags = [...caption.matchAll(/#(\w+)/g)].map((m) => m[1].toLowerCase());
     const id = uid("post");
+    // Fashion Sense reads the look's colours on-device so Aura / Alchemy have
+    // a real lookHex even when no closet piece is tagged.
+    const scan = item ? [] : await scanImageColors(image, 5).catch(() => []);
+    const scanDominant = dominantOf(scan);
     await getDataLayer().setDoc(paths.post(id), {
       id,
       userId: user.uid,
@@ -440,7 +505,8 @@ export function NewPostFlow() {
       likes: [],
       comments: [],
       createdAt: Date.now(),
-      lookHex: item?.dominantHexCode,
+      lookHex: item?.dominantHexCode ?? scanDominant?.hex,
+      ...(scan.length ? { scanHexes: scan.map((c) => c.hex) } : {}),
       lookMaterial: item?.materialComposition,
       lookCategory: item?.itemCategory,
       ...(item
@@ -538,8 +604,7 @@ export function NewPostFlow() {
               onClick={() => setItemId(c.id)}
               className={`w-20 shrink-0 overflow-hidden rounded-2xl border ${itemId === c.id ? "border-[var(--accent-gold)]" : "border-[var(--line)]"}`}
             >
-              { }
-              <img src={c.imageUrl} alt={c.name} className="aspect-square w-full object-cover" />
+              <FashionImg src={c.imageUrl} alt={c.name} className="aspect-square w-full" />
             </button>
           ))}
         </div>

@@ -10,6 +10,7 @@ import { MagSpinner } from "@/components/Avatar";
 import { useAuth } from "@/contexts/auth-context";
 import { useLiveCollection } from "@/hooks/use-collection";
 import { closetAlchemyLook, localAlchemy } from "@/lib/fashion-engine";
+import { GENESIS_LOCKUP, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
 import { paths } from "@/lib/paths";
 import type { AlchemyResult, ClosetItem, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -67,7 +68,7 @@ export function AlchemySheet({
 
   const statusLine = useMemo(() => {
     if (phase === "running") {
-      return `Alchemy in progress — ${ANALYZE_STEPS[step].toLowerCase()}, silhouettes, occasion, season.`;
+      return `Fashion Sense is ${ANALYZE_STEPS[step].toLowerCase()}…`;
     }
     if (result) {
       const score = result.score ?? 0;
@@ -75,7 +76,7 @@ export function AlchemySheet({
       if (score >= 75) return "Strong editorial lock";
       return "Workable — refine the rack";
     }
-    return "Pick garments, then run Outfit Match AI.";
+    return "Pick garments, then let Fashion Sense match them.";
   }, [phase, step, result]);
 
   function toggle(id: string) {
@@ -133,8 +134,8 @@ export function AlchemySheet({
     <div className="alchemy-studio">
       <div className="flex items-center justify-between px-4 pt-4">
         <div>
-          <p className="text-[10px] uppercase tracking-[0.28em] text-white/45">
-            Unique feature · 02
+          <p className="text-[10px] uppercase tracking-[0.28em] text-[var(--accent-gold)]">
+            {GENESIS_LOCKUP}
           </p>
           <h2 className="text-lg tracking-tight">Closet Alchemy</h2>
         </div>
@@ -144,9 +145,10 @@ export function AlchemySheet({
       </div>
       <p className="px-5 pt-2 text-sm text-white/60">
         {post
-          ? "Look Thief maps their editorial onto pieces you already own."
-          : "Outfit Match AI. Pick garments, then the match engine reads fabric, silhouette, occasion, and season."}
+          ? "Genesis maps their look onto pieces you already own."
+          : "Pick garments — Genesis reads fabric, silhouette, occasion and season to build the look."}
       </p>
+      <p className="px-5 pt-1 text-[10px] uppercase tracking-[0.2em] text-white/40">{GENESIS_PRIVACY_LINE}</p>
 
       {!post && (
         <>
@@ -194,7 +196,7 @@ export function AlchemySheet({
           </p>
           {closet.length === 0 ? (
             <p className="mt-3 text-sm text-white/50">
-              Digitize a piece from Create before running Outfit Match AI.
+              Digitize a piece from Create so Fashion Sense has something to match.
             </p>
           ) : (
             <div className="alchemy-rack">
@@ -230,7 +232,7 @@ export function AlchemySheet({
             disabled={picked.length === 0 || phase === "running"}
             onClick={() => void runEngine()}
           >
-            Run match engine
+            Run Fashion Sense
           </Button>
         </section>
       )}
@@ -251,9 +253,9 @@ export function AlchemySheet({
             <div className="alchemy-engine">
               <span className="alchemy-pulse" aria-hidden />
               <div className="alchemy-engine-core">
-                {phase === "running" ? "Match" : "AI"}
+                {phase === "running" ? "Match" : "Genesis"}
               </div>
-              <p className="alchemy-engine-label">AI match engine</p>
+              <p className="alchemy-engine-label">Fashion Sense</p>
             </div>
             <div className="space-y-2">
               {suggested.slice(0, 3).map((c) => (
@@ -306,7 +308,7 @@ export function AlchemySheet({
             })}
             {result.gaps.length > 0 && (
               <div>
-                <p className="text-[11px] uppercase tracking-[0.22em] text-white/45">Gaps · Lens</p>
+                <p className="text-[11px] uppercase tracking-[0.22em] text-white/45">Gaps · shop similar</p>
                 <div className="mt-2 space-y-2">
                   {result.gaps.map((g) => (
                     <div key={g.role} className="rounded-2xl border border-white/10 p-3">
@@ -318,7 +320,7 @@ export function AlchemySheet({
                         className="mt-2"
                         onClick={() => window.open(g.sourcingUrl, "_blank", "noopener,noreferrer")}
                       >
-                        Simulated Lens
+                        Shop similar (text search)
                       </Button>
                     </div>
                   ))}

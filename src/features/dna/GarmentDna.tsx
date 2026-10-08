@@ -102,7 +102,7 @@ export function GarmentDnaScreen({ itemId, onClose }: { itemId: string; onClose:
           <Eyebrow>Paired well with</Eyebrow>
           {dna.pairedWith.length === 0 ? (
             <p className="mt-3 text-sm text-[var(--text-muted)]">
-              No saved Outfit Matches yet. Run MODE Engine and file the look.
+              No saved outfit matches yet. Run Fashion Sense and file the look.
             </p>
           ) : (
             <div className="mt-3 space-y-2">

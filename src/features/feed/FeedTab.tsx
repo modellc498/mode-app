@@ -11,7 +11,7 @@ import { ModeWordmark } from "@/components/ModeWordmark";
 import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
 import { editorialCopy } from "@/lib/editorial";
 import { PhotoSlot } from "@/components/PhotoSlot";
-import { computeAura } from "@/lib/fashion-engine";
+import { computeAura, withLookColor } from "@/lib/fashion-engine";
 import { likePost } from "@/lib/like-post";
 import { BottomSheet } from "@/components/BottomSheet";
 import { Button } from "@/components/ui/button";
@@ -509,8 +509,8 @@ export function FeedTab() {
       const id = auraId(post.id, user.uid);
       const existing = auras.find((a) => a.id === id);
       if (existing && Date.now() - existing.updatedAt < 60_000) continue;
-      const next = computeAura(post, closet, user.uid);
-      void getDataLayer().setDoc(paths.auraScore(id), next);
+      // Fill a missing lookHex from the photo on-device before scoring.
+      void withLookColor(post).then((p) => getDataLayer().setDoc(paths.auraScore(id), computeAura(p, closet, user.uid)));
     }
   }, [user, closet, feed, auras]);
 

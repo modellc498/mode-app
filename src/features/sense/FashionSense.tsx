@@ -1,6 +1,6 @@
 "use client";
 
-import { apiFetch } from "@/lib/api-local";
+import { apiFetch, lensSearchUrl } from "@/lib/api-local";
 
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -9,10 +9,23 @@ import { Button } from "@/components/ui/button";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
-import { extractPaletteFromImage, uniqueHexes } from "@/lib/color-scan";
+import { GenesisChips, GenesisGuessHeader } from "@/components/GenesisGuess";
+import { fallbackColors, scanImageColors, type ScanColor } from "@/lib/color-scan";
+import { GENESIS_LOCKUP, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
+import { colorName } from "@/lib/genesis/palette";
+import { GENESIS_CATEGORIES, GENESIS_MATERIALS } from "@/lib/genesis/digitize";
+import { storeClosetPhoto } from "@/lib/genesis/privacy";
 import { getDataLayer, dataMode } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
 import { compressImage, uid } from "@/lib/utils";
+
+type SenseReading = {
+  hex: string;
+  category: string;
+  material: string;
+  confidence?: number;
+  alternatives: { itemCategory?: string[]; materialComposition?: string[]; dominantHexCode?: string[] };
+};
 
 type SenseHit = {
   label: string;
@@ -38,7 +51,8 @@ export function FashionSense() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [live, setLive] = useState(false);
   const [frame, setFrame] = useState<string | null>(null);
-  const [hexes, setHexes] = useState<string[]>([]);
+  const [hexes, setHexes] = useState<ScanColor[]>([]);
+  const [reading, setReading] = useState<SenseReading | null>(null);
   const [hits, setHits] = useState<SenseHit[]>([]);
   const [status, setStatus] = useState("Ready the shutter");
   const [busy, setBusy] = useState(false);
@@ -92,56 +106,40 @@ export function FashionSense() {
   async function analyzeUrl(image: string) {
     setBusy(true);
     setFrame(image);
-    setStatus("Fashion Sense · scanning fabric intelligence…");
+    setStatus("Fashion Sense is reading the cloth…");
     setHits([]);
+    setReading(null);
     try {
-      const found = await extractPaletteFromImage(image);
-      let palette = uniqueHexes(found, 5);
-      const dig = await apiFetch("/api/gemini/digitize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: image, mimeType: "image/jpeg" }),
-      })
-        .then((r) => r.json())
-        .catch(() => ({}));
-      if (dig.dominantHexCode) {
-        palette = uniqueHexes([dig.dominantHexCode, ...palette], 5);
-      }
-      if (palette.length < 3) {
-        palette = uniqueHexes(["#1C1C1E", "#C4A574", "#F4EFE6", "#8A8070", ...palette], 5);
-      }
-      setHexes(palette);
-
-      const lens = await apiFetch("/api/lens", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          itemCategory: dig.itemCategory || "knit",
-          dominantHexCode: palette[0],
-          materialComposition: dig.materialComposition || "wool blend",
-          imageBase64: image,
-        }),
-      })
-        .then((r) => r.json())
-        .catch(() => ({}));
-
-      const category = dig.itemCategory || "Editorial knit";
-      const material = dig.materialComposition || "Wool blend";
-      setHits([
-        {
-          label: category,
-          hex: palette[0] || "#1C1C1E",
-          note: material,
-          url: lens.sourcingUrl || "https://www.matchesfashion.com",
-        },
-        {
-          label: "Near match",
-          hex: palette[1] || "#C4A574",
-          note: "Tone-adjacent piece on the rack",
-          url: "https://www.net-a-porter.com",
-        },
+      // Both reads run in this page on the photo's pixels — nothing is uploaded.
+      const [colors, dig] = await Promise.all([
+        scanImageColors(image, 5),
+        apiFetch("/api/gemini/digitize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageBase64: image, mimeType: "image/jpeg" }),
+        })
+          .then((r) => r.json())
+          .catch(() => ({})),
       ]);
-      setStatus(dig.stub ? "Demo reading · file or shop the sense" : "Reading complete");
+      let palette = colors;
+      if (dig.dominantHexCode && !palette.some((c) => c.hex === dig.dominantHexCode)) {
+        palette = [
+          { hex: dig.dominantHexCode, name: colorName(dig.dominantHexCode), share: 0, x: 50, y: 50 },
+          ...palette,
+        ].slice(0, 5);
+      }
+      if (palette.length < 3) palette = fallbackColors(palette.map((c) => c.hex));
+      setHexes(palette);
+      const next: SenseReading = {
+        hex: dig.dominantHexCode || palette[0]?.hex || "#3A3A3C",
+        category: dig.itemCategory || "Top",
+        material: dig.materialComposition || "Cotton jersey",
+        confidence: typeof dig.confidence === "number" ? dig.confidence : undefined,
+        alternatives: dig.alternatives ?? {},
+      };
+      setReading(next);
+      await refreshHits(next, palette);
+      setStatus("Reading complete · tap to fix anything Genesis got wrong");
     } catch {
       setStatus("Could not read this frame");
     } finally {
@@ -149,23 +147,66 @@ export function FashionSense() {
     }
   }
 
+  async function refreshHits(r: SenseReading, palette: ScanColor[] = hexes) {
+    // Text-only shop lookup: colour name, fabric and category. No image.
+    const lens = await apiFetch("/api/lens", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        itemCategory: r.category,
+        dominantHexCode: r.hex,
+        materialComposition: r.material,
+      }),
+    })
+      .then((res) => res.json())
+      .catch(() => ({}));
+    const second = palette.find((c) => c.hex !== r.hex);
+    setHits([
+      {
+        label: r.category,
+        hex: r.hex,
+        note: `${colorName(r.hex)} · ${r.material}`,
+        url: lens.sourcingUrl || lensSearchUrl(r.category, r.hex, r.material),
+      },
+      ...(second
+        ? [
+            {
+              label: "Near match",
+              hex: second.hex,
+              note: `${second.name} — the second colour in this frame`,
+              url: lensSearchUrl(r.category, second.hex, r.material),
+            },
+          ]
+        : []),
+    ]);
+  }
+
+  function fix(patch: Partial<SenseReading>) {
+    if (!reading) return;
+    const next = { ...reading, ...patch };
+    setReading(next);
+    void refreshHits(next);
+  }
+
   async function fileToCloset() {
-    if (!user || !frame || !hexes[0]) return;
+    if (!user || !frame || !reading) return;
     const id = uid("closet");
+    // Bundled app: photo kept in on-device storage; only a ref is written.
+    const imageUrl = await storeClosetPhoto(frame);
     await getDataLayer().setDoc(paths.closetItem(user.uid, id), {
       id,
       userId: user.uid,
-      imageUrl: frame,
-      name: hits[0]?.label || "Sensed piece",
-      dominantHexCode: hexes[0],
-      materialComposition: hits[0]?.note || "Sensed cloth",
-      itemCategory: hits[0]?.label || "Garment",
-      sourcingUrl: hits[0]?.url,
+      imageUrl,
+      name: `${colorName(reading.hex)} ${reading.category.toLowerCase()}`,
+      dominantHexCode: reading.hex,
+      materialComposition: reading.material,
+      itemCategory: reading.category,
+      sourcingUrl: hits[0]?.url || lensSearchUrl(reading.category, reading.hex, reading.material),
       createdAt: Date.now(),
     });
     await show({
       title: "Filed in the closet",
-      message: "Fashion Sense parked this reading on your rack.",
+      message: "Fashion Sense parked this reading on your rack. The photo stays on this phone.",
       variant: "success",
     });
     pop();
@@ -174,12 +215,12 @@ export function FashionSense() {
   return (
     <div className="sense-shell">
       <header className="sense-top">
-        <button type="button" className="sense-close" onClick={pop} aria-label="Close Fashion Sense">
+        <button type="button" className="sense-close" onClick={pop} aria-label="Close Genesis Fashion Sense">
           <X className="h-5 w-5" />
         </button>
         <div className="sense-brand">
           <ModeWordmark size="lg" variant="type" />
-          <p>Fashion Sense AI</p>
+          <p>{GENESIS_LOCKUP}</p>
         </div>
         <span />
       </header>
@@ -199,23 +240,52 @@ export function FashionSense() {
             <p>Engage the iris. Photograph a garment.</p>
           </div>
         )}
-        {hexes.map((hex, i) => {
-          const slot = HEX_SLOTS[i] ?? HEX_SLOTS[HEX_SLOTS.length - 1];
+        {hexes.map((c, i) => {
+          // Pin each colour where Genesis found it; preset slots only for fallbacks.
+          const slot = c.share > 0 ? { x: clampPct(c.x - 8), y: clampPct(c.y) } : HEX_SLOTS[i] ?? HEX_SLOTS[HEX_SLOTS.length - 1];
           return (
             <span
-              key={`${hex}-${i}`}
+              key={`${c.hex}-${i}`}
               className="sense-hex"
               style={{ left: `${slot.x}%`, top: `${slot.y}%` }}
             >
-              <i style={{ background: hex }} />
-              {hex}
+              <i style={{ background: c.hex }} />
+              {c.name}
             </span>
           );
         })}
-        {busy && <p className="sense-scan-copy">Fashion Sense scanning…</p>}
+        {busy && <p className="sense-scan-copy">Fashion Sense is reading the cloth…</p>}
       </div>
 
       <p className="sense-status">{status}</p>
+      <p className="sense-status" style={{ opacity: 0.6, fontSize: 11 }}>
+        {GENESIS_PRIVACY_LINE}
+      </p>
+
+      {reading && !live && (
+        <div className="glass-pane mt-3 space-y-3 rounded-[22px] p-4">
+          <GenesisGuessHeader confidence={reading.confidence} />
+          <GenesisChips
+            label="Colour"
+            swatch
+            value={reading.hex}
+            options={[...(reading.alternatives.dominantHexCode ?? []), ...hexes.map((c) => c.hex)]}
+            onPick={(v) => fix({ hex: v })}
+          />
+          <GenesisChips
+            label="Category"
+            value={reading.category}
+            options={[...(reading.alternatives.itemCategory ?? []), ...GENESIS_CATEGORIES]}
+            onPick={(v) => fix({ category: v })}
+          />
+          <GenesisChips
+            label="Fabric"
+            value={reading.material}
+            options={[...(reading.alternatives.materialComposition ?? []), ...GENESIS_MATERIALS]}
+            onPick={(v) => fix({ material: v })}
+          />
+        </div>
+      )}
 
       <div className="sense-actions">
         {!live && !frame && (
@@ -268,7 +338,7 @@ export function FashionSense() {
                 <p>{hit.note}</p>
               </div>
               <a href={hit.url} target="_blank" rel="noreferrer">
-                Shop sense
+                Shop similar
               </a>
             </li>
           ))}
@@ -288,4 +358,8 @@ export function FashionSense() {
       />
     </div>
   );
+}
+
+function clampPct(n: number) {
+  return Math.max(4, Math.min(82, n));
 }

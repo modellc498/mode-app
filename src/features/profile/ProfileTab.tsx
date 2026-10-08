@@ -47,6 +47,7 @@ import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
 import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
+import { GENESIS_LOCKUP, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
 import type {
   BannerStyle,
   ClimateEstimate,
@@ -340,7 +341,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
               <div className="col-span-2">
                 <EmptyState
                   title="Empty rack"
-                  body="Digitize a garment from Create. Outfit Match lives on each piece."
+                  body="Digitize a garment from Create. Fashion Sense outfit matching lives on each piece."
                 />
               </div>
             )}
@@ -699,7 +700,7 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
       setStub(Boolean(res.stub));
     } catch (err) {
       await show({
-        title: "Engine paused",
+        title: "Fashion Sense paused",
         message: err instanceof Error ? err.message : "Could not match an outfit.",
         variant: "error",
       });
@@ -780,7 +781,10 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
   return (
     <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pb-10">
       <div className="flex items-center justify-between px-4 py-3">
-        <h2 className="text-lg">MODE Engine</h2>
+        <div>
+          <p className="text-[10px] uppercase tracking-[0.22em] text-[var(--accent-gold)]">{GENESIS_LOCKUP}</p>
+          <h2 className="text-lg">Outfit match</h2>
+        </div>
         <button type="button" onClick={onClose} aria-label="Close">
           <ChevronLeft />
         </button>
@@ -867,13 +871,11 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
           </div>
         )}
         <Button className="mt-4 w-full" disabled={busy} onClick={() => void run()}>
-          {busy ? "Cross-referencing…" : "Generate scored looks"}
+          {busy ? "Fashion Sense is reading your rack…" : "Generate scored looks"}
         </Button>
-        {stub && (
-          <p className="mt-2 text-[11px] text-[var(--accent-gold)]">
-            Local color-theory fallback — add GEMINI_API_KEY for generative MODE.
-          </p>
-        )}
+        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
+          {stub ? "Genesis is using basic colour rules for this one." : GENESIS_PRIVACY_LINE}
+        </p>
         {result && (
           <div className="mt-6 space-y-4">
             <div className="flex items-end justify-between">

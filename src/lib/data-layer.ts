@@ -15,6 +15,7 @@ import {
 } from "firebase/firestore";
 import { getFirebase, isFirebaseConfigured } from "./firebase";
 import { getDemoDataLayer } from "./demo-backend";
+import { keepClosetPhotosLocal } from "./genesis/privacy";
 import type { Constraint, DataLayer, Doc } from "./data-types";
 import {
   DEMO_CLOSET,
@@ -140,14 +141,14 @@ function getFirebaseLayer(): DataLayer {
       );
     },
     async setDoc(docPath, data, merge = true) {
-      await fsSetDoc(doc(db, docPath), data, { merge });
+      await fsSetDoc(doc(db, docPath), await keepClosetPhotosLocal(docPath, data), { merge });
     },
     async addDoc(collectionPath, data) {
-      const ref = await fsAddDoc(collection(db, collectionPath), data);
+      const ref = await fsAddDoc(collection(db, collectionPath), await keepClosetPhotosLocal(`${collectionPath}/`, data));
       return ref.id;
     },
     async updateDoc(docPath, data) {
-      await fsUpdateDoc(doc(db, docPath), data);
+      await fsUpdateDoc(doc(db, docPath), await keepClosetPhotosLocal(docPath, data));
     },
     async deleteDoc(docPath) {
       await fsDeleteDoc(doc(db, docPath));

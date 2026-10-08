@@ -1,5 +1,17 @@
 import { scorePair } from "./color-theory";
-import { hexToRgb, rgbToHsl } from "./utils";
+import { scanImageColors } from "./color-scan";
+import { hexToLab, hueGap, lch } from "./genesis/color";
+import {
+  explainClash,
+  explainGap,
+  explainPairing,
+  explainRelation,
+  genesisAuraReasons,
+  relate,
+  suggestGapHex,
+} from "./genesis/explain";
+import { colorName, dominantOf } from "./genesis/palette";
+import { shopSearchUrl } from "./genesis/shop";
 import type {
   AlchemyResult,
   AuraPairing,
@@ -17,15 +29,17 @@ import type {
   WeaveIndex,
 } from "./types";
 
+/** Perceptual hue distance (LCh), 0–180. */
 function hueDist(a: number, b: number) {
-  const d = Math.abs(a - b) % 360;
-  return d > 180 ? 360 - d : d;
+  return hueGap(a, b);
 }
 
+/** Lightness 0–1, chroma-as-saturation 0–1 and LCh hue for a hex. */
 function hslOf(hex: string) {
-  const rgb = hexToRgb(hex);
-  if (!rgb) return null;
-  return rgbToHsl(rgb.r, rgb.g, rgb.b);
+  const lab = hexToLab(hex);
+  if (!lab) return null;
+  const { L, C, h } = lch(lab);
+  return { h, s: Math.min(1, C / 70), l: L / 100 };
 }
 
 function mat(s: string) {
@@ -73,10 +87,28 @@ export function lookFromPost(post: Post): {
   category: string;
 } {
   return {
-    hex: post.lookHex || "#3A3A3C",
+    hex: post.lookHex || post.scanHexes?.[0] || "#3A3A3C",
     material: post.lookMaterial || post.shoppable?.label || "wool",
     category: post.lookCategory || post.shoppable?.label || "look",
   };
+}
+
+const lookColorCache = new Map<string, string>();
+
+/**
+ * Fill `post.lookHex` from the photo itself when the post has none: scan
+ * hexes first, otherwise Genesis reads the image on-device (cached per post).
+ */
+export async function withLookColor(post: Post): Promise<Post> {
+  if (!post || post.lookHex) return post;
+  if (post.scanHexes?.[0]) return { ...post, lookHex: post.scanHexes[0] };
+  const cached = lookColorCache.get(post.id);
+  if (cached) return { ...post, lookHex: cached };
+  const colors = await scanImageColors(post.imageUrl, 5);
+  const dom = dominantOf(colors);
+  if (!dom) return post;
+  lookColorCache.set(post.id, dom.hex);
+  return { ...post, lookHex: dom.hex, scanHexes: colors.map((c) => c.hex) };
 }
 
 export function computeAura(
@@ -122,12 +154,13 @@ export function computeAura(
     name: r.item.name,
     imageUrl: r.item.imageUrl,
     hex: r.item.dominantHexCode,
-    reason:
-      r.hd < 28
-        ? `Analogous ${r.item.dominantHexCode} keeps their ${look.hex} silhouette in one key.`
-        : Math.abs(r.hd - 180) < 28
-          ? `Complementary ${r.item.dominantHexCode} finishes their ${look.material} with a clean opposite.`
-          : `${r.item.materialComposition} has affinity with their ${look.material}; the ${r.fam} role is missing on their page.`,
+    reason: explainPairing({
+      lookHex: look.hex,
+      lookMaterial: look.material,
+      itemHex: r.item.dominantHexCode,
+      itemMaterial: r.item.materialComposition,
+      role: r.fam !== categoryFamily(look.category) && r.fam !== "other" ? `${r.fam} role` : undefined,
+    }),
   }));
   const clash: AuraPairing[] = [...scored]
     .sort((a, b) => a.score - b.score)
@@ -138,22 +171,24 @@ export function computeAura(
       name: r.item.name,
       imageUrl: r.item.imageUrl,
       hex: r.item.dominantHexCode,
-      reason:
-        Math.abs(formality(r.item) - formality(lookProxy)) > 0.4
-          ? `Formality clash: your ${r.item.itemCategory.toLowerCase()} reads ${formality(r.item) > 0.6 ? "evening" : "day"}, their look does not.`
-          : `Hue ${r.item.dominantHexCode} sits in a muddy interval from their ${look.hex} — neither analog nor complement.`,
+      reason: explainClash({
+        itemHex: r.item.dominantHexCode,
+        lookHex: look.hex,
+        formalityGap: Math.abs(formality(r.item) - formality(lookProxy)),
+        itemCategory: r.item.itemCategory,
+      }),
     }));
   const top = sorted[0]?.score ?? 0.4;
   const avg = scored.length
     ? scored.reduce((a, r) => a + r.score, 0) / scored.length
     : 0.4;
   const score = Math.round((top * 0.62 + avg * 0.38) * 100);
-  const reasons = [
-    `Their page is keyed to ${look.hex} in ${look.material}.`,
-    complete[0]
-      ? `Your ${complete[0].name.toLowerCase()} is the strongest harmony (${score}).`
-      : "Digitize more pieces to refine the silhouette reading.",
-  ];
+  const reasons = genesisAuraReasons({
+    lookHex: look.hex,
+    lookMaterial: look.material,
+    score,
+    best: complete[0] ? { name: complete[0].name, hex: complete[0].hex } : undefined,
+  });
   return {
     id: `${post.id}__${viewerId}`,
     postId: post.id,
@@ -374,7 +409,9 @@ function rolesFor(items: ClosetItem[], anchors: ClosetItem[]): OutfitMatchResult
         : categoryFamily(item.itemCategory) === "outer"
           ? "Layer"
           : "Support",
-    reason: `${item.dominantHexCode} · ${item.materialComposition}`,
+    reason: anchors.some((a) => a.id === item.id) || !anchors[0]
+      ? `${colorName(item.dominantHexCode)} ${item.materialComposition.toLowerCase()} — the anchor.`
+      : explainRelation(item.dominantHexCode, anchors[0].dominantHexCode),
   }));
 }
 
@@ -416,7 +453,7 @@ export function localOutfitMatchAdvanced(
     return {
       score: Math.min(99, score),
       title: titles[strategy],
-      description: `${titles[strategy]} reading for “${look}”. Weave index ${weave.index}.`,
+      description: `${titles[strategy]} for “${look}”. Weave ${weave.index}.`,
       items: rolesFor(combo, anchors),
     };
   });
@@ -430,7 +467,7 @@ export function localOutfitMatchAdvanced(
     ? `${sonic.label} (${sonic.accessoryDensity} accessories). Accents ${sonic.accentHexes.join(" · ")}.`
     : undefined;
   return {
-    description: `For a ${look.toLowerCase()}, the engine keeps ${anchors.map((a) => a.name.toLowerCase()).join(" + ")} as the sentence. ${best.description} ${weave.note}`,
+    description: `For a ${look.toLowerCase()}, Genesis keeps ${anchors.map((a) => a.name.toLowerCase()).join(" + ")} as the sentence. ${best.description} ${weave.note}`,
     items: best.items,
     alternatives: alts,
     score: best.score,
@@ -534,19 +571,18 @@ export function localAlchemy(post: Post, closet: ClosetItem[]): AlchemyResult {
       items.push({
         id: cand.c.id,
         role: role,
-        reason: `Owned substitute for their ${look.category} ${role} — ${cand.c.dominantHexCode} against ${look.hex}.`,
+        reason: `Your stand-in for their ${roleWord(role)}. ${explainRelation(cand.c.dominantHexCode, look.hex)}`,
       });
     } else {
-      const q = encodeURIComponent(`${look.material} ${role} ${look.hex}`);
       gaps.push({
         role,
-        note: `No ${role} in your rack maps cleanly onto their ${look.category}.`,
-        sourcingUrl: `https://www.net-a-porter.com/en-us/shop/search?q=${q}`,
+        note: explainGap({ role: roleWord(role), lookHex: look.hex }),
+        sourcingUrl: shopSearchUrl({ category: ROLE_SHOP_WORD[role] ?? role, hex: look.hex, material: look.material }),
       });
     }
   }
   return {
-    description: `Look Thief mapped their ${look.hex} ${look.material} ${look.category} onto your closet. ${items.length} owned roles filled; ${gaps.length} still need Lens.`,
+    description: `Fashion Sense mapped their ${colorName(look.hex).toLowerCase()} ${look.material.toLowerCase()} ${look.category.toLowerCase()} onto your closet. ${items.length} role${items.length === 1 ? "" : "s"} filled from what you own; ${gaps.length} open${gaps.length ? " — shop links below are text searches" : ""}.`,
     items,
     gaps,
     score: Math.round(
@@ -554,6 +590,18 @@ export function localAlchemy(post: Post, closet: ClosetItem[]): AlchemyResult {
     ),
   };
 }
+
+const ROLE_SHOP_WORD: Record<string, string> = {
+  top: "top",
+  bottom: "trousers",
+  dress: "dress",
+  shoe: "shoes",
+  access: "bag",
+  outer: "coat",
+};
+
+const ROLE_WORD: Record<string, string> = { access: "accessory", outer: "layer", shoe: "shoe", top: "top", bottom: "bottom", dress: "dress" };
+const roleWord = (role: string) => ROLE_WORD[role] ?? role;
 
 const OCCASION_HINTS: Record<string, string[]> = {
   evening: ["silk", "heel", "column", "patent", "satin", "evening"],
@@ -597,7 +645,7 @@ export function closetAlchemyLook(
     items.push({
       id: piece.id,
       role,
-      reason: `Picked ${piece.name} — ${piece.materialComposition} locked as ${role} for ${occasion} / ${season}.`,
+      reason: `You picked ${piece.name} — locked as the ${roleWord(role)} for ${occasion} / ${season}.`,
     });
   }
 
@@ -616,13 +664,17 @@ export function closetAlchemyLook(
       items.push({
         id: cand.c.id,
         role,
-        reason: `${cand.c.materialComposition} reads as ${role} for ${occasion} / ${season} — ${cand.c.dominantHexCode}.`,
+        reason: `${colorName(cand.c.dominantHexCode)} ${cand.c.materialComposition.toLowerCase()} reads as the ${roleWord(role)} for ${occasion} / ${season}.`,
       });
     } else if (role !== "outer") {
+      const chosen = items
+        .map((row) => closet.find((c) => c.id === row.id)?.dominantHexCode)
+        .filter((h): h is string => Boolean(h));
+      const gapHex = suggestGapHex(chosen);
       gaps.push({
         role,
-        note: `No ${role} on the rack maps cleanly onto a ${occasion} ${season} silhouette.`,
-        sourcingUrl: lensUrl(role, "#1C1C1E", occasion),
+        note: explainGap({ role: roleWord(role), lookHex: gapHex, occasion }),
+        sourcingUrl: shopSearchUrl({ category: ROLE_SHOP_WORD[role] ?? role, hex: gapHex }),
       });
     }
   }
@@ -649,8 +701,8 @@ export function closetAlchemyLook(
 
   return {
     description: locked.length
-      ? `Outfit Match AI read ${locked.length} picked garment${locked.length === 1 ? "" : "s"} against fabric, silhouette, ${occasion}, and ${season}. ${filled} roles locked; ${gaps.length} still open.`
-      : `Closet Alchemy cross-referenced fabric, silhouette, occasion, and season for ${occasion} / ${season}. ${filled} owned roles locked; ${gaps.length} still open.`,
+      ? `Fashion Sense read ${locked.length} picked garment${locked.length === 1 ? "" : "s"} against fabric, silhouette, ${occasion} and ${season}. ${filled} roles locked; ${gaps.length} still open.`
+      : `Fashion Sense cross-referenced fabric, silhouette, occasion and season for ${occasion} / ${season}. ${filled} owned roles locked; ${gaps.length} still open.`,
     items,
     gaps,
     score,
@@ -686,17 +738,16 @@ export function detectConflicts(
       const a = hslOf(items[i].dominantHexCode);
       const b = hslOf(items[j].dominantHexCode);
       if (!a || !b) continue;
-      const hd = hueDist(a.h, b.h);
       const sat = a.s > 0.35 && b.s > 0.35;
-      const muddy = sat && hd > 40 && hd < 140 && Math.abs(hd - 120) > 18 && Math.abs(hd - 180) > 22;
+      const muddy = sat && relate(items[i].dominantHexCode, items[j].dominantHexCode).kind === "restless";
       if (muddy) {
         findings.push({
           id: `color-${items[i].id}-${items[j].id}`,
           severity: "mid",
           kind: "color",
           title: "Color dissonance",
-          detail: `${items[i].dominantHexCode} against ${items[j].dominantHexCode} sits in a restless interval.`,
-          soften: `Shift one piece toward a neutral (#1C1C1E or #F5F0E8) or a true complement.`,
+          detail: explainRelation(items[i].dominantHexCode, items[j].dominantHexCode),
+          soften: `Shift one piece toward a neutral (ink or ivory) or a true complement.`,
         });
       }
     }
@@ -762,7 +813,7 @@ export function softenOutfit(
   return next;
 }
 
+/** Text-only shop search (colour name + fabric + role). No image is sent. */
 export function lensUrl(role: string, hex: string, material: string) {
-  const q = encodeURIComponent(`${role} ${material} ${hex}`);
-  return `https://www.net-a-porter.com/en-us/shop/search?q=${q}`;
+  return shopSearchUrl({ category: ROLE_SHOP_WORD[role] ?? role, hex, material });
 }
