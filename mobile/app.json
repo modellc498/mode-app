@@ -54,6 +54,15 @@
     },
     "plugins": [
       [
+        "expo-camera",
+        {
+          "cameraPermission": "MODE uses the camera to capture stories and digitize garments.",
+          "microphonePermission": "MODE uses the microphone when you record story clips.",
+          "recordAudioAndroid": true
+        }
+      ],
+      "expo-iap",
+      [
         "expo-splash-screen",
         {
           "backgroundColor": "#0B0B0C",

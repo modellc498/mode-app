@@ -43,7 +43,7 @@ export function LoginScreen() {
       <div className="login-folio">
         <header className="login-folio-mast">
           <p className="login-kicker">Vol. I · The House</p>
-          <ModeWordmark size="lg" />
+          <ModeWordmark size="lg" variant="type" />
           <p className="login-deck">
             A private atelier for dressing, digitizing, and discovering.
           </p>

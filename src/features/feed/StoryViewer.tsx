@@ -1,19 +1,22 @@
 "use client";
 
-import { Heart, Minimize2, Send, Volume2, VolumeX, X } from "lucide-react";
+import { Bookmark, ChevronDown, Heart, Maximize2, MessageCircle, Send, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Avatar } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
+import { VerifiedMark } from "@/components/VerifiedMark";
+import { entitledBadge } from "@/lib/verification";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection } from "@/hooks/use-collection";
+import { useResolvedSrc } from "@/hooks/use-resolved-src";
 import { useStoryClock } from "@/hooks/use-story-clock";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
 import { clockOffset, reportClockDuration, startClock } from "@/lib/story-sync";
+import { storyLook } from "@/lib/editorial";
 import { threadIdFor, uid } from "@/lib/utils";
 import type { Story, UserProfile } from "@/lib/types";
 
@@ -63,28 +66,30 @@ function StoryMedia({
   fit?: "cover" | "contain";
 }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const src = useResolvedSrc(story.mediaType === "video" ? story.mediaUrl : story.mediaUrl);
   useEffect(() => {
     const node = ref.current;
-    if (!node || story.mediaType !== "video") return;
+    if (!node || !src || story.mediaType !== "video") return;
     const apply = () => {
       if (clock) void reportClockDuration(clock, (node.duration || 0) * 1000);
       if (seekMs != null && node.duration > 0) {
         const t = Math.min(seekMs / 1000, Math.max(0, node.duration - 0.05));
         if (Math.abs(node.currentTime - t) > 0.25) node.currentTime = t;
       }
+      node.muted = Boolean(muted);
       void node.play().catch(() => undefined);
     };
     apply();
     node.addEventListener("loadedmetadata", apply);
     return () => node.removeEventListener("loadedmetadata", apply);
-  }, [story.id, seekMs, clock, story.mediaType]);
+  }, [story.id, seekMs, clock, story.mediaType, muted, src]);
 
   if (story.mediaType === "video") {
     return (
       <video
         ref={ref}
         key={story.id}
-        src={story.mediaUrl}
+        src={src}
         className={fit === "contain" ? "h-full w-full object-contain" : "h-full w-full object-cover"}
         autoPlay
         playsInline
@@ -95,7 +100,7 @@ function StoryMedia({
   }
   return (
     <FashionImg
-      src={story.mediaUrl}
+      src={src}
       alt=""
       className={fit === "contain" ? "h-full w-full object-contain" : "h-full w-full"}
     />
@@ -128,7 +133,10 @@ export function StoryViewer({
   const [storyIndex, setStoryIndex] = useState(0);
   const [flip, setFlip] = useState<"idle" | "next" | "prev">("idle");
   const [reply, setReply] = useState("");
-  const [muted, setMuted] = useState(true);
+  const [replyOpen, setReplyOpen] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [liked, setLiked] = useState(false);
+  const [muted, setMuted] = useState(false);
   const startX = useRef<number | null>(null);
   const startY = useRef<number | null>(null);
   const flipping = useRef(false);
@@ -232,6 +240,12 @@ export function StoryViewer({
   }, [banner]);
 
   useEffect(() => {
+    setLiked(false);
+    setReplyOpen(false);
+    setReply("");
+  }, [current?.id]);
+
+  useEffect(() => {
     if (!current || current.mediaType === "video") return;
     const t = setTimeout(() => go(1), 4200);
     return () => clearTimeout(t);
@@ -284,21 +298,18 @@ export function StoryViewer({
   }
 
   async function heart() {
-    if (!user || !current || current.userId === user.uid) return;
+    if (!user || !current || liked) return;
+    setLiked(true);
+    if (current.userId === user.uid) return;
     await getDataLayer().addDoc(paths.notifications(current.userId), {
       type: "story_reaction",
       fromUserId: user.uid,
       fromName: profile?.displayName || "Someone",
       fromPhoto: profile?.photoURL || "/mode-mark.png",
-      text: "reacted ♥ to your story",
+      text: "liked your story",
       storyId: current.id,
       createdAt: Date.now(),
       read: false,
-    });
-    await show({
-      title: "Heart sent",
-      message: "They’ll see it in notifications — not as a public like.",
-      variant: "success",
     });
   }
 
@@ -320,11 +331,14 @@ export function StoryViewer({
     const bannerNode = (
       <div
         className="story-banner-shell"
+        data-story-id={current.id}
+        data-presentation="banner"
         onPointerDown={(e) => {
           startX.current = e.clientX;
           startY.current = e.clientY;
         }}
         onPointerUp={(e) => {
+          if ((e.target as HTMLElement).closest("button, form, input")) return;
           if (startX.current == null || startY.current == null) return;
           const dx = e.clientX - startX.current;
           const dy = e.clientY - startY.current;
@@ -337,25 +351,130 @@ export function StoryViewer({
             return;
           }
           if (absX < 14 && absY < 14) {
-            onExpand?.();
+            const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+            go(e.clientX - rect.left < rect.width / 2 ? -1 : 1);
             return;
           }
-          const scroller = document.querySelector(".mode-scroll");
+          const scroller = document.querySelector(".mode-face.is-on") || document.querySelector(".mode-scroll");
           const top = scroller instanceof HTMLElement ? scroller.scrollTop : 0;
           const atTop = top <= 8;
           if (atTop && dy > 56) onClose();
           else if (atTop && dy < -56) onExpand?.();
         }}
       >
+        <div className="story-banner-ticks" aria-hidden>
+          {list.map((s, i) => (
+            <span key={s.id}>
+              <i style={{ width: i < storyIndex ? "100%" : i === storyIndex ? "70%" : "0%" }} />
+            </span>
+          ))}
+        </div>
         <div className="story-banner-stage">
           <StoryMedia
             story={current}
-            muted
+            muted={false}
             seekMs={seekMs}
             clock={clock}
             onEnded={() => go(1)}
             fit="cover"
           />
+        </div>
+        <button
+          type="button"
+          className="story-half is-left"
+          aria-label="Previous story"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            go(-1);
+          }}
+        />
+        <button
+          type="button"
+          className="story-half is-right"
+          aria-label="Next story"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            go(1);
+          }}
+        />
+        {replyOpen && (
+          <form
+            className="story-banner-reply"
+            onPointerDown={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              void sendReply();
+            }}
+          >
+            <Input
+              aria-label="Comment"
+              className="border-white/20 bg-black/50 text-white placeholder:text-white/50"
+              placeholder="Comment…"
+              value={reply}
+              onChange={(e) => setReply(e.target.value)}
+            />
+            <button type="submit" aria-label="Send comment">
+              <Send />
+            </button>
+          </form>
+        )}
+        <div className="story-banner-chrome">
+          <div className="story-banner-copy">
+            <strong className="name-with-mark">
+              <span className="name-with-mark-text">{author?.displayName || "House"}</span>
+              <VerifiedMark badge={entitledBadge(author)} />
+            </strong>
+            <em>Story playing · tap to expand</em>
+          </div>
+          <button
+            type="button"
+            aria-label="Like story"
+            aria-pressed={liked}
+            className={liked ? "is-on" : undefined}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              void heart();
+            }}
+          >
+            <Heart fill={liked ? "currentColor" : "none"} />
+          </button>
+          <button
+            type="button"
+            aria-label="Comment"
+            aria-pressed={replyOpen}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setReplyOpen((v) => !v);
+            }}
+          >
+            <MessageCircle />
+          </button>
+          <button
+            type="button"
+            aria-label="Expand story"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onExpand?.();
+            }}
+          >
+            <Maximize2 />
+          </button>
+          <button
+            type="button"
+            aria-label="Close banner"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+          >
+            <X />
+          </button>
         </div>
         <button type="button" className="sr-only" onClick={onExpand}>
           Expand story
@@ -370,18 +489,25 @@ export function StoryViewer({
   }
 
   return (
-    <div className="story-watch-shell">
+    <div className="story-watch-shell" data-story-id={current.id} data-presentation="full">
       <div
         className={`magazine-stage relative h-full w-full ${
           flip === "next" ? "flip-next" : flip === "prev" ? "flip-prev" : ""
         }`}
         onPointerDown={(e) => {
           startX.current = e.clientX;
+          startY.current = e.clientY;
         }}
         onPointerUp={(e) => {
-          if (startX.current == null) return;
+          if (startX.current == null || startY.current == null) return;
           const dx = e.clientX - startX.current;
+          const dy = e.clientY - startY.current;
           startX.current = null;
+          startY.current = null;
+          if (dy > 70 && dy > Math.abs(dx)) {
+            onCollapse?.();
+            return;
+          }
           if (dx < -50) go(1);
           else if (dx > 50) go(-1);
         }}
@@ -405,79 +531,102 @@ export function StoryViewer({
           <div className="page-curl" />
           <div className="page-spine" />
           <div className="page-corner" />
-          <div className="absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-black/70 to-transparent" />
-          <div className="absolute left-0 right-0 top-0 flex gap-1 px-3 pt-3">
+          <div className="look-scrim" />
+          <div className="look-ticks">
             {list.map((s, i) => (
-              <span
-                key={s.id}
-                className="h-[2px] flex-1 overflow-hidden rounded-full bg-white/30"
-              >
-                <span
-                  className="block h-full bg-white"
-                  style={{ width: i < storyIndex ? "100%" : i === storyIndex ? "70%" : "0%" }}
-                />
+              <span key={s.id} className="look-tick">
+                <i style={{ width: i < storyIndex ? "100%" : i === storyIndex ? "70%" : "0%" }} />
               </span>
             ))}
           </div>
-          <div className="absolute left-3 right-3 top-7 flex items-center gap-2 text-white">
-            <Avatar src={author?.photoURL} name={author?.displayName || ""} size={32} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm">{author?.displayName}</p>
-              <p className="text-[10px] uppercase tracking-[0.16em] text-white/50">
-                Watch mode
-              </p>
-            </div>
+          <div className="look-top-tools">
             {current.mediaType === "video" && (
               <button
                 type="button"
                 onClick={() => setMuted((m) => !m)}
-                className="rounded-full p-1"
                 aria-label={muted ? "Unmute" : "Mute"}
               >
-                {muted ? <VolumeX className="h-5 w-5" /> : <Volume2 className="h-5 w-5" />}
+                {muted ? <VolumeX /> : <Volume2 />}
               </button>
             )}
             <button
               type="button"
+              aria-label="Banner mode"
               onClick={(e) => {
                 e.stopPropagation();
                 onCollapse?.();
               }}
-              aria-label="Banner mode"
-              className="relative z-20 rounded-full p-2"
             >
-              <Minimize2 className="h-5 w-5" />
+              <ChevronDown strokeWidth={1.6} />
             </button>
-            <button type="button" onClick={onClose} aria-label="Close">
-              <X />
+            <button type="button" className="look-exit" onClick={onClose}>
+              <X strokeWidth={1.6} /> Exit
             </button>
           </div>
-          <button
-            type="button"
-            className="absolute inset-y-24 left-0 w-1/3"
-            onClick={() => go(-1)}
-            aria-label="Previous"
-          />
-          <button
-            type="button"
-            className="absolute inset-y-24 right-0 w-1/3"
-            onClick={() => go(1)}
-            aria-label="Next"
-          />
-          <div className="absolute inset-x-0 bottom-0 flex items-center gap-2 bg-gradient-to-t from-black/80 to-transparent p-4 pb-[max(16px,env(safe-area-inset-bottom))]">
-            <Input
-              className="border-white/20 bg-white/10 text-white placeholder:text-white/50"
-              placeholder="Reply…"
-              value={reply}
-              onChange={(e) => setReply(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && void sendReply()}
-            />
-            <button type="button" onClick={() => void sendReply()} className="text-white" aria-label="Send reply">
-              <Send className="h-5 w-5" />
-            </button>
-            <button type="button" onClick={() => void heart()} className="text-white" aria-label="Heart">
-              <Heart className="h-5 w-5" />
-            </button>
+          <button type="button" className="story-half is-left" aria-label="Previous story" onClick={() => go(-1)} />
+          <button type="button" className="story-half is-right" aria-label="Next story" onClick={() => go(1)} />
+          <div className="look-dock">
+            <div className="look-actions">
+              <button
+                type="button"
+                aria-label="Like story"
+                aria-pressed={liked}
+                className={liked ? "is-on" : undefined}
+                onClick={() => void heart()}
+              >
+                <Heart fill={liked ? "currentColor" : "none"} />
+                Like
+              </button>
+              <button
+                type="button"
+                aria-label="Comment"
+                aria-pressed={replyOpen}
+                onClick={() => setReplyOpen((v) => !v)}
+              >
+                <MessageCircle />
+                Comment
+              </button>
+            </div>
+            {replyOpen && (
+              <form
+                className="look-reply"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void sendReply();
+                }}
+              >
+                <Input
+                  className="border-white/20 bg-white/10 text-white placeholder:text-white/50"
+                  placeholder="Reply…"
+                  value={reply}
+                  onChange={(e) => setReply(e.target.value)}
+                />
+                <button type="submit" aria-label="Send reply">
+                  <Send />
+                </button>
+                <button type="button" aria-label="Heart" onClick={() => void heart()}>
+                  <Heart />
+                </button>
+              </form>
+            )}
+            <div className="look-caption">
+              <span className="look-kicker">LOOK</span>
+              <span className="look-num">
+                {storyLook(current.id, storyIndex, author?.displayName || "Look").num}
+              </span>
+              <button type="button" className="look-titles" onClick={() => setReplyOpen((v) => !v)}>
+                <strong>{storyLook(current.id, storyIndex, author?.displayName || "Look").title}</strong>
+                <em>{storyLook(current.id, storyIndex, author?.displayName || "Look").dek}</em>
+              </button>
+              <button
+                type="button"
+                className={saved ? "look-save is-on" : "look-save"}
+                aria-label="Save look"
+                onClick={() => setSaved((v) => !v)}
+              >
+                <Bookmark fill={saved ? "currentColor" : "none"} />
+              </button>
+            </div>
           </div>
         </div>
       </div>

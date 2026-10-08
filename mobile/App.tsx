@@ -1,3 +1,4 @@
+import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
 import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -7,11 +8,14 @@ import {
   SafeAreaView,
   StyleSheet,
   Text,
+  Vibration,
   View,
 } from "react-native";
 import { WebView } from "react-native-webview";
 
 import { getModeUrl, isLoopbackModeUrl } from "./src/modeUrl";
+import { NativeLens, type LensCapture, type LensCommand } from "./src/NativeLens";
+import { runVerificationIap, startVerificationIap } from "./src/verificationIap";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -23,6 +27,10 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  const [lensOn, setLensOn] = useState(false);
+  const [lensFacing, setLensFacing] = useState<"back" | "front">("back");
+  const [lensCommand, setLensCommand] = useState<LensCommand | null>(null);
+  const lensSeq = useRef(0);
 
   const hideNativeSplash = useCallback(() => {
     void SplashScreen.hideAsync();
@@ -37,7 +45,57 @@ export default function App() {
   const onLoadEnd = useCallback(() => {
     setLoading(false);
     hideNativeSplash();
+    void startVerificationIap().catch(() => undefined);
   }, [hideNativeSplash]);
+
+  const onMessage = useCallback((event: { nativeEvent: { data: string } }) => {
+    let parsed: { source?: string; kind?: string; style?: string; action?: "purchase" | "restore" | "status"; requestId?: string } | null = null;
+    try {
+      parsed = JSON.parse(event.nativeEvent.data);
+    } catch {
+      return;
+    }
+    if (!parsed || parsed.source !== "mode") return;
+    if (parsed.kind === "haptic") {
+      if (parsed.style === "heavy") Vibration.vibrate([0, 16, 42, 22]);
+      else Vibration.vibrate(14);
+      return;
+    }
+    if (parsed.kind === "camera") {
+      const action = (parsed as { action?: string }).action;
+      if (action === "open") {
+        setLensFacing((parsed as { facing?: string }).facing === "user" ? "front" : "back");
+        setLensOn(true);
+        return;
+      }
+      if (action === "close") {
+        setLensOn(false);
+        return;
+      }
+      if (action === "facing") {
+        setLensFacing((parsed as { facing?: string }).facing === "user" ? "front" : "back");
+        return;
+      }
+      if (action === "zoom" || action === "zoomBy" || action === "photo" || action === "start" || action === "stop") {
+        lensSeq.current += 1;
+        setLensCommand({
+          id: lensSeq.current,
+          action,
+          value: typeof (parsed as { value?: number }).value === "number" ? (parsed as { value?: number }).value : undefined,
+        });
+      }
+      return;
+    }
+    if (parsed.kind !== "verification" || !parsed.action) return;
+    const action = parsed.action;
+    const requestId = parsed.requestId;
+    void runVerificationIap(action, requestId).then((result) => {
+      const payload = JSON.stringify({ ...result, requestId });
+      webViewRef.current?.injectJavaScript(
+        `window.dispatchEvent(new CustomEvent("mode-verification-result",{detail:${payload}})); true;`,
+      );
+    });
+  }, []);
 
   const onError = useCallback(() => {
     setLoading(false);
@@ -56,9 +114,10 @@ export default function App() {
         key={reloadToken}
         ref={webViewRef}
         source={{ uri: modeUrl }}
-        style={styles.webview}
+        style={[styles.webview, lensOn ? styles.webviewClear : null]}
         onLoadEnd={onLoadEnd}
         onError={onError}
+        onMessage={onMessage}
         allowsBackForwardNavigationGestures
         allowsInlineMediaPlayback
         allowsFullscreenVideo
@@ -74,7 +133,24 @@ export default function App() {
         mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
         automaticallyAdjustContentInsets={false}
         contentInsetAdjustmentBehavior="never"
+        injectedJavaScriptBeforeContentLoaded={`document.documentElement.style.setProperty('--mode-safe-top', '${Math.round(Constants.statusBarHeight || 0)}px'); window.__MODE_NATIVE__ = true; true;`}
       />
+
+      {lensOn ? (
+        <View style={styles.lens} pointerEvents="none">
+          <NativeLens
+            facing={lensFacing}
+            command={lensCommand}
+            onReady={(info) => {
+              const detail = JSON.stringify({ action: "ready", ...info, zoomMin: 0, zoomMax: 1 });
+              webViewRef.current?.injectJavaScript(
+                `window.dispatchEvent(new CustomEvent("mode-native-camera",{detail:${detail}})); true;`,
+              );
+            }}
+            onCapture={(shot) => deliverCapture(webViewRef.current, shot)}
+          />
+        </View>
+      ) : null}
 
       {loading && !error ? (
         <View style={styles.overlay} pointerEvents="none">
@@ -101,6 +177,28 @@ export default function App() {
   );
 }
 
+function deliverCapture(web: WebView | null, shot: LensCapture) {
+  const id = `${Date.now()}`;
+  const size = 180_000;
+  const total = Math.max(1, Math.ceil(shot.b64.length / size));
+  for (let seq = 0; seq < total; seq += 1) {
+    const detail = JSON.stringify({
+      action: "chunk",
+      id,
+      seq,
+      data: shot.b64.slice(seq * size, (seq + 1) * size),
+      done: seq === total - 1,
+      mime: shot.mime,
+      width: shot.width,
+      height: shot.height,
+      quality: shot.quality,
+      zoomKind: shot.zoomKind,
+      mediaType: shot.mediaType,
+    });
+    web?.injectJavaScript(`window.dispatchEvent(new CustomEvent("mode-native-camera",{detail:${detail}})); true;`);
+  }
+}
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -109,6 +207,14 @@ const styles = StyleSheet.create({
   webview: {
     flex: 1,
     backgroundColor: CHARCOAL,
+    zIndex: 2,
+  },
+  webviewClear: {
+    backgroundColor: "transparent",
+  },
+  lens: {
+    ...StyleSheet.absoluteFill,
+    zIndex: 1,
   },
   overlay: {
     ...StyleSheet.absoluteFill,

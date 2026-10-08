@@ -15,7 +15,7 @@ export function StoryClockDirector() {
     const tick = () => {
       for (const clock of clocks) {
         const live = liveStoriesFor(stories, clock.userId);
-        if (!live.length) continue;
+        if (live.length < 2) continue;
         const { shouldAdvance } = clockOffset(clock);
         if (shouldAdvance) void advanceClock(clock.userId, stories, clock);
       }

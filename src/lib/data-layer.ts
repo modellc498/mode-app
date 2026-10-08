@@ -30,6 +30,7 @@ import {
   demoThreadSeed,
 } from "./seed-data";
 import { DEMO_USER_ID } from "./constants";
+import { withDemoVerification } from "./verification";
 import { paths } from "./paths";
 
 let cached: DataLayer | null = null;
@@ -60,11 +61,12 @@ async function seedFirebaseIfEmpty(layer: DataLayer) {
     const snap = await getDocs(collection(fb.db, paths.creators()));
     if (!snap.empty) return;
     for (const c of SUGGESTED_CREATORS) {
-      await layer.setDoc(paths.creator(c.userId), { ...c });
-      await layer.setDoc(paths.profile(c.userId), { ...c });
+      const house = withDemoVerification(c);
+      await layer.setDoc(paths.creator(c.userId), { ...house });
+      await layer.setDoc(paths.profile(c.userId), { ...house });
     }
-    await layer.setDoc(paths.creator(DEMO_USER_ID), { ...DEMO_PROFILE });
-    await layer.setDoc(paths.profile(DEMO_USER_ID), { ...DEMO_PROFILE });
+    await layer.setDoc(paths.creator(DEMO_USER_ID), { ...withDemoVerification(DEMO_PROFILE) });
+    await layer.setDoc(paths.profile(DEMO_USER_ID), { ...withDemoVerification(DEMO_PROFILE) });
     for (const p of SEED_POSTS) await layer.setDoc(paths.post(p.id), { ...p });
     for (const s of SEED_STORIES) await layer.setDoc(paths.story(s.id), { ...s });
     for (const c of SEED_CLOCKS) await layer.setDoc(paths.storyClock(c.userId), { ...c });

@@ -1,0 +1,88 @@
+export type NativeZoomKind = "lens" | "hardware";
+
+export type NativeCameraReady = {
+  lenses: string[];
+  zoomMin: number;
+  zoomMax: number;
+  maxVideo: "4K" | "1440p" | "1080p";
+  zoomKind: NativeZoomKind;
+};
+
+export type NativeCapture = {
+  url: string;
+  type: "image" | "video";
+  width: number;
+  height: number;
+  quality: string;
+  zoomKind: NativeZoomKind;
+};
+
+type Chunk = {
+  action: "chunk";
+  id: string;
+  seq: number;
+  data: string;
+  done: boolean;
+  mime: string;
+  width: number;
+  height: number;
+  quality: string;
+  zoomKind: NativeZoomKind;
+  mediaType: "image" | "video";
+};
+
+const chunks = new Map<string, string[]>();
+
+export function isNativeShell() {
+  return typeof window !== "undefined" && Boolean((window as Window & { __MODE_NATIVE__?: boolean }).__MODE_NATIVE__);
+}
+
+export function postCamera(action: string, extra: Record<string, unknown> = {}) {
+  const rn = (window as Window & { ReactNativeWebView?: { postMessage: (body: string) => void } }).ReactNativeWebView;
+  rn?.postMessage(JSON.stringify({ source: "mode", kind: "camera", action, ...extra }));
+}
+
+function b64ToBlob(b64: string, mime: string) {
+  const binary = atob(b64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+export function bindNativeCamera(
+  onReady: (info: NativeCameraReady) => void,
+  onCapture: (media: NativeCapture) => void,
+) {
+  const onEvent = (event: Event) => {
+    const detail = (event as CustomEvent<Record<string, unknown>>).detail;
+    if (!detail || typeof detail.action !== "string") return;
+    if (detail.action === "ready") {
+      onReady({
+        lenses: Array.isArray(detail.lenses) ? (detail.lenses as string[]) : [],
+        zoomMin: Number(detail.zoomMin ?? 0),
+        zoomMax: Number(detail.zoomMax ?? 1),
+        maxVideo: detail.maxVideo === "4K" || detail.maxVideo === "1440p" ? detail.maxVideo : "1080p",
+        zoomKind: detail.zoomKind === "lens" ? "lens" : "hardware",
+      });
+      return;
+    }
+    if (detail.action !== "chunk") return;
+    const chunk = detail as unknown as Chunk;
+    const parts = chunks.get(chunk.id) ?? [];
+    parts[chunk.seq] = chunk.data;
+    chunks.set(chunk.id, parts);
+    if (!chunk.done) return;
+    chunks.delete(chunk.id);
+    const blob = b64ToBlob(parts.join(""), chunk.mime || "video/mp4");
+    onCapture({
+      url: URL.createObjectURL(blob),
+      type: chunk.mediaType === "image" ? "image" : "video",
+      width: chunk.width,
+      height: chunk.height,
+      quality: chunk.quality,
+      zoomKind: chunk.zoomKind === "lens" ? "lens" : "hardware",
+    });
+  };
+  window.addEventListener("mode-native-camera", onEvent);
+  return () => window.removeEventListener("mode-native-camera", onEvent);
+}

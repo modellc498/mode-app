@@ -2,6 +2,37 @@ export type ThemePreference = "dark" | "light" | "auto";
 
 export type AtelierBadge = "user" | "ai" | "company";
 
+export type VerificationStatus = "active" | "grace" | "trial" | "expired" | "cancelled" | "failed" | "none";
+
+export type VerificationSubscription = {
+  status: VerificationStatus;
+  productId: "mode.verification.monthly";
+  tier?: AtelierBadge;
+  source: "appstore" | "demo";
+  expiresAt?: number | null;
+  originalTransactionId?: string;
+};
+
+export type IdentityDocKind = "face" | "license" | "incorporation" | "ai-ownership";
+
+export type IdentityDoc = {
+  kind: IdentityDocKind;
+  name: string;
+  uploadedAt: number;
+  /** Local/demo preview only. Never commit document bytes. */
+  dataUrl?: string;
+};
+
+export type IdentityReviewStatus = "none" | "pending" | "approved" | "rejected";
+
+export type IdentityVerification = {
+  status: IdentityReviewStatus;
+  tier?: AtelierBadge;
+  documents: IdentityDoc[];
+  reason?: string;
+  reviewedAt?: number;
+};
+
 export type PageAccent = "gold" | "ivory" | "violet" | "teal" | "steel";
 
 export type PageLayout = "magazine" | "grid" | "runway";
@@ -78,6 +109,10 @@ export type UserProfile = {
   modestName?: string;
   title?: string;
   badge?: AtelierBadge;
+  /** App Store subscription. A badge is not shown unless this is active and identity is approved. */
+  verificationSubscription?: VerificationSubscription;
+  /** Identity proofs for the chosen verification tier. */
+  identityVerification?: IdentityVerification;
   online?: boolean;
   pageAccent?: PageAccent;
   pageLayout?: PageLayout;

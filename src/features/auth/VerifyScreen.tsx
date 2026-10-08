@@ -18,10 +18,10 @@ export function VerifyScreen() {
   }, [auth]);
 
   return (
-    <div className="relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-[var(--bg)] px-7 text-center">
+    <div className="folio-night relative flex min-h-[100dvh] flex-col items-center justify-center overflow-hidden bg-[#07060a] px-7 text-center text-[#f3efe6]">
       <div className="velvet-shift pointer-events-none absolute inset-0 opacity-50" />
       { }
-      <img src="/mode-mark.png" alt="" className="relative h-20 w-20 bg-transparent object-contain" />
+      <span className="mode-type relative text-[40px]">MODE</span>
       <p className="relative mt-8 text-[11px] uppercase tracking-[0.4em] text-[var(--accent-gold)]">
         Pending Verification
       </p>

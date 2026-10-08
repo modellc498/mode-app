@@ -1,7 +1,9 @@
 "use client";
 
-import { Camera, ImagePlus, Sparkles, Users, X } from "lucide-react";
+import { Box, Layers, Lightbulb, Menu, Sparkles, SunMedium, X } from "lucide-react";
 import { useState } from "react";
+import { useLabsPrefs } from "@/components/LabsOrb";
+import { ModeWordmark } from "@/components/ModeWordmark";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
@@ -9,74 +11,207 @@ import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection } from "@/hooks/use-collection";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
-import { STORY_TTL_MS } from "@/lib/constants";
 import { dataMode, getDataLayer } from "@/lib/data-layer";
-import { publishStory } from "@/lib/story-sync";
+import { StoryCamera } from "@/features/create/StoryCamera";
 import { detectConflicts } from "@/lib/fashion-engine";
 import { paths } from "@/lib/paths";
 import type { ClosetItem, ConflictRadarResult, DigitizeResult } from "@/lib/types";
-import { compressImage, fileToDataUrl, uid } from "@/lib/utils";
+import { compressImage, uid } from "@/lib/utils";
 
 export function CreateHub() {
-  const { pop, push, replace } = useAppNav();
+  const { push, replace } = useAppNav();
+  const labs = useLabsPrefs();
+  const [menu, setMenu] = useState(false);
   return (
-    <Full>
-      <Top onClose={pop} title="Create" />
-      <div className="mt-6 space-y-3 px-5">
-        <CreateCard
-          icon={<ImagePlus className="h-5 w-5" />}
-          title="New Post"
-          copy="An editorial for the desk. Attach a digitized piece to shop."
+    <div className="create-stage" data-screen="create">
+      <header className="create-mast">
+        <ModeWordmark size="sm" variant="type" />
+        <h1>Create</h1>
+        <div className="create-tools">
+          <button type="button" aria-label="Closet alchemy" onClick={() => push({ type: "alchemy" })}>
+            <Sparkles strokeWidth={1.4} />
+          </button>
+          <button type="button" aria-label="Focus" className="create-focus" onClick={() => push({ type: "settings" })}>
+            <span />
+          </button>
+          <button type="button" aria-label="More create tools" onClick={() => setMenu((v) => !v)}>
+            <Menu strokeWidth={1.4} />
+          </button>
+        </div>
+      </header>
+
+      {menu && (
+        <div className="create-menu">
+          <button type="button" onClick={() => push({ type: "atelier" })}>
+            Atelier Sync
+          </button>
+          <button type="button" onClick={() => replace({ type: "create", view: "post" })}>
+            New Look
+          </button>
+          {labs.newFeatures && (
+            <button type="button" onClick={() => replace({ type: "create", view: "story" })}>
+              Signal story
+            </button>
+          )}
+          <button type="button" onClick={() => replace({ type: "create", view: "digitize" })}>
+            Closet Scan
+          </button>
+        </div>
+      )}
+
+      <div className="create-orbit">
+        <button
+          type="button"
+          className="create-tile is-look"
           onClick={() => replace({ type: "create", view: "post" })}
-        />
-        <CreateCard
-          icon={<Sparkles className="h-5 w-5" />}
-          title="New Story"
-          copy="A 24-hour page. Replies land in your inbox."
+        >
+          <TileIcon kind="diamond" />
+          <img src="/looks/post-noir-1.jpg" alt="" />
+          <span className="create-tile-copy">
+            <strong>New Look</strong>
+            <em>Design a new moment</em>
+          </span>
+        </button>
+
+        <div className="create-orb" aria-hidden>
+          <div className="create-orb-glow" />
+          <div className="create-orb-glass">
+            <svg viewBox="0 0 200 200">
+              <g fill="none" stroke="#e8d7a2" strokeWidth="1.15">
+                <polygon points="100,22 170,100 100,178 30,100" />
+                <polygon points="100,22 136,100 100,178 64,100" />
+                <polygon points="64,62 136,62 170,100 136,138 64,138 30,100" />
+                <line x1="30" y1="100" x2="170" y2="100" />
+                <line x1="100" y1="22" x2="100" y2="178" />
+                <line x1="64" y1="62" x2="136" y2="138" />
+                <line x1="136" y1="62" x2="64" y2="138" />
+              </g>
+            </svg>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          className="create-tile is-story"
           onClick={() => replace({ type: "create", view: "story" })}
-        />
-        <CreateCard
-          icon={<Camera className="h-5 w-5" />}
-          title="Digitize Item"
-          copy="Fashion Sense AI. Color, cloth, category — then a sourcing URL."
+        >
+          <TileIcon kind="spiral" />
+          <img src="/looks/post-noir-2.jpg" alt="" />
+          <span className="create-tile-copy">
+            <strong>Story</strong>
+            <em>Share your narrative</em>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          className="create-tile is-scan"
           onClick={() => replace({ type: "create", view: "digitize" })}
-        />
-        <CreateCard
-          icon={<Users className="h-5 w-5" />}
-          title="Atelier Sync"
-          copy="A two-person live board. Share a code, drag cloth, whisper."
-          onClick={() => push({ type: "atelier" })}
-        />
+        >
+          <TileIcon kind="box" />
+          <span className="create-scan-field" />
+          <img src="/looks/post-silk-2.jpg" alt="" />
+          <span className="create-tile-copy">
+            <strong>Closet Scan</strong>
+            <em>Discover. Archive. Inspire.</em>
+          </span>
+        </button>
+
+        <p className="create-cap is-look">
+          <i />
+          <b>NEW LOOK</b>
+          <span>Envision. Style. Create.</span>
+        </p>
+        <p className="create-cap is-story">
+          <i />
+          <b>STORY</b>
+          <span>Moments. Mood. Movement.</span>
+        </p>
+        <p className="create-cap is-scan">
+          <i />
+          <b>SCAN</b>
+          <span>See it. Know it. Style it.</span>
+        </p>
       </div>
-    </Full>
+
+      <section className="create-depth" aria-label="Template depth">
+        <button type="button" className="create-vision" onClick={() => replace({ type: "create", view: "post" })}>
+          <small>Create</small>
+          <strong>Your vision</strong>
+          <em>Design. Style. Influence.</em>
+          <span>New project +</span>
+        </button>
+        <div className="create-template-stack">
+          <button type="button" onClick={() => replace({ type: "create", view: "post" })}>
+            <span>
+              <small>Templates</small>
+              <b>Fashion · Editorial · Luxury</b>
+            </span>
+            <img src="/looks/post-noir-1.jpg" alt="" />
+          </button>
+          <button type="button" onClick={() => push({ type: "studio" })}>
+            <Layers />
+            <span>
+              <small>3D layers</small>
+              <b>Depth · Volume · Dimension</b>
+            </span>
+          </button>
+          <button type="button" onClick={() => replace({ type: "create", view: "digitize" })}>
+            <Box />
+            <span>
+              <small>Materials</small>
+              <b>Silk · Leather · Metal · Glass</b>
+            </span>
+          </button>
+          <button type="button" onClick={() => push({ type: "atelier" })}>
+            <SunMedium />
+            <span>
+              <small>Lighting</small>
+              <b>Studio · Golden · Dramatic</b>
+            </span>
+          </button>
+        </div>
+        <div className="create-mood">
+          <p>
+            <Lightbulb /> Inspiration
+          </p>
+          <div>
+            {["/looks/post-silk-2.jpg", "/looks/post-coast-1.jpg", "/looks/post-neon-1.jpg"].map((src) => (
+              <button key={src} type="button" onClick={() => push({ type: "alchemy" })}>
+                <img src={src} alt="" />
+              </button>
+            ))}
+          </div>
+          <button type="button" onClick={() => push({ type: "atelier" })}>
+            Explore moodboard →
+          </button>
+        </div>
+      </section>
+    </div>
   );
 }
 
-function CreateCard({
-  icon,
-  title,
-  copy,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  title: string;
-  copy: string;
-  onClick: () => void;
-}) {
+function TileIcon({ kind }: { kind: "diamond" | "spiral" | "box" }) {
+  if (kind === "diamond") {
+    return (
+      <svg className="create-tile-icon" viewBox="0 0 24 24" aria-hidden>
+        <path d="M12 3.2 20 12 12 20.8 4 12Z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (kind === "box") {
+    return (
+      <svg className="create-tile-icon" viewBox="0 0 24 24" aria-hidden>
+        <path d="M12 3.5 20 8v8l-8 4.5L4 16V8Z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M12 12.2 20 8M12 12.2 4 8M12 12.2V20.5" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    );
+  }
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="glass-pane flex w-full gap-4 rounded-[24px] p-4 text-left"
-    >
-      <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-[var(--accent-blue)] to-[var(--accent-magenta)] text-white">
-        {icon}
-      </span>
-      <span>
-        <span className="block text-base">{title}</span>
-        <span className="mt-1 block text-sm text-[var(--text-muted)]">{copy}</span>
-      </span>
-    </button>
+    <svg className="create-tile-icon" viewBox="0 0 24 24" aria-hidden>
+      <path d="M12 5.5a6.5 6.5 0 1 1-4.2 11.4" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="12" cy="12" r="2.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
   );
 }
 
@@ -211,7 +346,6 @@ export function DigitizeFlow() {
         )}
         <div className="mt-5 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)] bg-[var(--bg-elevated)]">
           {preview ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img src={preview} alt="" className="h-full w-full object-cover" />
           ) : (
             <span className="px-8 text-center text-sm text-[var(--text-muted)]">
@@ -424,76 +558,7 @@ export function NewPostFlow() {
 }
 
 export function NewStoryFlow() {
-  const { user } = useAuth();
-  const { pop, setTab } = useAppNav();
-  const { show } = useModal();
-  const [media, setMedia] = useState<{ url: string; type: "image" | "video" } | null>(
-    null,
-  );
-
-  async function publish() {
-    if (!user || !media) {
-      await show({
-        title: "Nothing to air",
-        message: "Choose an image or a short video.",
-        variant: "error",
-      });
-      return;
-    }
-    await publishStory(user.uid, media, STORY_TTL_MS);
-    await show({
-      title: "Story live",
-      message: "Your story is on the desk — left tile — and looping on your profile theater.",
-      variant: "success",
-    });
-    setTab("feed");
-  }
-
-  return (
-    <Full>
-      <Top onClose={pop} title="New Story" />
-      <div className="px-5">
-        <label className="flex aspect-[9/16] max-h-[55vh] cursor-pointer items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)]">
-          {media ? (
-            media.type === "video" ? (
-              <video src={media.url} className="h-full w-full object-cover" controls />
-            ) : (
-               
-              <img src={media.url} alt="" className="h-full w-full object-cover" />
-            )
-          ) : (
-            <span className="text-sm text-[var(--text-muted)]">Image or video</span>
-          )}
-          <input
-            type="file"
-            accept="image/*,video/*"
-            className="hidden"
-            onChange={async (e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              if (f.type.startsWith("video")) {
-                setMedia({ url: await fileToDataUrl(f), type: "video" });
-              } else {
-                setMedia({ url: await compressImage(f), type: "image" });
-              }
-            }}
-          />
-        </label>
-        {dataMode() === "demo" && (
-          <button
-            type="button"
-            className="mt-3 w-full rounded-2xl border border-dashed border-[var(--line)] py-2.5 text-xs uppercase tracking-[0.18em] text-[var(--text-muted)]"
-            onClick={() => setMedia({ url: "/looks/avery.jpg", type: "image" })}
-          >
-            Use sample frame
-          </button>
-        )}
-        <Button className="mt-5 w-full" onClick={() => void publish()}>
-          Share story
-        </Button>
-      </div>
-    </Full>
-  );
+  return <StoryCamera />;
 }
 
 function Full({ children }: { children: React.ReactNode }) {

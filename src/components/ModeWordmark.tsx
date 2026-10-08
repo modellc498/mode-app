@@ -84,7 +84,7 @@ export function ModeWordmark({
   size?: "sm" | "md" | "lg" | "hero";
   className?: string;
   sheen?: boolean;
-  variant?: "metal" | "desk";
+  variant?: "metal" | "desk" | "prism" | "type";
 }) {
   const scale = {
     sm: "text-[15px]",
@@ -93,11 +93,20 @@ export function ModeWordmark({
     hero: "text-[52px] sm:text-[60px]",
   }[size];
 
+  if (variant === "type") {
+    return (
+      <span className={cn("mode-type", scale, className)} aria-label="MODE">
+        MODE
+      </span>
+    );
+  }
+
   return (
     <span
       className={cn(
         "mode-wordmark relative inline-flex items-center select-none",
         variant === "desk" && "is-desk",
+        variant === "prism" && "is-prism",
         scale,
         sheen && "mode-sheen",
         className,

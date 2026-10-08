@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Cormorant_Garamond, Inter } from "next/font/google";
+import { Cormorant_Garamond, Inter, Jost } from "next/font/google";
 import "./globals.css";
 
 const inter = Inter({
@@ -14,6 +14,15 @@ const display = Cormorant_Garamond({
   weight: ["300", "400", "500", "600", "700"],
   style: ["normal", "italic"],
   display: "swap",
+});
+
+const splashSans = Jost({
+  subsets: ["latin"],
+  display: "block",
+  variable: "--font-splash-sans",
+  weight: "300",
+  preload: true,
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {
@@ -38,10 +47,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#F3F2EF" },
-    { media: "(prefers-color-scheme: dark)", color: "#0B0B0C" },
-  ],
+  themeColor: "#050308",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -50,15 +56,15 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${display.variable} h-full antialiased`} data-theme="dark" suppressHydrationWarning>
+    <html lang="en" className={`${inter.variable} ${display.variable} ${splashSans.variable} h-full antialiased`} data-theme="dark" style={{ backgroundColor: "#050308" }} suppressHydrationWarning>
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `(()=>{try{var p=localStorage.getItem("mode-theme-preference");var r=p==="light"||p==="dark"?p:(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");document.documentElement.dataset.theme=r;document.documentElement.style.colorScheme=r;}catch(e){}})();`,
+            __html: `(()=>{try{document.documentElement.dataset.splashLock="1";document.documentElement.dataset.theme="dark";document.documentElement.style.colorScheme="dark";document.documentElement.style.backgroundColor="#050308";}catch(e){}})();`,
           }}
         />
       </head>
-      <body className="atelier-field min-h-full bg-[var(--bg)] text-[var(--text)]">{children}</body>
+      <body className="atelier-field min-h-full text-[var(--text)]" style={{ backgroundColor: "#050308" }}>{children}</body>
     </html>
   );
 }

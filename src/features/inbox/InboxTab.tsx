@@ -1,8 +1,10 @@
 "use client";
 
-import { ChevronLeft, Send } from "lucide-react";
+import { ChevronLeft, Pencil, Send } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
+import { VerifiedMark } from "@/components/VerifiedMark";
+import { entitledBadge } from "@/lib/verification";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
@@ -11,15 +13,17 @@ import { useLiveCollection } from "@/hooks/use-collection";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
 import type {
+  AtelierBadge,
   ClosetItem,
   Message,
   NotificationItem,
   ThreadMeta,
 } from "@/lib/types";
-import { cn, timeAgo, uid } from "@/lib/utils";
+import { cn, inboxWhen, threadIdFor, uid } from "@/lib/utils";
 
 export function InboxTab() {
-  const [seg, setSeg] = useState<"dm" | "notes">("dm");
+  const [seg, setSeg] = useState<"dm" | "activity" | "requests">("dm");
+  const [compose, setCompose] = useState(false);
   const { user } = useAuth();
   const { push } = useAppNav();
   const { docs: threads, ready } = useLiveCollection<ThreadMeta>(
@@ -31,35 +35,44 @@ export function InboxTab() {
     [{ type: "orderBy", field: "createdAt", dir: "desc" }],
   );
 
+  const requests = notes.filter((n) => n.type === "follow");
+  const activity = notes.filter((n) => n.type !== "follow");
+  const requestCount = requests.filter((n) => !n.read).length;
+
   if (!ready) return <MagSpinner />;
 
   return (
-    <div className="pb-28">
-      <header className="px-5 pt-4">
-        <p className="text-[10px] uppercase tracking-[0.38em] text-[var(--text-muted)]">
-          Correspondence
-        </p>
-        <h1 className="text-xl tracking-[0.08em]">Inbox</h1>
-        <div className="mt-4 grid grid-cols-2 rounded-full border border-[var(--line)] p-1">
-          {(["dm", "notes"] as const).map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSeg(s)}
-              className={cn(
-                "rounded-full py-2 text-[11px] uppercase tracking-[0.2em]",
-                seg === s
-                  ? "bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-magenta)] text-white"
-                  : "text-[var(--text-muted)]",
-              )}
-            >
-              {s === "dm" ? "Direct Messages" : "Notifications"}
-            </button>
-          ))}
-        </div>
+    <div className="inbox-page" data-screen="inbox">
+      <header className="inbox-mast">
+        <h1>Inbox</h1>
+        <button type="button" className="inbox-compose" aria-label="New message" onClick={() => setCompose(true)}>
+          <Pencil strokeWidth={1.6} />
+        </button>
       </header>
-      {seg === "dm" ? (
-        <div className="mt-4">
+      <div className="inbox-segs" role="tablist">
+        {(
+          [
+            ["dm", "Messages"],
+            ["activity", "Activity"],
+            ["requests", "Requests"],
+          ] as const
+        ).map(([id, label]) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={seg === id}
+            className={cn("inbox-seg", seg === id && "is-on")}
+            onClick={() => setSeg(id)}
+          >
+            {label}
+            {id === "requests" && requestCount > 0 && <em>{requestCount}</em>}
+          </button>
+        ))}
+      </div>
+
+      {seg === "dm" && (
+        <div className="inbox-list">
           {threads.length === 0 ? (
             <EmptyState
               title="No letters"
@@ -71,71 +84,111 @@ export function InboxTab() {
                 key={t.id}
                 type="button"
                 onClick={() => push({ type: "chat", threadId: t.id, peerId: t.peerId })}
-                className="flex w-full items-center gap-3 px-5 py-3 text-left"
+                className={cn("inbox-row", (t.unread ?? 0) > 0 && "is-hot")}
               >
-                <Avatar src={t.peerPhoto} name={t.peerName} size={48} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between">
-                    <p className="truncate">{t.peerName}</p>
-                    <p className="text-[10px] text-[var(--text-muted)]">
-                      {t.lastAt ? timeAgo(t.lastAt) : ""}
-                    </p>
-                  </div>
-                  <p className="truncate text-sm text-[var(--text-muted)]">{t.lastText}</p>
-                </div>
-                {(t.unread ?? 0) > 0 && (
-                  <span className="h-2 w-2 rounded-full bg-[var(--accent-magenta)]" />
-                )}
-              </button>
-            ))
-          )}
-        </div>
-      ) : (
-        <div className="mt-4">
-          {notes.length === 0 ? (
-            <EmptyState title="Silence" body="Likes, follows, and story hearts will land here." />
-          ) : (
-            notes.map((n) => (
-              <button
-                key={n.id}
-                type="button"
-                onClick={() => {
-                  if (n.postId) {
-                    push({ type: "comments", postId: n.postId });
-                  } else if (n.storyId) {
-                    const owner =
-                      n.type === "story_reaction" && user ? user.uid : n.fromUserId;
-                    push({
-                      type: "story",
-                      userIds: [owner],
-                      index: 0,
-                      mode: "full",
-                    });
-                  } else {
-                    push({ type: "user", userId: n.fromUserId });
-                  }
-                  if (user)
-                    void getDataLayer().setDoc(paths.notification(user.uid, n.id), {
-                      read: true,
-                    });
-                }}
-                className="flex w-full items-center gap-3 px-5 py-3 text-left"
-              >
-                <Avatar src={n.fromPhoto} name={n.fromName} size={44} />
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm">
-                    <span className="font-medium">{n.fromName}</span> {n.text}
-                  </p>
-                  <p className="text-[10px] text-[var(--text-muted)]">{timeAgo(n.createdAt)}</p>
-                </div>
-                {!n.read && (
-                  <span className="h-2 w-2 rounded-full bg-[var(--accent-gold)]" />
-                )}
+                <Avatar src={t.peerPhoto} name={t.peerName} size={48} className="gold-ring" />
+                <span className="inbox-copy">
+                  <strong>{t.peerName}</strong>
+                  <em className={(t.unread ?? 0) > 0 ? "is-gold" : ""}>{t.lastText}</em>
+                </span>
+                <time>{t.lastAt ? inboxWhen(t.lastAt) : ""}</time>
               </button>
             ))
           )}
         </div>
       )}
+
+      {seg !== "dm" && (
+        <div className="inbox-list">
+          {(seg === "requests" ? requests : activity).length === 0 ? (
+            <EmptyState
+              title={seg === "requests" ? "No requests" : "Silence"}
+              body={
+                seg === "requests"
+                  ? "Follow requests land here."
+                  : "Likes, comments, and story hearts will land here."
+              }
+            />
+          ) : (
+            (seg === "requests" ? requests : activity).map((n) => (
+              <button
+                key={n.id}
+                type="button"
+                className={cn("inbox-row", !n.read && "is-hot")}
+                onClick={() => {
+                  if (n.postId) push({ type: "comments", postId: n.postId });
+                  else if (n.storyId) {
+                    const owner = n.type === "story_reaction" && user ? user.uid : n.fromUserId;
+                    push({ type: "story", userIds: [owner], index: 0, mode: "full" });
+                  } else push({ type: "user", userId: n.fromUserId });
+                  if (user) {
+                    void getDataLayer().setDoc(paths.notification(user.uid, n.id), { read: true });
+                  }
+                }}
+              >
+                <Avatar src={n.fromPhoto} name={n.fromName} size={48} className="gold-ring" />
+                <span className="inbox-copy">
+                  <strong>{n.fromName}</strong>
+                  <em className={!n.read ? "is-gold" : ""}>{n.text}</em>
+                </span>
+                <time>{inboxWhen(n.createdAt)}</time>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+
+      {compose && (
+        <ComposeSheet
+          onClose={() => setCompose(false)}
+          onPick={(peerId) => {
+            if (!user) return;
+            setCompose(false);
+            push({ type: "chat", threadId: threadIdFor(user.uid, peerId), peerId });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function ComposeSheet({
+  onClose,
+  onPick,
+}: {
+  onClose: () => void;
+  onPick: (peerId: string) => void;
+}) {
+  const { docs } = useLiveCollection<{
+    id: string;
+    userId: string;
+    displayName: string;
+    photoURL: string;
+    handle?: string;
+    badge?: AtelierBadge;
+  }>(paths.creators());
+  return (
+    <div className="inbox-compose-sheet">
+      <div className="inbox-compose-card">
+        <header>
+          <h2>New letter</h2>
+          <button type="button" onClick={onClose} aria-label="Close">
+            Close
+          </button>
+        </header>
+        {docs.map((c) => (
+          <button key={c.id} type="button" onClick={() => onPick(c.userId || c.id)}>
+            <Avatar src={c.photoURL} name={c.displayName} size={40} className="gold-ring" />
+            <span>
+              <strong className="name-with-mark">
+                <span className="name-with-mark-text">{c.displayName}</span>
+                <VerifiedMark badge={entitledBadge(c)} />
+              </strong>
+              <em>@{c.handle}</em>
+            </span>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -163,6 +216,7 @@ export function ChatScreen({
     userId: string;
     displayName: string;
     photoURL: string;
+    badge?: AtelierBadge;
   }>(paths.creators());
   const peer = creators.find((c) => c.userId === peerId || c.id === peerId);
   const [text, setText] = useState("");
@@ -227,7 +281,10 @@ export function ChatScreen({
           onClick={() => push({ type: "user", userId: peerId })}
         >
           <Avatar src={peer?.photoURL} name={peer?.displayName || "Peer"} size={36} />
-          <span>{peer?.displayName}</span>
+          <span className="name-with-mark">
+            <span className="name-with-mark-text">{peer?.displayName}</span>
+            <VerifiedMark badge={entitledBadge(peer)} />
+          </span>
         </button>
       </div>
       <div className="flex-1 space-y-3 overflow-y-auto px-4 pb-4">

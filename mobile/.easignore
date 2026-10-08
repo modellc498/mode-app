@@ -1,0 +1,13 @@
+node_modules/
+.expo/
+dist/
+web-build/
+ios/
+android/
+**/*.map
+.env*
+.env*.local
+credentials/*.p8
+*.jks
+*.p12
+*.mobileprovision

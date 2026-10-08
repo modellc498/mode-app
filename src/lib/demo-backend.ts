@@ -1,4 +1,5 @@
 import { defaultPageBlocks } from "./atelier";
+import { demoVerificationGrant, withDemoVerification } from "./verification";
 import {
   DEMO_CLOSET,
   DEMO_EARNINGS,
@@ -13,12 +14,13 @@ import {
   SUGGESTED_CREATORS,
   demoThreadSeed,
 } from "./seed-data";
-import { DEMO_USER_ID, STORY_TTL_MS } from "./constants";
+import { DEMO_USER_ID } from "./constants";
 import { paths } from "./paths";
 import { uid } from "./utils";
 import type { Constraint, DataLayer, Doc, Unsub } from "./data-types";
+import { spillLargeDataUrls } from "./media-store";
 
-const LS_KEY = "mode-demo-db-v8";
+const LS_KEY = "mode-demo-db-v9";
 
 type Store = Record<string, Record<string, unknown>>;
 
@@ -138,15 +140,15 @@ function seedIfNeeded() {
     return;
   }
   for (const c of SUGGESTED_CREATORS) {
-    const house = {
+    const house = withDemoVerification({
       ...c,
       pageBlocks: c.pageBlocks ?? defaultPageBlocks(c.modestName),
-    };
+    });
     write(paths.creator(c.userId), { ...house }, true, false);
     write(paths.profile(c.userId), { ...house }, true, false);
   }
-  write(paths.creator(DEMO_USER_ID), { ...DEMO_PROFILE });
-  write(paths.profile(DEMO_USER_ID), { ...DEMO_PROFILE });
+  write(paths.creator(DEMO_USER_ID), { ...withDemoVerification(DEMO_PROFILE) });
+  write(paths.profile(DEMO_USER_ID), { ...withDemoVerification(DEMO_PROFILE) });
   for (const p of SEED_POSTS) write(paths.post(p.id), { ...p });
   for (const s of SEED_STORIES) write(paths.story(s.id), { ...s });
   for (const c of SEED_CLOCKS) write(paths.storyClock(c.userId), { ...c }, true, false);
@@ -183,6 +185,7 @@ function hydrateAtelierFields() {
       modestName: house.modestName,
       title: house.title,
       badge: house.badge,
+      ...(house.badge ? demoVerificationGrant(house.badge) : {}),
       online: house.online,
       pageAccent: house.pageAccent,
       pageLayout: house.pageLayout,
@@ -205,7 +208,6 @@ function hydrateAtelierFields() {
 
 function hydrateHeaderReels() {
   hydrateAtelierFields();
-  const fresh = Date.now() + STORY_TTL_MS;
   for (const [uid, url] of Object.entries(HEADER_REELS)) {
     const profilePath = paths.profile(uid);
     const creatorPath = paths.creator(uid);
@@ -216,13 +218,7 @@ function hydrateHeaderReels() {
       write(creatorPath, { headerMediaUrl: url, headerMediaType: "video" }, true, false);
     }
   }
-  for (const [path, data] of Object.entries(store)) {
-    if (!path.includes("/stories/") || !data || typeof data !== "object") continue;
-    const exp = Number((data as { expiresAt?: number }).expiresAt);
-    if (Number.isFinite(exp) && exp < Date.now() + 60 * 60 * 1000) {
-      write(path, { expiresAt: fresh }, true, false);
-    }
-  }
+  // Expired stories stay expired. The clock director deletes them; do not grant a new 24h.
   for (const c of SEED_CLOCKS) {
     if (!store[paths.storyClock(c.userId)]) {
       write(paths.storyClock(c.userId), { ...c, epoch: Date.now() - 800 }, true, false);
@@ -282,17 +278,17 @@ export function getDemoDataLayer(): DataLayer {
     },
     async setDoc(docPath, data, merge = true) {
       seedIfNeeded();
-      write(docPath, data, merge);
+      write(docPath, await spillLargeDataUrls(data), merge);
     },
     async addDoc(collectionPath, data) {
       seedIfNeeded();
       const id = uid("doc");
-      write(`${collectionPath}/${id}`, data, false);
+      write(`${collectionPath}/${id}`, await spillLargeDataUrls(data), false);
       return id;
     },
     async updateDoc(docPath, data) {
       seedIfNeeded();
-      write(docPath, data, true);
+      write(docPath, await spillLargeDataUrls(data), true);
     },
     async deleteDoc(docPath) {
       seedIfNeeded();

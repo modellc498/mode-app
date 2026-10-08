@@ -1,11 +1,15 @@
 "use client";
 
-import { Bell, Maximize2, Menu, Plus, Send, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { Bell, Bookmark, Heart, Maximize2, Menu, MessageCircle, Plus, Send, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
 import { FollowSigil } from "@/components/FollowSigil";
+import { VerifiedMark } from "@/components/VerifiedMark";
+import { entitledBadge } from "@/lib/verification";
 import { ModeWordmark } from "@/components/ModeWordmark";
+import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
+import { editorialCopy } from "@/lib/editorial";
 import { PhotoSlot } from "@/components/PhotoSlot";
 import { computeAura } from "@/lib/fashion-engine";
 import { likePost } from "@/lib/like-post";
@@ -32,9 +36,6 @@ import type {
 } from "@/lib/types";
 import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
 
-const BOOK_TURN_MS = 760;
-const STACK_SIZE = 5;
-
 export function StoryTray({
   heldAuthors,
 }: {
@@ -48,15 +49,20 @@ export function StoryTray({
   ]);
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
-  const [deckIndex, setDeckIndex] = useState(0);
-  const [flip, setFlip] = useState<"idle" | "next" | "prev">("idle");
-  const flipping = useRef(false);
-  const startX = useRef<number | null>(null);
-  const startY = useRef<number | null>(null);
-  const dragged = useRef(false);
-  const captured = useRef(false);
-  const turnTimer = useRef<number | null>(null);
-  const stageRef = useRef<HTMLDivElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  const dragRef = useRef<{
+    pointer: number;
+    x: number;
+    y: number;
+    left: number;
+    lastX: number;
+    lastT: number;
+    vel: number;
+    axis: "none" | "x" | "y";
+    moved: boolean;
+  } | null>(null);
+  const suppressClick = useRef(false);
+  const inertiaRef = useRef(0);
 
   const following = useMemo(() => {
     const s = new Set(
@@ -91,28 +97,105 @@ export function StoryTray({
       .map(([id]) => id);
   }, [groups, user?.uid]);
 
-  useEffect(() => {
-    if (deckIndex > Math.max(0, others.length - 1)) {
-      setDeckIndex(Math.max(0, others.length - 1));
-    }
-  }, [deckIndex, others.length]);
-
-  useEffect(
-    () => () => {
-      if (turnTimer.current != null) window.clearTimeout(turnTimer.current);
-      flipping.current = false;
-    },
-    [],
-  );
-
-  useEffect(() => {
-    if (flip === "idle") return;
-    const safety = window.setTimeout(() => {
-      flipping.current = false;
-      setFlip("idle");
-    }, BOOK_TURN_MS + 180);
-    return () => window.clearTimeout(safety);
-  }, [flip]);
+  useLayoutEffect(() => {
+    const rail = railRef.current;
+    if (!rail) return;
+    let left = rail.scrollLeft;
+    let clearTimer = 0;
+    let raf = 0;
+    let last = performance.now();
+    let pulls: number[] = [];
+    const peek = 16;
+    let cardW = 0;
+    const place = (i: number, p: number, n: number, w: number) => {
+      const max = Math.max(0, n - 1);
+      const pull = Math.max(0, Math.min(max, p));
+      if (pull >= i + 1) return { x: -w - 28, width: w, z: 1, spine: false };
+      if (pull >= i) {
+        const f = pull - i;
+        return { x: -f * (w + 6), width: w, z: 100, spine: false };
+      }
+      const front = Math.floor(pull);
+      const frac = pull - front;
+      const slot = i - front;
+      if (slot === 1) {
+        const width = peek + frac * (w - peek);
+        return { x: (1 - frac) * (w + 2), width, z: 80, spine: frac < 0.48 };
+      }
+      const emergeW = peek + frac * (w - peek);
+      const emergeX = (1 - frac) * (w + 2);
+      return {
+        x: emergeX + emergeW + (slot - 2) * (peek + 1),
+        width: peek,
+        z: 70 - slot,
+        spine: true,
+      };
+    };
+    const step = (now: number) => {
+      const nodes = [...rail.querySelectorAll<HTMLElement>("[data-story-snap]")];
+      const dt = Math.min(0.034, Math.max(0.001, (now - last) / 1000));
+      last = now;
+      if (!cardW && nodes[0]) {
+        nodes[0].style.width = "";
+        cardW = nodes[0].getBoundingClientRect().width;
+        if (cardW > 0) rail.dataset.stride = String(Math.round(cardW));
+      }
+      const stride = cardW || 1;
+      const lead = rail.scrollLeft / stride;
+      if (pulls.length !== nodes.length) pulls = nodes.map(() => lead);
+      let moving = rail.classList.contains("is-dragging");
+      if (nodes.length > 0) {
+        pulls[0] = lead;
+        for (let i = 1; i < nodes.length; i++) {
+          const tau = 0.03 + i * 0.014;
+          pulls[i] += (pulls[i - 1] - pulls[i]) * (1 - Math.exp(-dt / tau));
+          if (pulls[i] > pulls[i - 1]) pulls[i] = pulls[i - 1];
+        }
+        const scroll = rail.scrollLeft;
+        for (let i = 0; i < nodes.length; i++) {
+          const slot = place(i, pulls[i], nodes.length, stride);
+          const node = nodes[i];
+          if (Math.abs(pulls[i] - lead) > 0.012) moving = true;
+          node.style.transform = `translate3d(${(slot.x + scroll).toFixed(2)}px,0,0)`;
+          node.style.width = `${slot.width.toFixed(2)}px`;
+          node.style.zIndex = String(slot.z);
+          node.classList.toggle("is-spine", slot.spine);
+        }
+      }
+      raf = moving ? window.requestAnimationFrame(step) : 0;
+    };
+    const kick = () => {
+      if (raf) return;
+      last = performance.now();
+      raf = window.requestAnimationFrame(step);
+    };
+    kick();
+    const onScroll = () => {
+      if (Math.abs(rail.scrollLeft - left) > 3) {
+        suppressClick.current = true;
+        window.clearTimeout(clearTimer);
+        clearTimer = window.setTimeout(() => {
+          suppressClick.current = false;
+        }, 180);
+      }
+      left = rail.scrollLeft;
+      kick();
+    };
+    const watch = new MutationObserver(() => {
+      cardW = 0;
+      pulls = [];
+      kick();
+    });
+    watch.observe(rail, { childList: true });
+    rail.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      watch.disconnect();
+      rail.removeEventListener("scroll", onScroll);
+      window.clearTimeout(clearTimer);
+      window.cancelAnimationFrame(raf);
+      window.cancelAnimationFrame(inertiaRef.current);
+    };
+  }, []);
 
   function creator(id: string) {
     if (id === user?.uid)
@@ -136,79 +219,105 @@ export function StoryTray({
     push({ type: "story", userIds: others, index, mode: "full" });
   }
 
-  function turn(dir: 1 | -1) {
-    if (flipping.current) return;
-    const next = deckIndex + dir;
-    if (next < 0 || next >= others.length) return;
-    flipping.current = true;
-    dragged.current = true;
-    setFlip(dir === 1 ? "next" : "prev");
-    if (turnTimer.current != null) window.clearTimeout(turnTimer.current);
-    turnTimer.current = window.setTimeout(() => {
-      setDeckIndex(next);
-      setFlip("idle");
-      flipping.current = false;
-      dragged.current = false;
-      turnTimer.current = null;
-    }, BOOK_TURN_MS + 16);
-  }
-
-  function releasePointer(target: HTMLElement, pointerId: number) {
-    if (!captured.current) return;
-    captured.current = false;
-    try {
-      target.releasePointerCapture(pointerId);
-    } catch {
-      /* already released */
+  function snapToClosest(rail: HTMLElement) {
+    const stride = Number(rail.dataset.stride) || 1;
+    const max = Math.max(0, rail.scrollWidth - rail.clientWidth);
+    const index = Math.round(rail.scrollLeft / stride);
+    const best = Math.max(0, Math.min(max, index * stride));
+    rail.classList.remove("is-dragging");
+    if (Math.abs(best - rail.scrollLeft) < 2) {
+      rail.scrollLeft = best;
+      return;
     }
+    rail.scrollTo({ left: best, behavior: "smooth" });
   }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (flipping.current || e.button !== 0) return;
-    startX.current = e.clientX;
-    startY.current = e.clientY;
-    dragged.current = false;
-    captured.current = false;
+    if (e.button !== 0 || e.pointerType === "touch") return;
+    const rail = railRef.current;
+    if (!rail) return;
+    window.cancelAnimationFrame(inertiaRef.current);
+    dragRef.current = {
+      pointer: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      left: rail.scrollLeft,
+      lastX: e.clientX,
+      lastT: performance.now(),
+      vel: 0,
+      axis: "none",
+      moved: false,
+    };
   }
 
   function onPointerMove(e: PointerEvent<HTMLDivElement>) {
-    if (startX.current == null) return;
-    const dx = e.clientX - startX.current;
-    const dy = e.clientY - (startY.current ?? e.clientY);
-    if (!dragged.current && Math.abs(dx) > 10 && Math.abs(dx) >= Math.abs(dy)) {
-      dragged.current = true;
-      captured.current = true;
-      e.currentTarget.setPointerCapture(e.pointerId);
+    const drag = dragRef.current;
+    const rail = railRef.current;
+    if (!drag || !rail || e.pointerId !== drag.pointer) return;
+    const dx = e.clientX - drag.x;
+    const dy = e.clientY - drag.y;
+    if (drag.axis === "none") {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      drag.axis = Math.abs(dx) >= Math.abs(dy) ? "x" : "y";
+      if (drag.axis === "y") {
+        dragRef.current = null;
+        return;
+      }
+      rail.classList.add("is-dragging");
+      try {
+        rail.setPointerCapture(e.pointerId);
+      } catch {
+        /* already released */
+      }
     }
-    if (dragged.current) e.preventDefault();
+    if (drag.axis !== "x") return;
+    drag.moved = true;
+    const now = performance.now();
+    const dt = Math.max(1, now - drag.lastT);
+    drag.vel = (e.clientX - drag.lastX) / dt;
+    drag.lastX = e.clientX;
+    drag.lastT = now;
+    rail.scrollLeft = drag.left - dx;
+    e.preventDefault();
+    e.stopPropagation();
   }
 
-  function onPointerUp(e: PointerEvent<HTMLDivElement>) {
-    const originX = startX.current;
-    startX.current = null;
-    startY.current = null;
-    releasePointer(e.currentTarget, e.pointerId);
-    if (flipping.current || originX == null) return;
-    const dx = e.clientX - originX;
-    if (dx < -36) turn(1);
-    else if (dx > 36) turn(-1);
-    else dragged.current = false;
+  function finishDrag(e: PointerEvent<HTMLDivElement>) {
+    const drag = dragRef.current;
+    const rail = railRef.current;
+    dragRef.current = null;
+    if (!drag || !rail || e.pointerId !== drag.pointer || drag.axis !== "x") return;
+    if (drag.moved) suppressClick.current = true;
+    try {
+      rail.releasePointerCapture(e.pointerId);
+    } catch {
+      /* already released */
+    }
+    let vel = Math.max(-42, Math.min(42, -drag.vel * 16));
+    const coast = () => {
+      if (Math.abs(vel) < 0.45) {
+        snapToClosest(rail);
+        return;
+      }
+      rail.scrollLeft += vel;
+      vel *= 0.9;
+      inertiaRef.current = window.requestAnimationFrame(coast);
+    };
+    inertiaRef.current = window.requestAnimationFrame(coast);
   }
 
-  function onPointerCancel(e: PointerEvent<HTMLDivElement>) {
-    startX.current = null;
-    startY.current = null;
-    releasePointer(e.currentTarget, e.pointerId);
+  function onClickCapture(e: MouseEvent<HTMLDivElement>) {
+    if (!suppressClick.current) return;
+    e.preventDefault();
+    e.stopPropagation();
+    suppressClick.current = false;
   }
 
-  function activateCard(depth: number) {
-    if (flipping.current || dragged.current) return;
-    if (depth === 0) openBook(deckIndex);
-    else turn(1);
+  function onWheel(e: WheelEvent<HTMLDivElement>) {
+    if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) {
+      e.stopPropagation();
+    }
   }
-
-  const stackIds = others.slice(deckIndex, deckIndex + STACK_SIZE);
-  const incomingPrev = flip === "prev" ? others[deckIndex - 1] : undefined;
 
   function coverFor(id: string) {
     const list = groups.get(id);
@@ -220,90 +329,114 @@ export function StoryTray({
   }
 
   return (
-    <div className="story-desk">
-      <button type="button" className="story-yours" onClick={openMine}>
-        <span className="story-yours-mark" aria-hidden>
-          <Plus strokeWidth={1.1} />
-        </span>
-        <span className="story-yours-label">Your story</span>
-      </button>
+    <div
+      ref={railRef}
+      className="story-desk story-rail"
+      data-screen="stories"
+      data-story-rail=""
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onClickCapture={onClickCapture}
+      onWheel={onWheel}
+    >
+      <div className="story-link" data-story-snap="" data-story-id="yours" data-chain="0">
+        <div
+          role="button"
+          tabIndex={0}
+          className={cn("story-yours", mine.length > 0 && "has-reel")}
+          data-story-id="yours"
+          data-your-story={mine.length > 0 ? "live" : "empty"}
+          onClick={openMine}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              openMine();
+            }
+          }}
+        >
+          {user && mine.length > 0 ? (
+            <SyncedStoryMedia userId={user.uid} className="story-yours-media" />
+          ) : null}
+          <button
+            type="button"
+            className="story-yours-mark"
+            data-slot="avatar"
+            aria-label="New story"
+            onClick={(e) => {
+              e.stopPropagation();
+              push({ type: "create", view: "story" });
+            }}
+          >
+            <span className="story-yours-face">
+              <FashionImg src={profile?.photoURL || "/looks/avery.jpg"} alt="" />
+            </span>
+            <Plus strokeWidth={2.2} />
+          </button>
+          <span className="story-yours-label">Your story</span>
+        </div>
+      </div>
 
       {others.length === 0 ? (
         <p className="story-book-empty">Follow a house to fill the issue.</p>
       ) : (
-        <div
-          ref={stageRef}
-          className={cn(
-            "story-book-stage",
-            flip === "next" && "is-next",
-            flip === "prev" && "is-prev",
-          )}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerCancel}
-        >
-          {incomingPrev && (
-            <BookCard
-              key={`in-${incomingPrev}`}
-              userId={incomingPrev}
-              name={creator(incomingPrev)?.displayName || ""}
-              photo={creator(incomingPrev)?.photoURL}
-              {...coverFor(incomingPrev)}
-              live
-              incoming
-              onActivate={() => undefined}
-            />
-          )}
-          {stackIds.map((id, i) => {
-            const c = creator(id);
-            return (
+        others.map((id, index) => {
+          const c = creator(id);
+          const cover = coverFor(id);
+          return (
+            <div
+              key={id}
+              className="story-link"
+              data-story-snap=""
+              data-story-id={id}
+              data-chain={index + 1}
+            >
               <BookCard
-                key={id}
-                userId={id}
                 name={c?.displayName || ""}
                 photo={c?.photoURL}
-                {...coverFor(id)}
-                depth={i}
-                live={i === 0}
-                onActivate={() => activateCard(i)}
+                {...cover}
+                depth={0}
+                storyId={id}
+                onActivate={() => openBook(index)}
               />
-            );
-          })}
-        </div>
+            </div>
+          );
+        })
       )}
+      <div
+        className="story-rail-sizer"
+        aria-hidden
+        style={{ width: `calc(${Math.max(others.length, 0)} * var(--story-card, 168px) + 100%)` }}
+      />
     </div>
   );
 }
 
 function BookCard({
-  userId,
   name,
   photo,
   cover,
-  mediaType,
   depth = 0,
-  live,
-  incoming,
+  storyId,
   onActivate,
 }: {
-  userId: string;
   name: string;
   photo?: string | null;
   cover?: string | null;
   mediaType?: "image" | "video";
   depth?: number;
-  live?: boolean;
-  incoming?: boolean;
+  storyId?: string;
   onActivate: () => void;
 }) {
   const portrait = photo || cover || "/looks/avery.jpg";
   return (
     <button
       type="button"
-      className={cn("story-book-card", incoming && "is-incoming")}
-      data-depth={incoming ? "in" : depth}
-      aria-label={`${name || "Story"} — ${live ? "open" : "turn to"}`}
+      className="story-book-card"
+      data-depth={depth}
+      data-story-id={storyId}
+      aria-label={`${name || "Story"} — open`}
       onClick={onActivate}
     >
       <FashionImg src={portrait} alt="" className="absolute inset-0 h-full w-full" />
@@ -385,39 +518,38 @@ export function FeedTab() {
 
   return (
     <div className={cn("feed-issue", bannerOn && "is-banner")}>
-      <div className={cn("story-banner-pin", !bannerOn && "hidden")}>
-        <div id="story-banner-slot" className="story-banner-slot" />
-      </div>
-      {!bannerOn && (
-        <>
-          <header className="desk-masthead relative z-10">
-            <div className="desk-masthead-lockup">
-              <h1 className="desk-wordmark">
-                <ModeWordmark size="lg" variant="desk" />
-              </h1>
-              <p className="desk-kicker">FASHION. CULTURE. MOMENT.</p>
-            </div>
-            <div className="desk-masthead-tools">
-              <button
-                type="button"
-                className="desk-tool"
-                onClick={() => setTab("inbox")}
-                aria-label="Notifications"
-              >
-                <Bell strokeWidth={1.5} />
-              </button>
-              <button
-                type="button"
-                className="desk-tool"
-                onClick={() => push({ type: "settings" })}
-                aria-label="Menu"
-              >
-                <Menu strokeWidth={1.5} />
-              </button>
-            </div>
-          </header>
-          <StoryTray heldAuthors={heldAuthors} onFollowToggle={onFollowToggle} />
-        </>
+      <header className="desk-masthead relative z-10">
+        <div className="desk-masthead-lockup">
+          <h1 className="desk-wordmark">
+            <ModeWordmark size="lg" variant="type" />
+          </h1>
+          <p className="desk-kicker">Fashion. Culture. Moment.</p>
+        </div>
+        <div className="desk-masthead-tools">
+          <button
+            type="button"
+            className="desk-tool"
+            onClick={() => setTab("inbox")}
+            aria-label="Notifications"
+          >
+            <Bell strokeWidth={1.5} />
+          </button>
+          <button
+            type="button"
+            className="desk-tool"
+            onClick={() => push({ type: "settings" })}
+            aria-label="Menu"
+          >
+            <Menu strokeWidth={1.5} />
+          </button>
+        </div>
+      </header>
+      {bannerOn ? (
+        <div className="story-banner-pin">
+          <div id="story-banner-slot" className="story-banner-slot" />
+        </div>
+      ) : (
+        <StoryTray heldAuthors={heldAuthors} onFollowToggle={onFollowToggle} />
       )}
       {feed.length === 0 ? (
         <EmptyState
@@ -425,28 +557,33 @@ export function FeedTab() {
           body="Follow houses in Explore or onboarding. The desk only prints people you follow."
         />
       ) : (
-        <div className="editorial-stack px-4 pt-3">
-          {feed.map((post) => (
-            <PostCard
-              key={post.id}
-              post={post}
-              author={
-                creators.find((c) => c.userId === post.userId) ??
-                (post.userId === user?.uid ? profile : null)
-              }
-              me={user?.uid ?? ""}
-              onOpenShop={() => push({ type: "shop", postId: post.id })}
-              onOpenUser={() => push({ type: "user", userId: post.userId })}
-              onTheater={() => push({ type: "postTheater", postId: post.id })}
-              onAlchemy={() => push({ type: "alchemy", postId: post.id })}
-              following={following.has(post.userId)}
-              onFollowToggle={() => onFollowToggle(post.userId, following.has(post.userId))}
-              onLike={async () => {
+        <div className="editorial-stack mag-stack px-4 pt-1">
+          {feed.map((post, index) => {
+            const author =
+              creators.find((c) => c.userId === post.userId) ??
+              (post.userId === user?.uid ? profile : null);
+            const shared = {
+              post,
+              author,
+              me: user?.uid ?? "",
+              onOpenShop: () => push({ type: "shop", postId: post.id }),
+              onOpenUser: () => push({ type: "user", userId: post.userId }),
+              onTheater: () => push({ type: "postTheater", postId: post.id }),
+              onAlchemy: () => push({ type: "alchemy", postId: post.id }),
+              onComments: () => push({ type: "comments", postId: post.id }),
+              following: following.has(post.userId),
+              onFollowToggle: () => onFollowToggle(post.userId, following.has(post.userId)),
+              onLike: async () => {
                 if (!user) return;
                 await likePost(post, user, profile);
-              }}
-            />
-          ))}
+              },
+            };
+            return index % 2 === 1 ? (
+              <MagCard key={post.id} index={index} {...shared} />
+            ) : (
+              <PhotoPost key={post.id} {...shared} />
+            );
+          })}
         </div>
       )}
     </div>
@@ -478,7 +615,24 @@ async function shareEditorial(post: Post, name?: string) {
   }
 }
 
-function PostCard({
+const MAG_KICKERS = ["EDITOR'S PICK", "TREND STORY", "HOUSE NOTE", "LOOK SPOTLIGHT"];
+
+type CardProps = {
+  post: Post;
+  index?: number;
+  author: Partial<UserProfile> | null;
+  me: string;
+  onOpenShop: () => void;
+  onOpenUser: () => void;
+  onTheater: () => void;
+  onAlchemy: () => void;
+  onComments: () => void;
+  onLike: () => Promise<void>;
+  following: boolean;
+  onFollowToggle: () => Promise<void>;
+};
+
+function PhotoPost({
   post,
   author,
   me,
@@ -486,40 +640,28 @@ function PostCard({
   onOpenUser,
   onTheater,
   onAlchemy,
+  onComments,
   onLike,
   following,
   onFollowToggle,
-}: {
-  post: Post;
-  author: Partial<UserProfile> | null;
-  me: string;
-  onOpenShop: () => void;
-  onOpenUser: () => void;
-  onTheater: () => void;
-  onAlchemy: () => void;
-  onLike: () => Promise<void>;
-  following: boolean;
-  onFollowToggle: () => Promise<void>;
-}) {
+}: CardProps) {
   const liked = post.likes?.includes(me);
-
   return (
     <article className="editorial-page">
       <div className="editorial-byline">
         <button type="button" onClick={onOpenUser} className="editorial-byline-open">
           <Avatar src={author?.photoURL} name={author?.displayName || "Editor"} size={36} />
           <div className="min-w-0 flex-1 text-left">
-            <p className="truncate font-[family-name:var(--font-display)] text-xl leading-none tracking-tight">
-              {author?.displayName}
+            <p className="name-with-mark font-[family-name:var(--font-display)] text-xl leading-none tracking-tight">
+              <span className="name-with-mark-text">{author?.displayName}</span>
+              <VerifiedMark badge={entitledBadge(author)} />
             </p>
             <p className="mt-1 text-[10px] uppercase tracking-[0.22em] text-[var(--text-muted)]">
               @{author?.handle} · {timeAgo(post.createdAt)}
             </p>
           </div>
         </button>
-        {post.userId !== me && (
-          <FollowSigil linked={following} onToggle={onFollowToggle} />
-        )}
+        {post.userId !== me && <FollowSigil linked={following} onToggle={onFollowToggle} />}
       </div>
       <PhotoSlot
         post={post}
@@ -527,12 +669,7 @@ function PostCard({
         onLike={onLike}
         overlay={
           <>
-            <button
-              type="button"
-              className="post-expand"
-              onClick={onTheater}
-              aria-label="Open fullscreen"
-            >
+            <button type="button" className="post-expand" onClick={onTheater} aria-label="Open fullscreen">
               <Maximize2 />
             </button>
             <button
@@ -572,17 +709,98 @@ function PostCard({
             {post.hashtags.map((h) => `#${h}`).join(" ")}
           </p>
         )}
-        {post.shoppable && (
-          <button
-            type="button"
-            onClick={onOpenShop}
-            className="mt-2 text-[11px] uppercase tracking-[0.2em] text-[var(--accent-gold)]"
-          >
-            Shop the page
+        <span className="mag-shops">
+          <button type="button" className="mag-shop" onClick={() => void onComments()}>
+            Notes
           </button>
-        )}
+          {post.shoppable && (
+            <button type="button" className="mag-shop" onClick={onOpenShop}>
+              Shop the page
+            </button>
+          )}
+        </span>
         {liked && <span className="sr-only">Liked</span>}
       </div>
+    </article>
+  );
+}
+
+function MagCard({
+  post,
+  index = 0,
+  author,
+  me,
+  onOpenShop,
+  onOpenUser,
+  onTheater,
+  onAlchemy,
+  onComments,
+  onLike,
+  following,
+  onFollowToggle,
+}: {
+  post: Post;
+  index?: number;
+  author: Partial<UserProfile> | null;
+  me: string;
+  onOpenShop: () => void;
+  onOpenUser: () => void;
+  onTheater: () => void;
+  onAlchemy: () => void;
+  onComments: () => void;
+  onLike: () => Promise<void>;
+  following: boolean;
+  onFollowToggle: () => Promise<void>;
+}) {
+  const liked = post.likes?.includes(me);
+  const copy = editorialCopy(post);
+  const kicker = MAG_KICKERS[index % MAG_KICKERS.length];
+
+  return (
+    <article className="mag-card">
+      <div className="mag-copy">
+        <p className="mag-kicker">
+          {kicker} <span>· {timeAgo(post.createdAt)}</span>
+        </p>
+        <h2>{copy.title}</h2>
+        {copy.dek ? <p className="mag-dek">{copy.dek}</p> : null}
+        <button type="button" className="mag-discover" onClick={onTheater}>
+          Discover →
+        </button>
+        <div className="mag-actions">
+          <button type="button" onClick={() => void onLike()} aria-label="Like">
+            <Heart fill={liked ? "currentColor" : "none"} />
+            {formatCount(post.likes?.length ?? 0)}
+          </button>
+          <button type="button" onClick={onComments} aria-label="Comments">
+            <MessageCircle />
+            {formatCount(post.comments?.length ?? 0)}
+          </button>
+          <button type="button" onClick={() => void shareEditorial(post, author?.displayName)} aria-label="Save">
+            <Bookmark />
+          </button>
+          {post.userId !== me && (
+            <FollowSigil linked={following} onToggle={onFollowToggle} />
+          )}
+        </div>
+        <button type="button" className="mag-byline name-with-mark" onClick={onOpenUser}>
+          <span className="name-with-mark-text">{author?.displayName}</span>
+          <VerifiedMark badge={entitledBadge(author)} />
+        </button>
+        {post.shoppable && (
+          <span className="mag-shops">
+            <button type="button" className="mag-shop" onClick={onOpenShop}>
+              Shop the page
+            </button>
+            <button type="button" className="mag-shop" onClick={onAlchemy}>
+              Closet alchemy
+            </button>
+          </span>
+        )}
+      </div>
+      <PhotoSlot post={post} className="mag-thumb" onLike={onLike}>
+        <FashionImg src={post.imageUrl} alt="" className="h-full w-full" />
+      </PhotoSlot>
     </article>
   );
 }
@@ -619,8 +837,9 @@ export function PostTheater({ postId, onClose }: { postId: string; onClose: () =
         <FashionImg src={post.imageUrl} alt="" className="post-theater-frame" />
       </PhotoSlot>
       <div className="post-theater-meta">
-        <p>
-          {author?.displayName || "House"}
+        <p className="name-with-mark">
+          <span className="name-with-mark-text">{author?.displayName || "House"}</span>
+          <VerifiedMark badge={entitledBadge(author)} />
           <span>
             {formatCount(post.likes?.length ?? 0)} · {formatCount(post.comments?.length ?? 0)}
           </span>

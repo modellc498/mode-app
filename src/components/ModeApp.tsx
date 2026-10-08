@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { LabsOrb, loadLabsPrefs, useLabsPrefs } from "@/components/LabsOrb";
 import { ModalHost } from "@/components/ModalHost";
 import { SplashScreen, markSplashDone, splashAlreadyDone } from "@/components/SplashScreen";
 import { BottomNav } from "@/components/BottomNav";
+import { VerificationFlow } from "@/features/verification/VerificationFlow";
 import { StoryClockDirector } from "@/components/StoryClockDirector";
-import { MagSpinner } from "@/components/Avatar";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
 import { ThemeProvider, useTheme } from "@/contexts/theme-context";
 import { ModalProvider } from "@/contexts/modal-context";
-import { AppNavProvider, useAppNav } from "@/contexts/app-nav-context";
+import { AppNavProvider, useAppNav, type TabId } from "@/contexts/app-nav-context";
 import { LoginScreen } from "@/features/auth/LoginScreen";
 import { VerifyScreen } from "@/features/auth/VerifyScreen";
 import { OnboardingFlow } from "@/features/onboarding/OnboardingFlow";
@@ -34,20 +36,69 @@ import {
 } from "@/features/profile/ProfileTab";
 import { useLiveCollection } from "@/hooks/use-collection";
 import { dataMode } from "@/lib/data-layer";
+import { DEMO_USER_ID } from "@/lib/constants";
+import { setVerificationLock } from "@/lib/verification";
+import { PaperTurn } from "@/components/PaperTurn";
+import { applyControls } from "@/lib/controls";
 import { paths } from "@/lib/paths";
 import type { NotificationItem, ThreadMeta } from "@/lib/types";
 
-function Gate({ skipSplash }: { skipSplash: boolean }) {
-  const { user, ready, mode } = useAuth();
-  const { profile, profileReady, tab, overlays, pop, setStoryMode, dismissStory } = useAppNav();
+function Gate({
+  skipSplash,
+  preview,
+  onSurface,
+}: {
+  skipSplash: boolean;
+  preview?: string | null;
+  onSurface?: (kind: "login" | "verify" | "onboarding" | "app") => void;
+}) {
+  const { user, ready, mode, auth } = useAuth();
+  const { profile, profileReady, tab, overlays, pop, setStoryMode, dismissStory, setTab, push } = useAppNav();
+  const previewBoot = useRef(false);
+  const lookBoot = useRef(false);
   const { setPreference } = useTheme();
   const [splash, setSplash] = useState(!skipSplash);
   const [demoChip, setDemoChip] = useState(true);
+  const labs = useLabsPrefs();
+
+  useEffect(() => {
+    const panels = Array.from(document.querySelectorAll<HTMLElement>("[data-panel]"));
+    const id = window.setTimeout(() => {
+      for (const panel of panels) {
+        if (!panel.classList.contains("is-on")) panel.classList.add("is-primed");
+      }
+      requestAnimationFrame(() => {
+        for (const panel of panels) panel.classList.remove("is-primed");
+      });
+    }, 280);
+    return () => window.clearTimeout(id);
+  }, []);
+
+  useEffect(() => {
+    applyControls();
+    const refresh = () => applyControls();
+    window.addEventListener("mode-controls", refresh);
+    return () => window.removeEventListener("mode-controls", refresh);
+  }, []);
 
   const finishSplash = useCallback(() => {
     markSplashDone();
     setSplash(false);
   }, []);
+
+  useLayoutEffect(() => {
+    if (!onSurface || splash || !ready) return;
+    if (!user) {
+      onSurface("login");
+      return;
+    }
+    if (user.provider === "password" && !user.emailVerified) {
+      onSurface("verify");
+      return;
+    }
+    if (!profileReady) return;
+    onSurface(profile?.onboardingComplete ? "app" : "onboarding");
+  }, [onSurface, splash, ready, user, profileReady, profile?.onboardingComplete]);
 
   useEffect(() => {
     if (splashAlreadyDone()) {
@@ -63,6 +114,81 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
     if (profile?.themePreference) setPreference(profile.themePreference);
   }, [profile?.themePreference, setPreference]);
 
+  useEffect(() => {
+    if (!preview || preview === "splash" || previewBoot.current) return;
+    if (!ready || mode !== "demo") return;
+    if (!user) {
+      void auth.enterDemo();
+      return;
+    }
+    if (!profileReady || !profile?.onboardingComplete) return;
+    previewBoot.current = true;
+    if (preview === "explore" || preview === "inbox" || preview === "profile" || preview === "feed" || preview === "tabs" || preview === "labs" || preview === "grid-a" || preview === "grid-b") {
+      const next = preview === "tabs" || preview === "labs" ? "feed" : preview === "grid-a" || preview === "grid-b" ? "profile" : preview;
+      setTab(next);
+    }
+    if (preview === "create") setTab("create");
+    if (preview === "camera" || preview === "camera-video" || preview === "camera-roll" || preview === "camera-denied") {
+      setTab("feed");
+      push({ type: "create", view: "story" });
+    }
+    if (preview === "story") {
+      setTab("feed");
+      push({
+        type: "story",
+        userIds: ["creator-luna", "creator-silk", "creator-noir"],
+        index: 0,
+        mode: "full",
+      });
+    }
+    if (preview === "banner") {
+      setTab("feed");
+      push({
+        type: "story",
+        userIds: ["creator-chrome", "creator-neon", "creator-luna", "creator-coast", "creator-noir"],
+        index: 0,
+        mode: "banner",
+      });
+    }
+    if (preview === "rotary") {
+      const next = { ...loadLabsPrefs(), rotaryDial: true, radialFan: false };
+      localStorage.setItem("mode-labs-prefs", JSON.stringify(next));
+      window.dispatchEvent(new Event("mode-labs"));
+      setTab("feed");
+    }
+    if (preview === "paywall" || preview === "verify-upload" || preview === "verify-pending" || preview === "verify-approved") {
+      const view = preview === "paywall" ? "paywall" : preview === "verify-upload" ? "upload" : preview === "verify-pending" ? "pending" : "approved";
+      setTab("profile");
+      push({ type: "verification", view, tier: "user" });
+    }
+    if (preview === "verify-locked") {
+      setVerificationLock(DEMO_USER_ID);
+      setTab("profile");
+      push({ type: "editProfile" });
+    }
+    if (preview === "labs" || preview === "labs-radial") {
+      const next = {
+        ...loadLabsPrefs(),
+        radialFan: preview === "labs-radial",
+        rotaryDial: false,
+      };
+      localStorage.setItem("mode-labs-prefs", JSON.stringify(next));
+      window.dispatchEvent(new Event("mode-labs"));
+      setTab("feed");
+      window.setTimeout(() => window.dispatchEvent(new Event("mode-labs-open")), 280);
+    }
+  }, [preview, ready, mode, user, profileReady, profile?.onboardingComplete, auth, setTab, push]);
+
+  useEffect(() => {
+    if (lookBoot.current || !ready || !user || !profileReady || !profile?.onboardingComplete) return;
+    const look = new URLSearchParams(window.location.search).get("look");
+    if (!look) return;
+    lookBoot.current = true;
+    setTab("feed");
+    push({ type: "postTheater", postId: look });
+  }, [ready, user, profileReady, profile?.onboardingComplete, setTab, push]);
+
+
   const { docs: notes } = useLiveCollection<NotificationItem>(
     user ? paths.notifications(user.uid) : null,
   );
@@ -76,33 +202,26 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
   if (splash) {
     return <SplashScreen onDone={finishSplash} />;
   }
-  if (!ready) {
-    return (
-      <div className="login-atelier">
-        <div className="velvet-shift pointer-events-none absolute inset-0" />
-        <MagSpinner />
-      </div>
-    );
-  }
+  if (!ready) return <div className="splash-boot" />;
   if (!user) return <LoginScreen />;
   if (user.provider === "password" && !user.emailVerified) return <VerifyScreen />;
-  if (!profileReady) {
-    return (
-      <div className="flex min-h-[100dvh] items-center justify-center bg-[var(--bg)]">
-        <MagSpinner />
-      </div>
-    );
-  }
+  if (!profileReady) return <div className="splash-boot" />;
   if (!profile?.onboardingComplete) {
     return <OnboardingFlow existing={profile} />;
   }
 
   const overlay = overlays[overlays.length - 1];
   const storyOverlay = overlays.find((o) => o.type === "story");
+  const face: TabId = tab;
 
   return (
     <>
     <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[var(--bg)]">
+      <div className="sim-status" aria-hidden>
+        <span>10:19</span>
+        <span>5G</span>
+        <span>100</span>
+      </div>
       {dataMode() === "demo" && demoChip && tab === "feed" && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
         <button
           type="button"
@@ -113,14 +232,22 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
           Demo · local atelier · tap to hide
         </button>
       )}
-      <main className="mode-scroll min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
-        <div hidden={tab !== "feed"}>
+      {typeof document !== "undefined" ? createPortal(<PaperTurn />, document.body) : null}
+      <main className="mode-scroll min-h-0 flex-1 overflow-hidden" data-face={face}>
+        <div data-panel="feed" className={face === "feed" ? "mode-face is-on" : "mode-face"} inert={face === "feed" ? undefined : true} aria-hidden={face === "feed" ? undefined : true}>
           <FeedTab />
         </div>
-        {tab === "explore" && <ExploreTab />}
-        {tab === "inbox" && <InboxTab />}
-        <div hidden={tab !== "profile"}>
+        <div data-panel="explore" className={face === "explore" ? "mode-face is-on" : "mode-face"} inert={face === "explore" ? undefined : true} aria-hidden={face === "explore" ? undefined : true}>
+          <ExploreTab />
+        </div>
+        <div data-panel="inbox" className={face === "inbox" ? "mode-face is-on" : "mode-face"} inert={face === "inbox" ? undefined : true} aria-hidden={face === "inbox" ? undefined : true}>
+          <InboxTab />
+        </div>
+        <div data-panel="profile" className={face === "profile" ? "mode-face is-on" : "mode-face"} inert={face === "profile" ? undefined : true} aria-hidden={face === "profile" ? undefined : true}>
           <ProfileTab />
+        </div>
+        <div data-panel="create" className="mode-face" inert aria-hidden>
+          <CreateHub />
         </div>
       </main>
       <StoryClockDirector />
@@ -142,13 +269,18 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       )}
       {overlay?.type === "studio" && <PageStudio onClose={pop} />}
       {overlay?.type === "editProfile" && <EditProfileScreen onClose={pop} />}
+      {overlay?.type === "verification" && (
+        <VerificationFlow view={overlay.view} tier={overlay.tier} onClose={pop} />
+      )}
       {storyOverlay && (
         <StoryViewer
           userIds={storyOverlay.userIds}
           index={storyOverlay.index}
-          presentation={storyOverlay.mode === "banner" ? "banner" : "full"}
+          presentation={storyOverlay.mode === "banner" && labs.bannerControls ? "banner" : "full"}
           onClose={dismissStory}
-          onCollapse={() => setStoryMode("banner")}
+          onCollapse={() => {
+            if (labs.bannerControls) setStoryMode("banner");
+          }}
           onExpand={() => setStoryMode("full")}
         />
       )}
@@ -175,17 +307,37 @@ function Gate({ skipSplash }: { skipSplash: boolean }) {
       <span className="hidden">{mode}</span>
     </div>
     <BottomNav unread={unread} />
+    {!overlays.some(
+      (o) =>
+        (o.type === "story" && o.mode !== "banner") ||
+        o.type === "chat" ||
+        o.type === "create" ||
+        o.type === "postTheater" ||
+        o.type === "studio" ||
+        o.type === "alchemy" ||
+        o.type === "editProfile" ||
+        o.type === "verification" ||
+        o.type === "fashionSense",
+    ) && <LabsOrb />}
     </>
   );
 }
 
-export function ModeApp({ skipSplash = false }: { skipSplash?: boolean }) {
+export function ModeApp({
+  skipSplash = false,
+  preview = null,
+  onSurface,
+}: {
+  skipSplash?: boolean;
+  preview?: string | null;
+  onSurface?: (kind: "login" | "verify" | "onboarding" | "app") => void;
+}) {
   return (
     <ThemeProvider>
       <ModalProvider>
         <AuthProvider>
           <AppNavProvider>
-            <Gate skipSplash={skipSplash} />
+            <Gate skipSplash={skipSplash} preview={preview} onSurface={onSurface} />
             <ModalHost />
           </AppNavProvider>
         </AuthProvider>

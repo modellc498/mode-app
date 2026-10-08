@@ -1,15 +1,51 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-
-const SPLASH_FALLBACK_MS = 10_200;
+import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
+import { splashHaptic } from "@/lib/haptics";
+import { fadeSplashHum, playSplashHit, resetSplashHum, splashCuePhase, startSplashHum, warmSplashAudio } from "@/lib/splash-audio";
+import { mountGlass, type GlassField } from "@/components/splash-glass";
 
 declare global {
   interface Window {
     __MODE_SPLASH_DONE?: boolean;
-    __MODE_SPLASH_TIMER?: number;
+    __SPLASH_PROOF?: boolean;
+    __splash?: SplashHandle;
   }
 }
+
+type SplashHandle = {
+  pause: () => void;
+  resume: () => void;
+  seek: (ms: number) => void;
+  step: (dt: number) => void;
+  pointer: (type: "down" | "move" | "up", x: number, y: number) => void;
+  read: () => SplashRead;
+  benchmark: () => number;
+};
+
+type SplashRead = {
+  phase: string;
+  sim: number;
+  portal: number;
+  charge: number;
+  heats: number[];
+  rings: number[];
+  press: number;
+  webgl: boolean;
+  frameMs: number;
+  fps: number;
+};
+
+const INTRO_END = 2900;
+const LOCKS = [1100, 1360, 1620];
+const FAST = [128, -104, 76];
+const SLOW = [0, 0, 0]; // Pass 44: very slow drift // Pass 32: equal drift keeps the three arcs 120deg apart
+const TILT = [0, 0, 0]; // Pass 43: flat HUD arcs around the sphere (reference)
+const AXIS0 = [0, 0, 0];
+const PREC = [0, 0, 0];
+const SPINV = [6, -8, -6.75]; // Pass 49: 2.5x faster // Pass 47: continuous slow rotation - outer ring clockwise, inner arcs counter-clockwise
+const SUCK_MS = 1050; // Pass 49: suck-in length; the iris opens at 86% -> ~1.7 s total to the login
+const LETTERS = ["M", "O", "D", "E"] as const;
 
 export function markSplashDone() {
   if (typeof window === "undefined") return;
@@ -33,125 +69,971 @@ export function splashAlreadyDone() {
   }
 }
 
-/** Cover only when it keeps the full MODE lockup on screen. */
-export function splashObjectFit(
-  videoW: number,
-  videoH: number,
-  boxW: number,
-  boxH: number,
-): "cover" | "contain" {
-  if (videoW <= 0 || videoH <= 0 || boxW <= 0 || boxH <= 0) return "contain";
-  const videoRatio = videoW / videoH;
-  const boxRatio = boxW / boxH;
-  if (boxRatio < videoRatio) {
-    const visibleWidth = boxRatio / videoRatio;
-    return visibleWidth >= 0.92 ? "cover" : "contain";
-  }
-  const visibleHeight = videoRatio / boxRatio;
-  return visibleHeight >= 0.55 ? "cover" : "contain";
+/** Kept so older callers still compile. The splash is drawn in code, not a video. */
+export function splashObjectFit(): "contain" {
+  return "contain";
 }
 
-export function SplashScreen({ onDone }: { onDone: () => void }) {
-  const stageRef = useRef<HTMLDivElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [leaving, setLeaving] = useState(false);
-  const [fit, setFit] = useState<"cover" | "contain">("contain");
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
 
-  useEffect(() => {
-    const finish = () => {
-      markSplashDone();
-      onDone();
-    };
-    if (splashAlreadyDone()) {
-      finish();
-      return;
-    }
-    window.addEventListener("mode-splash-done", finish);
-    return () => window.removeEventListener("mode-splash-done", finish);
-  }, [onDone]);
+function smooth(t: number) {
+  const x = clamp(t, 0, 1);
+  return x * x * (3 - 2 * x);
+}
 
-  useEffect(() => {
-    const video = videoRef.current;
-    const stage = stageRef.current;
-    if (!video || !stage) return;
+function mix(a: number, b: number, t: number) {
+  return a + (b - a) * t;
+}
 
-    const applyFit = () => {
-      setFit(
-        splashObjectFit(
-          video.videoWidth,
-          video.videoHeight,
-          stage.clientWidth,
-          stage.clientHeight,
-        ),
-      );
-    };
-
-    applyFit();
-    video.addEventListener("loadedmetadata", applyFit);
-    const ro = new ResizeObserver(applyFit);
-    ro.observe(stage);
-    window.addEventListener("orientationchange", applyFit);
-    return () => {
-      video.removeEventListener("loadedmetadata", applyFit);
-      ro.disconnect();
-      window.removeEventListener("orientationchange", applyFit);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (splashAlreadyDone()) return;
-
-    const reduced =
-      typeof window !== "undefined" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) {
-      const done = window.setTimeout(() => markSplashDone(), 350);
-      return () => window.clearTimeout(done);
-    }
-
-    const video = videoRef.current;
-    const proceed = () => markSplashDone();
-    video?.addEventListener("ended", proceed);
-    video?.addEventListener("error", proceed);
-    video?.play()?.catch(() => proceed());
-
-    const fallback = window.setTimeout(proceed, SPLASH_FALLBACK_MS);
-    return () => {
-      video?.removeEventListener("ended", proceed);
-      video?.removeEventListener("error", proceed);
-      window.clearTimeout(fallback);
-    };
-  }, []);
-
-  function skip() {
-    if (leaving) return;
-    setLeaving(true);
-    window.setTimeout(() => markSplashDone(), 220);
+function orbitAngle(index: number, sim: number) {
+  // Pass 45: rest at exact reference angles; tiny +/-1.5deg oscillation after lock instead of drift
+  if (sim > LOCKS[index]) return 0; // Pass 47: no sway; continuous rotation via SPINV
+  return rawOrbit(index, sim) - rawOrbit(index, LOCKS[index]) * Math.min(1, Math.max(0, sim) / LOCKS[index]);
+}
+function rawOrbit(index: number, sim: number) {
+  const lock = LOCKS[index];
+  const fast = FAST[index];
+  const slow = SLOW[index];
+  const fastEnd = lock - 280;
+  let angle = 0;
+  const fastTime = Math.min(Math.max(sim, 0), Math.max(0, fastEnd));
+  angle += fast * (fastTime / 1000);
+  if (sim > fastEnd) {
+    const dur = (Math.min(sim, lock) - fastEnd) / 1000;
+    angle += ((fast + slow) / 2) * dur;
   }
+  if (sim > lock) angle += slow * ((sim - lock) / 1000);
+  return angle;
+}
+
+function flyIn(index: number, sim: number) {
+  const start = 400 + index * 90;
+  const end = LOCKS[index];
+  const u = smooth((sim - start) / (end - start));
+  const sign = index % 2 === 0 ? 1 : -1;
+  return {
+    rx: 70 * (1 - u),
+    ry: sign * 26 * (1 - u),
+    scale: mix(1.6, 1, u),
+    blur: 9 * (1 - u),
+    opacity: clamp((sim - start) / 180, 0, 1),
+  };
+}
+
+function letterIntro(index: number, sim: number) {
+  if (sim < 1600) return { lit: 0, hot: 0 };
+  if (sim > 2500) return { lit: 1, hot: 0 };
+  const t = clamp((sim - 1600) / 760, 0, 1);
+  const at = (index + 0.5) / 4;
+  const d = t - at;
+  const fade = sim > 2280 ? 1 - clamp((sim - 2280) / 220, 0, 1) : 1;
+  if (d < -0.04) return { lit: 0, hot: 0 };
+  const hot = (d < 0.12 ? smooth(d / 0.12) : Math.max(0, 1 - (d - 0.12) / 0.34)) * fade;
+  return { lit: clamp(d / 0.06, 0, 1), hot };
+}
+
+function safeVibrate(pattern: number | number[]) {
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* vibration is blocked in some browsers */
+  }
+}
+
+function safeSplash(moment: "lock" | "enter") {
+  try {
+    splashHaptic(moment);
+  } catch {
+    /* the bridge can be missing */
+  }
+}
+
+// Pass 44: arcs traced from the reference (fbeb3830) in reference pixels; sphere centre (306,348), medallion = 530.6 px
+const REF_ARCS: { cx: number; cy: number; r: number; a0: number; a1: number; nodes: number[][] }[] = [{"cx": 305.04727775037026, "cy": 342.82907112784386, "r": 248.36970584844627, "a0": 179.71420477588646, "a1": 322.7048560428182, "nodes": [[424.4140625, 123.1640625, 1], [502.109375, 192.734375, 1], [166.953125, 136.875, 0]]}, {"cx": 323.6447489989562, "cy": 356.0797536377617, "r": 224.08227191493668, "a0": 354.775183073811, "a1": 64.7740641926868, "nodes": [[509.3359375, 478.203125, 1], [545.1953125, 350.5859375, 0]]}, {"cx": 297.8751857642143, "cy": 365.9435392221504, "r": 231.09701923230776, "a0": 85.33285173950239, "a1": 163.29126581146298, "nodes": [[78.49609375, 431.796875, 1], [316.85546875, 590.0, 0], [316.85546875, 598.4375, 0]]}];
+function RingGraphic({ radius }: { radius: number; ticks?: boolean; numerals?: boolean }) {
+  const id = radius === 97 ? 0 : radius === 91 ? 1 : 2;
+  const A = REF_ARCS[id];
+  const span = (A.a1 - A.a0 + 360) % 360;
+  const P = (deg: number, r: number) => { const t = (deg * Math.PI) / 180; return [A.cx + Math.cos(t) * r, A.cy + Math.sin(t) * r] as const; };
+  const arc = (d0: number, d1: number, r: number) => { const [x0, y0] = P(d0, r); const [x1, y1] = P(d1, r); return `M${x0.toFixed(2)} ${y0.toFixed(2)} A${r} ${r} 0 ${d1 - d0 > 180 ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`; };
+  const a0 = A.a0, a1 = A.a0 + span, rIn = A.r - 9;
+  const el: ReactNode[] = [];
+  el.push(<path key="solid" d={arc(a0, a1, A.r)} fill="none" stroke="rgba(236,208,150,0.95)" strokeWidth={1.3} strokeLinecap="round" />);
+  el.push(<path key="dots" d={arc(a0 + 2.2, a1 - 2.2, rIn)} fill="none" stroke="rgba(232,204,146,0.62)" strokeWidth={0.9} strokeDasharray="0.9 2.6" strokeLinecap="round" />);
+  // end brackets: radial bar joining the two tracks + short foot along the dotted track
+  for (const [d, dir] of [[a0, 1], [a1, -1]] as const) {
+    const [x0, y0] = P(d, A.r); const [x1, y1] = P(d, rIn - 1.5); const [x2, y2] = P(d + dir * 3.2, rIn - 1.5);
+    el.push(<path key={`b${d}`} d={`M${x0.toFixed(2)} ${y0.toFixed(2)} L${x1.toFixed(2)} ${y1.toFixed(2)} L${x2.toFixed(2)} ${y2.toFixed(2)}`} fill="none" stroke="rgba(232,204,146,0.85)" strokeWidth={0.9} />);
+  }
+  // small ticks crossing between the tracks
+  for (const f of [0.22, 0.5, 0.76]) {
+    const d = a0 + span * f; const [x0, y0] = P(d, A.r + 0.5); const [x1, y1] = P(d, rIn + 0.5);
+    el.push(<line key={`t${f}`} x1={x0} y1={y0} x2={x1} y2={y1} stroke="rgba(232,204,146,0.7)" strokeWidth={0.8} />);
+  }
+  A.nodes.forEach(([x, y, big], i) => {
+    el.push(
+      <circle key={`ng${i}`} cx={x} cy={y} r={big ? 13 : 6} fill={`url(#nodeGlow)`} opacity={big ? 1 : 0.7} />,
+      <circle key={`nc${i}`} cx={x} cy={y} r={big ? 3.2 : 1.9} fill="rgba(255,246,220,1)" />,
+    );
+  });
+  return (
+    <svg className="ring-svg" viewBox="40.7 82.7 530.6 530.6" aria-hidden>
+      <defs>
+        <radialGradient id="nodeGlow">
+          <stop offset="0" stopColor="rgba(255,236,180,0.95)" />
+          <stop offset="0.35" stopColor="rgba(255,214,130,0.45)" />
+          <stop offset="1" stopColor="rgba(255,200,110,0)" />
+        </radialGradient>
+      </defs>
+      {el}
+    </svg>
+  );
+}
+
+export function SplashScreen({
+  onDone,
+  onHandoff,
+  lab = false,
+  release = true,
+}: {
+  onDone: () => void;
+  onHandoff?: () => void;
+  lab?: boolean;
+  /** False until the real login or app frame is painted. */
+  release?: boolean;
+  /** Older callers passed this. The living splash waits for a deliberate enter. */
+  startAtInvite?: boolean;
+}) {
+  const frameRef = useRef<HTMLDivElement>(null);
+  const veilRef = useRef<HTMLDivElement>(null);
+  const skyRef = useRef<HTMLCanvasElement>(null);
+  const ignitionRef = useRef<HTMLDivElement>(null);
+  const slitRef = useRef<HTMLDivElement>(null);
+  const medalRef = useRef<HTMLDivElement>(null);
+  const rigRef = useRef<Array<HTMLDivElement | null>>([null, null, null]);
+  const spinRef = useRef<Array<HTMLDivElement | null>>([null, null, null]);
+  const flashRef = useRef<Array<HTMLElement | null>>([null, null, null]);
+  const touchRef = useRef<HTMLDivElement>(null);
+  const godRef = useRef<HTMLDivElement>(null);
+  const shockRef = useRef<HTMLDivElement>(null);
+  const sphereRef = useRef<HTMLDivElement>(null);
+  const specRef = useRef<HTMLDivElement>(null);
+  const sweepRef = useRef<HTMLDivElement>(null);
+  const ringPose = useRef([0, 1, 2].map((i) => ({ axis: AXIS0[i], tilt: TILT[i] })));
+  const causticRef = useRef<HTMLDivElement>(null);
+  const innerRef = useRef<HTMLDivElement>(null);
+  const scanRef = useRef<HTMLDivElement>(null);
+  const letterRef = useRef<Array<HTMLSpanElement | null>>([null, null, null, null]);
+  const chargeRef = useRef<SVGCircleElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
+  const irisRef = useRef<HTMLDivElement>(null);
+  const modeWordRef = useRef<HTMLDivElement>(null);
+  const rippleLayerRef = useRef<HTMLDivElement>(null);
+  const releaseRef = useRef(release);
+  const onDoneRef = useRef(onDone);
+  const onHandoffRef = useRef(onHandoff);
+  releaseRef.current = release;
+  onDoneRef.current = onDone;
+  onHandoffRef.current = onHandoff;
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    const canvas = skyRef.current;
+    if (!frame || !canvas) return;
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced) frame.dataset.reduced = "1";
+    const glass: GlassField = mountGlass(canvas);
+    const spinAt = [-1, -1, -1];
+    const spinT = (i: number) => { if (sim < LOCKS[i]) return 0; if (spinAt[i] < 0) spinAt[i] = performance.now(); return (performance.now() - spinAt[i]) / 1000; };
+    const suckSpin = [0, 0, 0];
+    let suckAt = -1; let triggered = false; let warmed = false;
+    const XS = Number(/[?&]slow=(\d+(\.\d+)?)/.exec(location.search)?.[1] || 1); // review only: stretch the enter sequence
+    const tiltS = { x: 0, y: 0 };
+    let gyroSeen = false;
+    const ptrV = { x: 0, y: 0, lx: -1, ly: -1, lt: 0, px: 0, py: 0, active: false };
+    frame.dataset.webgl = glass.webgl ? "1" : "0";
+
+    let alive = true;
+    let raf = 0;
+    let paused = Boolean(window.__SPLASH_PROOF);
+    let lastNow = 0;
+    let sim = reduced ? INTRO_END : 0;
+    let portal = 0;
+    let entered = false;
+    let handed = false;
+    let charge = 0;
+    let holding = false;
+    let holdStart = 0;
+    let holdStartReal = 0;
+    let lastCharge = 0;
+    let pressUntil = 0;
+    let shockStart = -1;
+    let introShock = false;
+    const userAng = [0, 0, 0];
+    const userVel = [0, 0, 0];
+    const buckets = [0, 0, 0];
+    const lockSent = [false, false, false];
+    const heats = [0, 0, 0, 0];
+    const heatTarget = [0, 0, 0, 0];
+    const trail = new Float32Array(24);
+    let rippleAmp = 0;
+    let pointerOn = 0;
+    let px = 0;
+    let py = 0;
+    const gyro = { x: 0, y: 0 };
+    let gyroAsked = false;
+    let frameMs = 0;
+    const ripples: Array<{ el: HTMLElement; born: number }> = [];
+    const pointer = {
+      x: 0,
+      y: 0,
+      u: 0.5,
+      v: 0.5,
+      down: false,
+      zone: "bg" as "bg" | "ring" | "sphere",
+      core: false,
+      ring: -1,
+      startX: 0,
+      startY: 0,
+      startSim: 0,
+      lastX: 0,
+      lastY: 0,
+      lastSim: 0,
+      moved: 0,
+      spun: false,
+      lastAng: 0,
+    };
+
+    const finish = () => {
+      if (!alive || handed || !entered || !releaseRef.current) return;
+      handed = true;
+      if (!lab) markSplashDone();
+      onDoneRef.current();
+    };
+
+    const beginPortal = () => { // Pass 49: hold the centre (or swipe up) -> sucked into the sphere, then dark into the login
+      if (entered || triggered) return;
+      triggered = true; holding = false;
+      if (reduced) { startIris(); return; }
+      suckAt = performance.now();
+      frame.dataset.phase = "suck";
+      try { playSplashHit(); } catch { /* audio never throws */ }
+      safeVibrate([12, 40, 18]);
+    };
+    const startIris = () => {
+      if (entered) return;
+      entered = true;
+      holding = false;
+      frame.dataset.phase = "portal";
+      shockStart = sim;
+      try {
+        fadeSplashHum();
+        if (reduced) playSplashHit();
+      } catch {
+        /* audio never throws out of the splash */
+      }
+      safeSplash("enter");
+      if (reduced) safeVibrate([12, 40, 18]);
+      onHandoffRef.current?.();
+    };
+
+    const localPoint = (clientX: number, clientY: number) => {
+      const box = frame.getBoundingClientRect();
+      return {
+        x: clientX - box.left,
+        y: clientY - box.top,
+        u: box.width ? (clientX - box.left) / box.width : 0.5,
+        v: box.height ? (clientY - box.top) / box.height : 0.5,
+      };
+    };
+
+    const hit = (x: number, y: number) => {
+      const medal = medalRef.current;
+      if (!medal) return { zone: "bg" as const, ring: -1, cx: 0, cy: 0, dist: 0 };
+      const box = medal.getBoundingClientRect();
+      const frameBox = frame.getBoundingClientRect();
+      const cx = box.left - frameBox.left + box.width / 2;
+      const cy = box.top - frameBox.top + box.height / 2;
+      const half = box.width / 2;
+      const dist = Math.hypot(x - cx, y - cy);
+      if (dist < half * 0.62) return { zone: "sphere" as const, ring: -1, cx, cy, dist, core: dist < half * 0.42 };
+      const radii = [half * (248.4 / 265.3), half * (224.1 / 265.3), half * (231.1 / 265.3)];
+      let best = -1;
+      let bestGap = 22;
+      radii.forEach((radius, index) => {
+        // Pass 33: project the touch into each tilted ring's plane
+        const g = ringPose.current[index];
+        const a = (-g.axis * Math.PI) / 180;
+        const lx = (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a);
+        const ly = ((x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)) / Math.max(0.25, Math.cos((g.tilt * Math.PI) / 180));
+        const gap = Math.abs(Math.hypot(lx, ly) - radius);
+        if (gap < bestGap) {
+          best = index;
+          bestGap = gap;
+        }
+      });
+      if (best >= 0 && bestGap < 14) return { zone: "ring" as const, ring: best, cx, cy, dist };
+      return { zone: "bg" as const, ring: -1, cx, cy, dist };
+    };
+
+    const spawnRipple = (x: number, y: number) => {
+      const layer = rippleLayerRef.current;
+      if (!layer) return;
+      const el = document.createElement("i");
+      el.className = "splash-ripple";
+      el.style.left = `${x}px`;
+      el.style.top = `${y}px`;
+      layer.appendChild(el);
+      ripples.push({ el, born: sim });
+    };
+
+    const updateHeats = (x: number, y: number) => {
+      letterRef.current.forEach((letter, index) => {
+        if (!letter) return;
+        const box = letter.getBoundingClientRect();
+        const frameBox = frame.getBoundingClientRect();
+        const cx = box.left - frameBox.left + box.width / 2;
+        const cy = box.top - frameBox.top + box.height / 2;
+        const d = Math.hypot(x - cx, y - cy);
+        heatTarget[index] = clamp(1 - d / 72, 0, 1);
+      });
+    };
+
+    const onTilt = (event: DeviceOrientationEvent) => {
+      if (event.gamma == null && event.beta == null) return;
+      gyroSeen = true;
+      gyro.x = clamp((event.gamma ?? 0) / 28, -1, 1);
+      gyro.y = clamp(((event.beta ?? 0) - 40) / 36, -1, 1);
+    };
+
+    const ensureGyro = () => {
+      if (gyroAsked) return;
+      gyroAsked = true;
+      const device = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
+      if (!device || typeof device.requestPermission !== "function") return;
+      device
+        .requestPermission()
+        .then((state) => {
+          if (state === "granted") window.addEventListener("deviceorientation", onTilt);
+        })
+        .catch(() => undefined);
+    };
+
+    const onDown = (event: PointerEvent | ReactPointerEvent) => {
+      ptrV.active = true;
+      if (entered) return;
+      event.preventDefault?.();
+      ensureGyro();
+      try {
+        startSplashHum(true, sim / 1000);
+      } catch {
+        /* ignore */
+      }
+      frame.dataset.cue = splashCuePhase();
+      const point = localPoint(event.clientX, event.clientY);
+      const where = hit(point.x, point.y);
+      pointer.down = true;
+      pointer.x = point.x;
+      pointer.y = point.y;
+      pointer.u = point.u;
+      pointer.v = point.v;
+      pointer.zone = where.zone;
+      pointer.ring = where.ring;
+      pointer.startX = point.x;
+      pointer.startY = point.y;
+      pointer.startSim = sim;
+      pointer.lastX = point.x;
+      pointer.lastY = point.y;
+      pointer.lastSim = sim;
+      pointer.moved = 0;
+      pointer.spun = false;
+      pointerOn = 1;
+      rippleAmp = 1;
+      pointer.core = where.zone === "sphere" && "core" in where && !!where.core;
+      if (where.zone === "sphere" && pointer.core) { // Pass 49: only the centre of the bubble pulls you in
+        holding = true;
+        holdStart = sim;
+        holdStartReal = performance.now();
+        lastCharge = 0;
+        pressUntil = sim + 320;
+        spawnRipple(point.x, point.y);
+        safeVibrate(10);
+      } else if (where.zone === "ring") {
+        holding = false;
+        pointer.lastAng = Math.atan2(point.y - where.cy, point.x - where.cx);
+        buckets[where.ring] = Math.floor((orbitAngle(where.ring, sim) + userAng[where.ring]) / 12);
+      } else {
+        holding = false;
+        spawnRipple(point.x, point.y);
+        safeVibrate(8);
+      }
+      try {
+        frame.setPointerCapture?.(event.pointerId);
+      } catch {
+        /* capture can fail on a synthetic event */
+      }
+    };
+
+    const onMove = (event: PointerEvent | ReactPointerEvent) => {
+      const point = localPoint(event.clientX, event.clientY);
+      const du = point.x - pointer.x;
+      const dv = point.y - pointer.y;
+      const dt = Math.max(8, sim - pointer.lastSim);
+      pointer.x = point.x;
+      pointer.y = point.y;
+      pointer.u = point.u;
+      pointer.v = point.v;
+      pointerOn = 1;
+      const speed = Math.hypot(du, dv) / dt;
+      if (speed > 0.35) {
+        for (let i = 21; i >= 3; i -= 1) trail[i] = trail[i - 3];
+        trail[0] = point.u;
+        trail[1] = point.v;
+        trail[2] = clamp(speed * 0.9, 0, 1);
+      }
+      rippleAmp = Math.max(rippleAmp, clamp(speed, 0, 1));
+      updateHeats(point.x, point.y);
+      if (!pointer.down || entered) return;
+      pointer.moved = Math.max(pointer.moved, Math.hypot(point.x - pointer.startX, point.y - pointer.startY));
+      if (pointer.moved > 16) holding = false;
+      if (pointer.zone === "ring" && pointer.ring >= 0) {
+        const where = hit(point.x, point.y);
+        const a1 = Math.atan2(point.y - where.cy, point.x - where.cx);
+        let da = a1 - pointer.lastAng;
+        if (da > Math.PI) da -= Math.PI * 2;
+        if (da < -Math.PI) da += Math.PI * 2;
+        pointer.lastAng = a1;
+        const deg = (da * 180) / Math.PI;
+        userAng[pointer.ring] += deg;
+        userVel[pointer.ring] = (deg / dt) * 1000;
+        if (Math.abs(userAng[pointer.ring]) > 8) pointer.spun = true;
+        const total = orbitAngle(pointer.ring, sim) + userAng[pointer.ring];
+        const bucket = Math.floor(total / 12);
+        if (bucket !== buckets[pointer.ring]) {
+          buckets[pointer.ring] = bucket;
+          safeVibrate(7);
+        }
+      }
+      pointer.lastX = point.x;
+      pointer.lastY = point.y;
+      pointer.lastSim = sim;
+    };
+
+    const onUp = (event: PointerEvent | ReactPointerEvent) => {
+      if (!pointer.down) return;
+      const point = localPoint(event.clientX, event.clientY);
+      const dx = point.x - pointer.startX;
+      const dy = pointer.startY - point.y;
+      const dt = sim - pointer.startSim;
+      pointer.down = false;
+      holding = false;
+      const swipe = dy > 74 && Math.abs(dx) < 90 && dt < 700 && !pointer.spun;
+      if (swipe) {
+        beginPortal();
+        return;
+      }
+      if (pointer.moved < 16 && dt < 340 && !entered) {
+        spawnRipple(point.x, point.y);
+        safeVibrate(8);
+      }
+    };
+
+    const apply = (dt: number) => {
+      sim += dt;
+      if (entered) portal = clamp(portal + dt / (reduced ? 420 : 820 * (typeof XS === "number" ? XS : 1)), 0, 1);
+
+      if (!reduced) {
+        for (let i = 0; i < 3; i += 1) {
+          if (!(pointer.down && pointer.zone === "ring" && pointer.ring === i)) {
+            userAng[i] += (userVel[i] * dt) / 1000;
+            userVel[i] *= Math.pow(0.985, dt / 16);
+          }
+          if (!lockSent[i] && sim >= LOCKS[i] && sim - dt < LOCKS[i]) {
+            lockSent[i] = true;
+            safeSplash("lock");
+            safeVibrate(12);
+          }
+        }
+      }
+
+      if (!introShock && sim >= 2400) {
+        introShock = true;
+        shockStart = sim;
+      }
+
+      if (triggered && !entered && suckAt > 0 && performance.now() - suckAt > SUCK_MS * 0.86 * XS) startIris();
+      if (holding && !entered && !triggered && pointer.zone === "sphere" && pointer.core) {
+        // Real wall-clock time: slow frames (heavy HUD, low-end phones) never stretch the hold.
+        charge = clamp((performance.now() - holdStartReal) / 600, 0, 1);
+        if (charge >= 0.33 && lastCharge < 0.33) safeVibrate(10);
+        if (charge >= 0.66 && lastCharge < 0.66) safeVibrate(16);
+        lastCharge = charge;
+        if (charge >= 1) beginPortal();
+      } else if (!entered) {
+        charge = Math.max(0, charge - dt / 160);
+      }
+
+      for (let i = 2; i < 24; i += 3) trail[i] *= Math.pow(0.9, dt / 16);
+      rippleAmp *= Math.pow(0.9, dt / 16);
+      if (!pointer.down) pointerOn *= Math.pow(0.96, dt / 16);
+
+      for (let i = 0; i < 4; i += 1) {
+        const k = 1 - Math.pow(0.001, dt / 16);
+        heats[i] += (heatTarget[i] - heats[i]) * (pointerOn > 0.05 ? k : k);
+        if (pointerOn < 0.04) heatTarget[i] *= Math.pow(0.9, dt / 16);
+      }
+
+      const intro = reduced ? 1 : clamp(sim / 1100, 0, 1);
+      const motionTime = performance.now() / 1000; // always real time: galaxy never freezes (even with reduced motion)
+
+      const aimX = clamp((pointer.u - 0.5) * 2, -1, 1);
+      const aimY = clamp((pointer.v - 0.5) * 2, -1, 1);
+      // Pass 35: tilt always on; no sensor / denied -> touch-pointer parallax fallback
+      const srcX = gyroSeen ? gyro.x : ptrV.active ? aimX * 0.6 : 0;
+      const srcY = gyroSeen ? gyro.y : ptrV.active ? aimY * 0.6 : 0;
+      tiltS.x += (clamp(srcX, -0.8, 0.8) - tiltS.x) * Math.min(1, dt / 220);
+      tiltS.y += (clamp(srcY, -0.8, 0.8) - tiltS.y) * Math.min(1, dt / 220);
+      px += (tiltS.x * 0.6 - px) * Math.min(1, dt / 80);
+      py += (tiltS.y * 0.6 - py) * Math.min(1, dt / 80);
+      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); glass.warm?.(); } catch { /* ignore */ } }
+      // Pass 49: suck-in timeline (real time): dolly zoom accelerates into the sphere, radial stretch peaks mid-way, fades to dark
+      const su = suckAt > 0 ? clamp((performance.now() - suckAt) / (SUCK_MS * XS), 0, 1) : 0;
+      const suE = Math.pow(su, 1.9);
+      const suZoom = Math.pow(7.5, suE);
+      const suBlur = 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, su * 1.1)), 1.2);
+      const suDark = smooth(clamp((su - 0.7) / 0.27, 0, 1));
+      glass.draw({
+        time: motionTime,
+        intro: reduced ? 1 : intro,
+        pointerU: pointer.u,
+        pointerV: pointer.v,
+        pointerOn: pointer.down ? 1 : 0, // ripples only on real touch/press, never on hover
+        parallaxX: px,
+        parallaxY: py,
+        trail,
+        ripple: rippleAmp,
+        pulse: 0,
+        shardCanvas: null,
+        suck: [suZoom, suBlur, suDark],
+      });
+      if (modeWordRef.current) { // Pass 49: MODE gently expands and fades as we pass through the glass (enter only)
+        const m = smooth(clamp((su - 0.22) / 0.45, 0, 1));
+        modeWordRef.current.style.opacity = su > 0 ? String(1 - m) : "";
+        modeWordRef.current.style.scale = su > 0 ? String(1 + 0.45 * m) : "";
+        modeWordRef.current.style.filter = su > 0.05 ? `blur(${(m * 3).toFixed(2)}px)` : "";
+      }
+      if (chargeRef.current?.parentElement) (chargeRef.current.parentElement as unknown as HTMLElement).style.visibility = su > 0.08 ? "hidden" : "";
+      if (medalRef.current) medalRef.current.style.visibility = entered && portal > 0.2 ? "hidden" : "";
+      { const fh = frame.clientHeight; if (fh && frame.dataset.fh !== String(fh)) { frame.dataset.fh = String(fh); frame.style.setProperty("--med", `${(fh * 0.5625 * 0.86).toFixed(2)}px`); } }
+      frame.style.setProperty("--px", px.toFixed(3));
+      frame.style.setProperty("--py", py.toFixed(3));
+
+      const idleX = 0;
+      const idleY = 0;
+      if (medalRef.current) {
+        medalRef.current.style.transform = `perspective(1100px) rotateX(${(idleX + py * 1.4).toFixed(2)}deg) rotateY(${(idleY + px * 1.6).toFixed(2)}deg)${su > 0 ? ` scale(${suZoom.toFixed(4)})` : ""}`; // Pass 49: camera dolly into the sphere
+      }
+
+      if (ignitionRef.current && slitRef.current) {
+        const point = sim < 80 ? 0 : sim < 220 ? (sim - 80) / 140 : sim < 620 ? 1 - (sim - 420) / 200 : 0;
+        ignitionRef.current.style.opacity = reduced ? "0" : String(clamp(point, 0, 1));
+        const slit = smooth(clamp((sim - 90) / 380, 0, 1)) * (sim < 760 ? 1 : clamp(1 - (sim - 760) / 220, 0, 1));
+        slitRef.current.style.opacity = reduced ? "0" : String(slit);
+        slitRef.current.style.width = reduced ? "0px" : `${slit * 100}%`;
+      }
+
+      const breathe = reduced ? 1 : 1 + 0.024 * (0.5 - 0.5 * Math.cos((performance.now() / 1000) * 2 * Math.PI / 16)); // Pass 47: same push-in as the galaxy (MODE itself never scales)
+      const portalScale = reduced && entered ? 1 + smooth(portal) * 3.1 : 1;
+      const ringIn = 1 - 0.75 * smooth(clamp(su / 0.7, 0, 1)); // Pass 49: rings accelerate inward while spinning up
+      const ringFade = 1 - smooth(clamp((su - 0.4) / 0.32, 0, 1));
+      for (let i = 0; i < 3; i += 1) {
+        if (su > 0) suckSpin[i] += Math.sign(SPINV[i]) * (60 + 900 * su * su) * (dt / 1000);
+        const rig = rigRef.current[i];
+        const spin = spinRef.current[i];
+        const flash = flashRef.current[i];
+        const fly = reduced ? { rx: 0, ry: 0, scale: 1, blur: 0, opacity: 1 } : flyIn(i, sim);
+        const depth = 8 + (2 - i) * 7;
+        if (rig) {
+          rig.style.opacity = String(fly.opacity);
+          if (su > 0) rig.style.opacity = String(fly.opacity * ringFade);
+          rig.style.visibility = su > 0.74 ? "hidden" : "";
+          rig.style.filter = fly.blur > 0.35 ? `blur(${fly.blur.toFixed(2)}px)` : "none";
+          rig.style.transform = `translate3d(${(px * depth).toFixed(2)}px, ${(py * depth).toFixed(2)}px, 0) perspective(900px) rotateX(${fly.rx.toFixed(2)}deg) rotateY(${fly.ry.toFixed(2)}deg) scale(${(fly.scale * (entered ? portalScale : 1) * breathe * (su > 0 ? ringIn / suZoom : 1)).toFixed(4)})`;
+        }
+        if (spin) {
+          // Pass 33: gyroscope orbits - own tilt axis (precessing), own spin speed/direction
+          const T = performance.now() / 1000;
+          const pose = ringPose.current[i];
+          pose.axis = AXIS0[i] + PREC[i] * T;
+          pose.tilt = TILT[i];
+          spin.style.transform = `rotateZ(${pose.axis.toFixed(3)}deg) rotateX(${pose.tilt.toFixed(3)}deg)`;
+          const svg = spin.firstElementChild as HTMLElement | null;
+          if (svg) svg.style.transform = `rotate(${(orbitAngle(i, reduced ? LOCKS[i] : sim) + (reduced ? 0 : SPINV[i] * spinT(i)) + suckSpin[i] + userAng[i]).toFixed(3)}deg)`;
+        }
+        if (flash) {
+          const since = sim - LOCKS[i];
+          const lockGlow = !reduced && since > 0 && since < 160 ? 1 - since / 160 : 0;
+          const touch = pointer.down && pointer.ring === i ? 0.85 : 0;
+          flash.style.opacity = String(Math.max(lockGlow, touch));
+        }
+      }
+      if (touchRef.current) {
+        const show = pointer.down && pointer.zone === "ring";
+        const where = hit(pointer.x, pointer.y);
+        const ang = (Math.atan2(pointer.y - where.cy, pointer.x - where.cx) * 180) / Math.PI;
+        touchRef.current.style.opacity = show ? "1" : "0";
+        touchRef.current.style.transform = `rotate(${ang.toFixed(2)}deg)`;
+        const mark = touchRef.current.firstElementChild as HTMLElement | null;
+        if (mark) mark.style.transform = `translate(-50%, -50%) translateY(${(-where.dist).toFixed(1)}px)`;
+      }
+
+      const material = reduced ? 1 : smooth(clamp((sim - 1000) / 900, 0, 1));
+      const press = 1;
+      const sphereScale = press * mix(0.82, 1, material) * (entered ? 1 + portal * 0.95 : 1);
+      const sphereOpacity = material * (entered ? 1 - smooth(clamp((portal - 0.28) / 0.62, 0, 1)) : 1);
+      if (sphereRef.current) {
+        const tiltX = 0;
+        const tiltY = 0;
+        sphereRef.current.style.opacity = String(sphereOpacity);
+        sphereRef.current.style.transform = `rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg) scale(${sphereScale.toFixed(4)})`;
+        sphereRef.current.classList.toggle("is-press", sim < pressUntil);
+      }
+      if (specRef.current) {
+        const breathe = reduced ? 0 : Math.sin(sim * 0.0014) * 5;
+        const slide = reduced ? 0 : Math.cos(sim * 0.0011) * 4;
+        const sx = 50 + px * -10 + 0 + slide;
+        const sy = 20 + py * -8 + 0 + breathe;
+        specRef.current.style.left = `${clamp(sx, 16, 84)}%`;
+        specRef.current.style.top = `${clamp(sy, 8, 70)}%`;
+        specRef.current.style.opacity = String(0.35 + material * 0.65);
+      }
+      if (sweepRef.current) {
+        const sweepT = clamp((sim - 1500) / 700, 0, 1);
+        const show = false; // vertical gold shine removed
+        sweepRef.current.style.opacity = show ? String(Math.sin(sweepT * Math.PI) * 0.85) : "0";
+        sweepRef.current.style.transform = `translateX(${mix(-170, 240, sweepT)}%) rotate(16deg)`;
+      }
+      if (causticRef.current) {
+        const c = !reduced && sim > 980 && sim < 1700 ? Math.sin(clamp((sim - 980) / 720, 0, 1) * Math.PI) : 0;
+        causticRef.current.style.opacity = String(c);
+      }
+      if (innerRef.current) {
+        const age = holding ? sim - holdStart : sim < pressUntil ? pressUntil - sim : 999;
+        const show = pointer.zone === "sphere" && (holding || sim < pressUntil);
+        innerRef.current.style.opacity = show ? "0.8" : "0";
+        innerRef.current.style.transform = `translate(-50%, -50%) scale(${show ? mix(0.2, 1.15, clamp((sim - (holding ? holdStart : pressUntil - 320)) / 320, 0, 1)) : 0.2})`;
+        void age;
+      }
+      if (scanRef.current) {
+        const scan = !reduced && sim >= 1580 && sim <= 2460;
+        scanRef.current.style.opacity = scan ? "1" : "0";
+        scanRef.current.style.left = `${clamp((sim - 1600) / 800, 0, 1) * 100}%`;
+      }
+
+      letterRef.current.forEach((letter, index) => {
+        if (!letter) return;
+        const introLetter = reduced ? { lit: 1, hot: 0 } : letterIntro(index, sim);
+        const hot = introLetter.hot; // touch heat removed: MODE never reacts to touch
+        const gold = [236, 220, 186]; // white-gold like the reference
+        const hotC = [255, 232, 176];
+        const r = Math.round(mix(gold[0], hotC[0], hot));
+        const g = Math.round(mix(gold[1], hotC[1], hot));
+        const b = Math.round(mix(gold[2], hotC[2], hot));
+        letter.style.opacity = String(introLetter.lit);
+        letter.style.color = `rgb(${r}, ${g}, ${b})`;
+        letter.style.textShadow = hot > 0.04 ? `0 0 ${6 + hot * 12}px rgba(255, 220, 160, ${hot.toFixed(3)})` : "none";
+        letter.style.transform = `translate3d(0, ${(-hot * 5).toFixed(2)}px, 0) scale(${(1 + hot * 0.055).toFixed(4)})`;
+        letter.dataset.heat = hot.toFixed(3);
+      });
+
+      if (chargeRef.current) {
+        const length = 2 * Math.PI * 46;
+        chargeRef.current.style.strokeDasharray = `${length}`;
+        chargeRef.current.style.strokeDashoffset = `${length * (1 - charge)}`;
+        chargeRef.current.style.opacity = charge > 0.01 && !entered ? "1" : entered && portal < 0.25 ? "1" : "0";
+      }
+
+      if (godRef.current) {
+        const shockAge = shockStart >= 0 ? sim - shockStart : 9999;
+        const flare = shockAge >= 0 && shockAge < 520 ? Math.sin(clamp(shockAge / 520, 0, 1) * Math.PI) : 0;
+        const idle = reduced ? 0 : sim > INTRO_END ? 0.14 : 0;
+        godRef.current.style.opacity = String(Math.max(idle, flare * 0.8));
+        godRef.current.style.transform = `translate(-50%, -52%) rotate(${(reduced ? 0 : sim * 0.004).toFixed(2)}deg)`;
+      }
+      if (shockRef.current) {
+        const age = shockStart >= 0 ? sim - shockStart : -1;
+        const show = age >= 0 && age < 640;
+        shockRef.current.style.opacity = show ? String(1 - age / 640) : "0";
+        shockRef.current.style.transform = `translate(-50%, -50%) scale(${show ? mix(0.35, 8.5, smooth(age / 640)) : 0.2})`;
+      }
+
+      const phase = entered ? "portal" : triggered ? "suck" : charge > 0.04 ? "charge" : sim < INTRO_END ? "intro" : "idle";
+      frame.dataset.phase = phase;
+      frame.dataset.ms = String(Math.round(sim));
+      frame.dataset.portal = portal.toFixed(3);
+
+      if (hintRef.current) {
+        const show = phase === "idle" && !triggered && charge < 0.02 && sim > INTRO_END + 2500;
+        const pulse = 0.38 + 0.62 * (0.5 + 0.5 * Math.sin(sim * 0.0032));
+        hintRef.current.style.opacity = show ? String(pulse) : "0";
+      }
+
+      if (medalRef.current && reduced && entered) {
+        medalRef.current.style.opacity = String(1 - smooth(portal));
+      }
+
+      if (veilRef.current && irisRef.current) {
+        if (reduced && entered) {
+          veilRef.current.style.opacity = String(1 - smooth(portal));
+          irisRef.current.style.opacity = "0";
+        } else if (entered) {
+          const box = frame.getBoundingClientRect();
+          const cover = Math.hypot(box.width, box.height) * 0.5 + 36;
+          const hole = mix(box.width * 0.16, cover, smooth(portal));
+          const mask = `radial-gradient(circle at 50% 50%, transparent ${hole - 10}px, rgba(0,0,0,0.72) ${hole}px, #000 ${hole + 14}px)`;
+          veilRef.current.style.maskImage = mask;
+          veilRef.current.style.setProperty("-webkit-mask-image", mask);
+          irisRef.current.style.width = `${hole * 2}px`;
+          irisRef.current.style.height = `${hole * 2}px`;
+          irisRef.current.style.opacity = String(Math.sin(clamp(portal, 0, 1) * Math.PI) * 0.95);
+        } else {
+          veilRef.current.style.maskImage = "none";
+          veilRef.current.style.setProperty("-webkit-mask-image", "none");
+          irisRef.current.style.opacity = "0";
+        }
+      }
+
+      for (let i = ripples.length - 1; i >= 0; i -= 1) {
+        const age = sim - ripples[i].born;
+        if (age > 480) {
+          ripples[i].el.remove();
+          ripples.splice(i, 1);
+          continue;
+        }
+        const t = age / 480;
+        const grow = 1 - (1 - t) * (1 - t);
+        ripples[i].el.style.opacity = String(Math.pow(1 - t, 1.7));
+        ripples[i].el.style.transform = `translate(-50%, -50%) scale(${mix(0.45, 18, grow)})`;
+      }
+
+      if (entered && portal >= 1) finish();
+    };
+
+    const loop = (now: number) => {
+      if (!alive || paused || document.hidden) return;
+      const dt = lastNow ? clamp(now - lastNow, 0, 100) : 16.7; // real time; long frames no longer slow the intro
+      lastNow = now;
+      apply(dt);
+      raf = window.requestAnimationFrame(loop);
+    };
+
+    const onVis = () => {
+      if (!alive || paused) return;
+      window.cancelAnimationFrame(raf);
+      if (!document.hidden) {
+        lastNow = 0;
+        raf = window.requestAnimationFrame(loop);
+      }
+    };
+
+    frame.addEventListener("pointerdown", onDown as EventListener, { passive: false });
+    frame.addEventListener("pointermove", onMove as EventListener, { passive: false });
+    frame.addEventListener("pointerup", onUp as EventListener);
+    frame.addEventListener("pointercancel", onUp as EventListener);
+    document.addEventListener("visibilitychange", onVis);
+    if (window.DeviceOrientationEvent && !("requestPermission" in window.DeviceOrientationEvent)) {
+      window.addEventListener("deviceorientation", onTilt);
+    }
+
+    const api: SplashHandle = {
+      pause() {
+        paused = true;
+        window.cancelAnimationFrame(raf);
+      },
+      resume() {
+        paused = false;
+        lastNow = 0;
+        raf = window.requestAnimationFrame(loop);
+      },
+      seek(ms: number) {
+        sim = ms;
+        portal = 0;
+        entered = false;
+        charge = 0;
+        holding = false;
+        introShock = ms >= 2400;
+        shockStart = -1;
+        apply(0);
+      },
+      step(dt: number) {
+        apply(dt);
+      },
+      pointer(type, x, y) {
+        const event = { clientX: x, clientY: y, pointerId: 1, preventDefault() {} } as PointerEvent;
+        if (type === "down") onDown(event);
+        else if (type === "move") onMove(event);
+        else onUp(event);
+      },
+      read() {
+        return {
+          phase: frame.dataset.phase ?? "intro",
+          sim,
+          portal,
+          charge,
+          heats: [...heats],
+          rings: [0, 1, 2].map((i) => orbitAngle(i, sim) + userAng[i]),
+          press: sim < pressUntil ? 1 : 0,
+          webgl: glass.webgl,
+          frameMs,
+          fps: frameMs > 0 ? 1000 / frameMs : 0,
+        };
+      },
+      benchmark() {
+        glass.resize();
+        apply(0);
+        const n = 40;
+        const t0 = performance.now();
+        for (let i = 0; i < n; i += 1) {
+          apply(0);
+          glass.sync?.();
+        }
+        frameMs = (performance.now() - t0) / n;
+        frame.dataset.frameMs = frameMs.toFixed(2);
+        frame.dataset.fps = frameMs > 0 ? (1000 / frameMs).toFixed(1) : "0";
+        sim = reduced ? INTRO_END : 0;
+        portal = 0;
+        entered = false;
+        charge = 0;
+        userAng[0] = userAng[1] = userAng[2] = 0;
+        userVel[0] = userVel[1] = userVel[2] = 0;
+        introShock = false;
+        shockStart = -1;
+        apply(0);
+        return frameMs;
+      },
+    };
+    window.__splash = api;
+
+    const boot = () => {
+      if (!alive) return;
+      glass.resize();
+      apply(0);
+      try {
+        startSplashHum(false, 0);
+      } catch {
+        /* native autoplay can fail */
+      }
+      frame.dataset.cue = splashCuePhase();
+      if (!paused) {
+        lastNow = 0;
+        raf = window.requestAnimationFrame(loop);
+      }
+    };
+    const fonts = document.fonts?.ready ?? Promise.resolve();
+    void fonts.then(() => {
+      if (!alive) return;
+      raf = window.requestAnimationFrame(boot);
+    });
+
+    return () => {
+      alive = false;
+      paused = true;
+      window.cancelAnimationFrame(raf);
+      frame.removeEventListener("pointerdown", onDown as EventListener);
+      frame.removeEventListener("pointermove", onMove as EventListener);
+      frame.removeEventListener("pointerup", onUp as EventListener);
+      frame.removeEventListener("pointercancel", onUp as EventListener);
+      document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("deviceorientation", onTilt);
+      if (window.__splash === api) delete window.__splash;
+      glass.dispose();
+      resetSplashHum();
+    };
+  }, [lab]);
+
+  useEffect(() => {
+    releaseRef.current = release;
+  }, [release]);
 
   return (
-    <div className="splash-frame">
-      <div
-        ref={stageRef}
-        className={leaving ? "splash-stage is-leaving" : "splash-stage"}
-        data-fit={fit}
-        onClick={skip}
-        onKeyDown={(e) => e.key === "Enter" && skip()}
-        role="button"
-        tabIndex={0}
-        aria-label="MODE splash. Tap to enter."
-      >
-        <video
-          ref={videoRef}
-          className="splash-video"
-          src="/splash.mp4"
-          muted
-          autoPlay
-          playsInline
-          preload="auto"
-          aria-hidden
-        />
+    <div
+      ref={frameRef}
+      className="splash-frame"
+      data-splash="medallion"
+      data-lab={lab ? "1" : "0"}
+      data-phase="intro"
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      <div ref={veilRef} className="splash-veil">
+        <canvas ref={skyRef} className="splash-sky" aria-hidden />
       </div>
+      <div ref={ignitionRef} className="ignition" aria-hidden />
+      <div ref={slitRef} className="slit" aria-hidden />
+      <div ref={godRef} className="godrays" aria-hidden />
+      <div ref={medalRef} className="medallion">
+        {[0, 1, 2].map((index) => (
+          <div
+            key={index}
+            className="ring-rig"
+            ref={(node) => {
+              rigRef.current[index] = node;
+            }}
+          >
+            <div
+              className="ring-spin"
+              ref={(node) => {
+                spinRef.current[index] = node;
+              }}
+            >
+              <RingGraphic radius={index === 0 ? 97 : index === 1 ? 91 : 94} ticks={index === 0} numerals={index === 1} />
+            </div>
+            <i
+              className="ring-flash"
+              ref={(node) => {
+                flashRef.current[index] = node;
+              }}
+              aria-hidden
+            />
+          </div>
+        ))}
+        <div ref={touchRef} className="ring-touch" aria-hidden>
+          <i />
+        </div>
+        <div ref={shockRef} className="shock" aria-hidden />
+        <div ref={sphereRef} className="sphere">
+          <div className="sphere-glass">
+            <div ref={causticRef} className="caustic" />
+            <div ref={specRef} className="spec" />
+            <div ref={sweepRef} className="sweep" />
+            <div ref={innerRef} className="inner-ripple" />
+            <div ref={scanRef} className="scan" />
+          </div>
+          <i className="sphere-rim" aria-hidden />
+          <div ref={modeWordRef} className="mode-word" aria-label="MODE">
+            {LETTERS.map((letter, index) => (
+              <span
+                key={letter}
+                className="mode-letter"
+                ref={(node) => {
+                  letterRef.current[index] = node;
+                }}
+              >
+                {letter}
+              </span>
+            ))}
+          </div>
+        </div>
+        <svg className="charge" viewBox="0 0 100 100" aria-hidden>
+          <circle ref={chargeRef} cx="50" cy="50" r="46" />
+        </svg>
+      </div>
+      <div ref={irisRef} className="iris" aria-hidden />
+      <p ref={hintRef} className="enter-hint">
+        HOLD TO ENTER
+      </p>
+      <div ref={rippleLayerRef} className="ripple-layer" aria-hidden />
     </div>
   );
 }

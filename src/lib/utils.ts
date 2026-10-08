@@ -25,6 +25,21 @@ export function formatCount(n: number) {
   return String(n);
 }
 
+export function inboxWhen(ts: number): string {
+  const d = new Date(ts);
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const day = new Date(d);
+  day.setHours(0, 0, 0, 0);
+  const diff = (start.getTime() - day.getTime()) / 86_400_000;
+  if (diff < 1) {
+    return d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  }
+  if (diff < 2) return "Yesterday";
+  if (diff < 7) return d.toLocaleDateString(undefined, { weekday: "short" });
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
 export function timeAgo(ts: number): string {
   const s = Math.max(0, Math.floor((Date.now() - ts) / 1000));
   if (s < 45) return "now";

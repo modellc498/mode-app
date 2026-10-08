@@ -458,6 +458,66 @@ export const SEED_POSTS: Post[] = [
     lookMaterial: "wool",
     lookCategory: "knit sweater",
   },
+  {
+    id: "post-demo-2",
+    userId: DEMO_USER_ID,
+    imageUrl: look("post-luna-1"),
+    caption: "The new quiet luxury. How understated elegance became the season's loudest statement.",
+    hashtags: ["quietluxury", "atelier", "ivory"],
+    likes: ["creator-silk", "creator-luna"],
+    comments: [
+      {
+        id: "c4",
+        userId: "creator-silk",
+        userName: "Mira Silk",
+        userPhoto: SUGGESTED_CREATORS[2].photoURL,
+        text: "Surface and depth. This is the one.",
+        createdAt: now - 2400000,
+      },
+    ],
+    shoppable: {
+      closetItemId: "closet-silk",
+      label: "Ivory column",
+      sourcingUrl: "https://www.net-a-porter.com/en-us/shop/search?q=ivory%20column%20dress",
+      priceLabel: "$890",
+      x: 46,
+      y: 40,
+    },
+    createdAt: now - 7200000,
+    lookHex: "#F4EFE6",
+    lookMaterial: "silk",
+    lookCategory: "column dress",
+  },
+  {
+    id: "post-demo-photo-1",
+    userId: DEMO_USER_ID,
+    imageUrl: look("post-coast-1"),
+    caption: "Window light on the rail. No styling notes — just the photograph.",
+    hashtags: ["atelier", "daylight"],
+    likes: ["creator-luna"],
+    comments: [],
+    createdAt: now - 3600000 * 10,
+  },
+  {
+    id: "post-demo-photo-2",
+    userId: DEMO_USER_ID,
+    imageUrl: look("post-noir-2"),
+    caption: "End of the day, coat still on the chair.",
+    hashtags: ["atelier"],
+    likes: [],
+    comments: [],
+    createdAt: now - 3600000 * 26,
+  },
+  {
+    id: "post-demo-photo-3",
+    userId: DEMO_USER_ID,
+    imageUrl: look("post-silk-2"),
+    caption: "Late light on the sleeve.",
+    hashtags: ["atelier"],
+    likes: [],
+    comments: [],
+    createdAt: now - 3600000 * 40,
+  },
 ];
 
 for (const p of SEED_POSTS) {
@@ -809,6 +869,16 @@ export const DEMO_NOTIFICATIONS: NotificationItem[] = [
     createdAt: now - 1800000,
     read: true,
   },
+  {
+    id: "n5",
+    type: "follow",
+    fromUserId: "creator-silk",
+    fromName: "Mira Silk",
+    fromPhoto: SUGGESTED_CREATORS[2].photoURL,
+    text: "requested to follow",
+    createdAt: now - 86400000,
+    read: false,
+  },
 ];
 
 export function demoThreadSeed(uid: string): {
@@ -817,8 +887,14 @@ export function demoThreadSeed(uid: string): {
 } {
   const luna = SUGGESTED_CREATORS[0];
   const neon = SUGGESTED_CREATORS[1];
+  const silk = SUGGESTED_CREATORS[2];
+  const noir = SUGGESTED_CREATORS[3];
+  const coast = SUGGESTED_CREATORS[4];
   const t1 = [uid, luna.userId].sort().join("__");
   const t2 = [uid, neon.userId].sort().join("__");
+  const t3 = [uid, silk.userId].sort().join("__");
+  const t4 = [uid, noir.userId].sort().join("__");
+  const t5 = [uid, coast.userId].sort().join("__");
   return {
     threads: [
       {
@@ -826,8 +902,8 @@ export function demoThreadSeed(uid: string): {
         peerId: luna.userId,
         peerName: luna.displayName,
         peerPhoto: luna.photoURL,
-        lastText: "The hex on that knit is doing the most.",
-        lastAt: now - 1700000,
+        lastText: "Darling, have you seen the new collection? ✦",
+        lastAt: now - 1000 * 60 * 40,
         unread: 1,
       },
       {
@@ -835,8 +911,35 @@ export function demoThreadSeed(uid: string): {
         peerId: neon.userId,
         peerName: neon.displayName,
         peerPhoto: neon.photoURL,
-        lastText: "Drop the sourcing link for those cargos?",
-        lastAt: now - 3600000 * 9,
+        lastText: "Let's meet at the atelier this week.",
+        lastAt: now - 3600000 * 26,
+        unread: 0,
+      },
+      {
+        id: t3,
+        peerId: silk.userId,
+        peerName: silk.displayName,
+        peerPhoto: silk.photoURL,
+        lastText: "You looked incredible last night.",
+        lastAt: now - 3600000 * 30,
+        unread: 1,
+      },
+      {
+        id: t4,
+        peerId: noir.userId,
+        peerName: noir.displayName,
+        peerPhoto: noir.photoURL,
+        lastText: "Exclusive preview dropping soon...",
+        lastAt: now - 86400000 * 2,
+        unread: 0,
+      },
+      {
+        id: t5,
+        peerId: coast.userId,
+        peerName: coast.displayName,
+        peerPhoto: coast.photoURL,
+        lastText: "Thanks for the invitation. Count me in.",
+        lastAt: now - 86400000 * 2 - 3600000,
         unread: 0,
       },
     ],
@@ -864,8 +967,8 @@ export function demoThreadSeed(uid: string): {
           id: "m3",
           threadId: t1,
           fromUserId: luna.userId,
-          text: "The hex on that knit is doing the most.",
-          createdAt: now - 1700000,
+          text: "Darling, have you seen the new collection? ✦",
+          createdAt: now - 1000 * 60 * 40,
         },
       ],
       [t2]: [
@@ -873,8 +976,35 @@ export function demoThreadSeed(uid: string): {
           id: "m4",
           threadId: t2,
           fromUserId: neon.userId,
-          text: "Drop the sourcing link for those cargos?",
-          createdAt: now - 3600000 * 9,
+          text: "Let's meet at the atelier this week.",
+          createdAt: now - 3600000 * 26,
+        },
+      ],
+      [t3]: [
+        {
+          id: "m5",
+          threadId: t3,
+          fromUserId: silk.userId,
+          text: "You looked incredible last night.",
+          createdAt: now - 3600000 * 30,
+        },
+      ],
+      [t4]: [
+        {
+          id: "m6",
+          threadId: t4,
+          fromUserId: noir.userId,
+          text: "Exclusive preview dropping soon...",
+          createdAt: now - 86400000 * 2,
+        },
+      ],
+      [t5]: [
+        {
+          id: "m7",
+          threadId: t5,
+          fromUserId: coast.userId,
+          text: "Thanks for the invitation. Count me in.",
+          createdAt: now - 86400000 * 2 - 3600000,
         },
       ],
     },

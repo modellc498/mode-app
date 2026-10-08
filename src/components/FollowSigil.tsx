@@ -16,7 +16,10 @@ export function FollowSigil({
 }) {
   const uid = useId().replace(/:/g, "");
   const holo = `sigil-holo-${uid}`;
-  const mercury = `sigil-mercury-${uid}`;
+  const core = `sigil-core-${uid}`;
+  const gold = `sigil-gold-${uid}`;
+  const bloom = `sigil-bloom-${uid}`;
+
   const [busy, setBusy] = useState(false);
 
   return (
@@ -35,56 +38,78 @@ export function FollowSigil({
       }}
     >
       <span className="follow-sigil-well" aria-hidden>
-        <svg viewBox="0 0 40 40" className="follow-sigil-mark">
+        <svg viewBox="0 0 64 64" className="follow-sigil-mark">
           <defs>
-            <linearGradient id={holo} x1="4" y1="2" x2="36" y2="38" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#7ee8ff" />
-              <stop offset="38%" stopColor="#c9a227" />
-              <stop offset="72%" stopColor="#e23e8c" />
+            <radialGradient id={bloom} cx="50%" cy="52%" r="50%">
+              <stop offset="0%" stopColor="#7ee8ff" stopOpacity="0.55" />
+              <stop offset="42%" stopColor="#e23e8c" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#07070a" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id={holo} x1="18" y1="16" x2="48" y2="50" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#9af6ff" />
+              <stop offset="40%" stopColor="#f2d27a" />
+              <stop offset="74%" stopColor="#ff6eb4" />
               <stop offset="100%" stopColor="#7ee8ff" />
             </linearGradient>
-            <linearGradient id={mercury} x1="10" y1="6" x2="30" y2="34" gradientUnits="userSpaceOnUse">
+            <linearGradient id={core} x1="20" y1="18" x2="46" y2="48" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#f7fbff" />
-              <stop offset="35%" stopColor="#b7c0cc" />
-              <stop offset="62%" stopColor="#f3efe6" />
-              <stop offset="100%" stopColor="#8a8378" />
+              <stop offset="30%" stopColor="#8eebff" />
+              <stop offset="58%" stopColor="#f0d78c" />
+              <stop offset="82%" stopColor="#ff8ac4" />
+              <stop offset="100%" stopColor="#d5dbe6" />
+            </linearGradient>
+            <linearGradient id={gold} x1="8" y1="32" x2="56" y2="34" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#c9a227" stopOpacity="0.35" />
+              <stop offset="48%" stopColor="#ffe7a8" />
+              <stop offset="100%" stopColor="#f0d78c" stopOpacity="0.4" />
             </linearGradient>
           </defs>
+          <circle className="follow-sigil-bloom" cx="32" cy="33" r="20" fill={`url(#${bloom})`} />
           <ellipse
-            className="follow-sigil-orbit follow-sigil-orbit-a"
-            cx="20"
-            cy="20"
-            rx="12.2"
-            ry="6.6"
-            transform="rotate(-36 20 20)"
+            className="follow-sigil-seal"
+            cx="32"
+            cy="34"
+            rx="23"
+            ry="7.4"
             fill="none"
-            stroke={`url(#${linked ? mercury : holo})`}
+            stroke={`url(#${gold})`}
           />
-          <ellipse
-            className="follow-sigil-orbit follow-sigil-orbit-b"
-            cx="20"
-            cy="20"
-            rx="12.2"
-            ry="6.6"
-            transform="rotate(36 20 20)"
-            fill="none"
-            stroke={`url(#${linked ? mercury : holo})`}
-          />
-          <path
-            className="follow-sigil-lock"
-            d="M20 13.4 24.4 20 20 26.6 15.6 20 Z"
-            fill={linked ? `url(#${mercury})` : "none"}
-            stroke={`url(#${holo})`}
-          />
-          <g className="follow-sigil-halo">
-            <circle className="follow-sigil-pip" cx="20" cy="7.2" r="1.55" fill={`url(#${holo})`} />
-            <path
-              d="M20 5.55 A14.45 14.45 0 0 1 34.45 20"
+          <g className="follow-sigil-spin follow-sigil-spin-a">
+            <ellipse
+              className="follow-sigil-orbit follow-sigil-orbit-a"
+              cx="32"
+              cy="32"
+              rx="17.5"
+              ry="7"
+              transform="rotate(-30 32 32)"
               fill="none"
-              stroke={`url(#${holo})`}
-              strokeLinecap="round"
+              stroke="#7ee8ff"
             />
           </g>
+          <g className="follow-sigil-spin follow-sigil-spin-b">
+            <ellipse
+              className="follow-sigil-orbit follow-sigil-orbit-b"
+              cx="32"
+              cy="32"
+              rx="16"
+              ry="6.4"
+              transform="rotate(36 32 32)"
+              fill="none"
+              stroke="#ff6eb4"
+            />
+          </g>
+          <path
+            className="follow-sigil-core-fill"
+            d="M32 19.5 43.2 32 32 44.5 20.8 32 Z"
+            fill={`url(#${core})`}
+          />
+          <path
+            className="follow-sigil-core-line"
+            d="M32 19.5 43.2 32 32 44.5 20.8 32 Z"
+            fill="none"
+            stroke={`url(#${holo})`}
+          />
+          <path className="follow-sigil-facet" d="M32 24.2 38.2 32 32 39.8 25.8 32 Z" fill="#f7fbff" />
         </svg>
       </span>
     </button>

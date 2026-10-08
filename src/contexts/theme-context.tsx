@@ -38,16 +38,24 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const apply = () => {
-      const r = preference === "auto" ? computeAuto() : preference;
+      const locked = document.documentElement.dataset.splashLock === "1";
+      const r = locked ? "dark" : preference === "auto" ? computeAuto() : preference;
       setResolved(r);
       document.documentElement.dataset.theme = r;
-      document.documentElement.style.colorScheme = r;
+      document.documentElement.style.colorScheme = "dark";
+      document.documentElement.style.backgroundColor = "#050308";
     };
     apply();
-    if (preference !== "auto") return;
+    window.addEventListener("mode-theme-release", apply);
+    if (preference !== "auto") {
+      return () => window.removeEventListener("mode-theme-release", apply);
+    }
     const mq = window.matchMedia("(prefers-color-scheme: light)");
     mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
+    return () => {
+      mq.removeEventListener("change", apply);
+      window.removeEventListener("mode-theme-release", apply);
+    };
   }, [preference]);
 
   const setPreference = useCallback((p: ThemePreference) => {

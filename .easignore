@@ -1,0 +1,20 @@
+# EAS runs from mobile/ but git root is mode-app — keep archive to the Expo shell only
+.next/
+.netlify/
+node_modules/
+public/
+src/
+scripts/
+docs/
+*.md
+!mobile/
+!mobile/**
+mobile/node_modules/
+mobile/.expo/
+mobile/ios/
+mobile/android/
+mobile/dist/
+mobile/web-build/
+**/*.map
+**/.env*
+**/credentials/*.p8

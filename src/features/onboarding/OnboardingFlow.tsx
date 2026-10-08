@@ -6,6 +6,8 @@ import { useModal } from "@/contexts/modal-context";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Avatar } from "@/components/Avatar";
+import { VerifiedMark } from "@/components/VerifiedMark";
+import { entitledBadge } from "@/lib/verification";
 import { defaultPageBlocks, modestFromName } from "@/lib/atelier";
 import { STYLE_TAGS, type StyleTag, type UserProfile } from "@/lib/types";
 import { getDataLayer } from "@/lib/data-layer";
@@ -62,7 +64,7 @@ export function OnboardingFlow({
       createdAt: existing?.createdAt ?? Date.now(),
       modestName: existing?.modestName || modestFromName(name.trim() || "MODE guest"),
       title: existing?.title || "Creative Director",
-      badge: existing?.badge || "user",
+      ...(existing?.badge ? { badge: existing.badge } : {}),
       online: true,
       pageAccent: existing?.pageAccent || "gold",
       pageLayout: existing?.pageLayout || "magazine",
@@ -237,7 +239,10 @@ export function OnboardingFlow({
                 >
                   <Avatar src={c.photoURL} name={c.displayName} size={48} />
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm">{c.displayName}</p>
+                    <p className="name-with-mark text-sm">
+                      <span className="name-with-mark-text">{c.displayName}</span>
+                      <VerifiedMark badge={entitledBadge(c)} />
+                    </p>
                     <p className="truncate text-xs text-[var(--text-muted)]">
                       @{c.handle} · {c.styleTags.slice(0, 2).join(" · ")}
                     </p>

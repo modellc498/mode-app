@@ -2,20 +2,22 @@
 
 import {
   Bell,
-  Check,
   ChevronLeft,
+  ChevronRight,
   Columns2,
   Gem,
+  ImagePlus,
   LayoutGrid,
-  Menu,
   Palette,
   Search,
   Settings,
   Sparkles,
+  Plus,
   Upload,
+  User,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { Avatar, EmptyState, MagSpinner, ProfileHalo } from "@/components/Avatar";
+import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
@@ -23,15 +25,15 @@ import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { useTheme } from "@/contexts/theme-context";
 import { useLiveCollection, useLiveDoc } from "@/hooks/use-collection";
-import { PhotoSlot } from "@/components/PhotoSlot";
-import { PageCanvas } from "@/features/studio/PageStudio";
+import { VerifiedMark } from "@/components/VerifiedMark";
+import { entitledBadge, identityApproved, subscriptionActive, verificationLockedFor } from "@/lib/verification";
 import {
   ATELIER_BADGES,
   BANNER_STYLES,
   PAGE_ACCENTS,
   PAGE_LAYOUTS,
   accentHex,
-  pageBlocksOf,
+  modestFromName,
   pageStyleOf,
 } from "@/lib/atelier";
 import { dataMode } from "@/lib/data-layer";
@@ -44,7 +46,6 @@ import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
 import type {
-  AtelierBadge,
   BannerStyle,
   ClimateEstimate,
   ClosetItem,
@@ -52,7 +53,6 @@ import type {
   EarningsSummary,
   OutfitMatchResult,
   PageAccent,
-  PageLayout,
   Post,
   Relationship,
   SavedOutfit,
@@ -61,6 +61,51 @@ import type {
   UserProfile,
 } from "@/lib/types";
 import { cn, formatCount, timeAgo, uid } from "@/lib/utils";
+
+function isLookPost(post: Post) {
+  return Boolean(post.shoppable || post.lookCategory);
+}
+
+function packColumns(posts: Post[]) {
+  const columns: { post: Post; look: boolean }[][] = [[], []];
+  const height = [0, 0];
+  for (const post of posts) {
+    const look = isLookPost(post);
+    const side = height[0] <= height[1] ? 0 : 1;
+    columns[side].push({ post, look });
+    height[side] += look ? 1.34 : 1;
+  }
+  return columns;
+}
+
+function ProfileGallery({ posts, onOpen }: { posts: Post[]; onOpen: (post: Post) => void }) {
+  const columns = packColumns(posts);
+  if (posts.length === 0) {
+    return <p className="house-empty">No photographs or looks on this house yet.</p>;
+  }
+  return (
+    <section className="house-gallery" data-grid="mixed">
+      <div className="house-mix">
+        {columns.map((column, index) => (
+          <div key={index} className="house-col">
+            {column.map(({ post, look }) => (
+              <button
+                key={post.id}
+                type="button"
+                className={look ? "is-look" : "is-photo"}
+                onClick={() => onOpen(post)}
+                aria-label={look ? "Look card" : "Photograph"}
+              >
+                <FashionImg src={post.imageUrl} alt="" />
+                <span className="house-badge">{look ? "Look" : "Photo"}</span>
+              </button>
+            ))}
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export function ProfileTab({ userId }: { userId?: string }) {
   const { user, auth } = useAuth();
@@ -79,14 +124,10 @@ export function ProfileTab({ userId }: { userId?: string }) {
   );
   const { docs: rels } = useLiveCollection<Relationship>(paths.relationships());
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
+  const filamentId = useId().replace(/:/g, "");
   const [seg, setSeg] = useState<"vision" | "archive" | "journal">("vision");
   const page = pageStyleOf(person);
-  const [edView, setEdView] = useState<PageLayout>(page.layout);
   const hasLiveMedia = liveStoriesFor(stories, viewingId).length > 0;
-
-  useEffect(() => {
-    setEdView(page.layout);
-  }, [page.layout, viewingId]);
 
   const mine = posts.filter((p) => p.userId === viewingId);
   const followers = rels.filter((r) => r.followingId === viewingId);
@@ -102,14 +143,8 @@ export function ProfileTab({ userId }: { userId?: string }) {
     );
   }
 
-  const titleLine = [person.title || "House", person.city].filter(Boolean).join(" · ");
-
-  async function persistPage(partial: Partial<UserProfile>) {
-    if (!user || !isOwner) return;
-    const layer = getDataLayer();
-    await layer.setDoc(paths.profile(user.uid), partial);
-    await layer.setDoc(paths.creator(user.uid), partial);
-  }
+  const titleLine = [person.title || "House", person.city].filter(Boolean).join(" • ");
+  const modest = person.modestName || modestFromName(person.displayName || "Mode");
 
   return (
     <div className={cn("profile-page pb-28", userId && "absolute inset-0 z-40 overflow-y-auto")}>
@@ -121,133 +156,118 @@ export function ProfileTab({ userId }: { userId?: string }) {
         <div className="profile-runway" aria-hidden>
           <SyncedStoryMedia
             userId={viewingId}
-            fallback={person.headerMediaUrl || person.photoURL}
+            fallback={hasLiveMedia ? null : person.headerMediaUrl || person.photoURL}
             theater
             className="profile-runway-media"
           />
         </div>
         <div className="profile-scrim" />
-        <header className="profile-masthead relative z-10" style={{ color: "var(--profile-ink)" }}>
-          <div className="profile-masthead-tools">
-            <div className="profile-masthead-side is-left">
-              {userId ? (
-                <button type="button" onClick={pop} aria-label="Back" className="profile-ghost-btn">
-                  <ChevronLeft />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => push({ type: "settings" })}
-                  className="profile-ghost-btn"
-                  aria-label="Menu"
-                >
-                  <Menu />
-                </button>
-              )}
-              <div className="profile-masthead-lockup">
-                <h1 className="profile-masthead-name">{person.handle}</h1>
-                <p className="profile-masthead-kicker">Profile</p>
-              </div>
-            </div>
-            <div className="profile-masthead-side is-right">
-              <button
-                type="button"
-                onClick={() => setTab("explore")}
-                className="profile-ghost-btn"
-                aria-label="Search houses"
-              >
-                <Search />
+        <header className="tf-banner" data-screen="profile">
+          <div className="tf-tools">
+            {userId ? (
+              <button type="button" onClick={pop} aria-label="Back" className="tf-tool">
+                <ChevronLeft />
               </button>
-              <button
-                type="button"
-                onClick={() => setTab("inbox")}
-                className="profile-ghost-btn"
-                aria-label="Notifications"
-              >
-                <Bell />
-              </button>
-              <button
-                type="button"
-                onClick={() => push({ type: "settings" })}
-                className="profile-ghost-btn"
-                aria-label="Settings"
-              >
-                <Settings />
-              </button>
-              <button
-                type="button"
-                className="profile-editor-chip"
-                onClick={() =>
-                  push({ type: isOwner ? "editProfile" : "fashionSense" })
-                }
-              >
-                {isOwner ? "Edit Profile" : "Mode Editor"}
-              </button>
-            </div>
+            ) : null}
+            <span className="tf-tools-gap" />
+            <button type="button" className="tf-tool" aria-label="Search houses" onClick={() => setTab("explore")}>
+              <Search />
+            </button>
+            <button type="button" className="tf-tool" aria-label="Notifications" onClick={() => setTab("inbox")}>
+              <Bell />
+            </button>
+            <button type="button" className="tf-tool" aria-label="Settings" onClick={() => push({ type: "settings" })}>
+              <Settings />
+            </button>
           </div>
-          <div className="profile-identity">
-            <div className="profile-identity-row">
+
+          <div className="tf-balance">
+            <button
+              type="button"
+              className="tf-pill"
+              onClick={() => push({ type: "followers", userId: viewingId, mode: "followers" })}
+            >
+              <small className="tf-goldline">Followers</small>
+              <b>
+                {formatCount(followers.length)}
+                <User strokeWidth={1.6} />
+              </b>
+            </button>
+            <div className="tf-mark">
+              <svg className="tf-circuit" viewBox="0 0 324 84" aria-hidden data-beam="filaments">
+                <defs>
+                  <linearGradient id={`${filamentId}-l`} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0" stopColor="#f0d78c" stopOpacity="0.35" />
+                    <stop offset="0.45" stopColor="#fff8e4" stopOpacity="1" />
+                    <stop offset="1" stopColor="#f0d78c" stopOpacity="1" />
+                  </linearGradient>
+                  <linearGradient id={`${filamentId}-r`} x1="1" y1="0" x2="0" y2="0">
+                    <stop offset="0" stopColor="#f0d78c" stopOpacity="0.35" />
+                    <stop offset="0.45" stopColor="#fff8e4" stopOpacity="1" />
+                    <stop offset="1" stopColor="#f0d78c" stopOpacity="1" />
+                  </linearGradient>
+                  <filter id={`${filamentId}-glow`} x="-30%" y="-120%" width="160%" height="340%">
+                    <feGaussianBlur stdDeviation="0.9" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                <path className="tf-filament" d="M 72 44 C 88 37, 102 37, 115 42" stroke={`url(#${filamentId}-l)`} filter={`url(#${filamentId}-glow)`} />
+                <path className="tf-filament-hair" d="M 76 47.5 C 92 42, 104 42, 114 46" />
+                <path className="tf-filament" d="M 209 42 C 222 37, 236 37, 252 44" stroke={`url(#${filamentId}-r)`} filter={`url(#${filamentId}-glow)`} />
+                <path className="tf-filament-hair" d="M 210 46 C 224 42, 236 42, 248 47.5" />
+              </svg>
               <button
                 type="button"
-                className="profile-identity-mark"
+                className="tf-avatar"
                 onClick={() => {
-                  if (hasLiveMedia) {
-                    push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
-                  }
+                  if (hasLiveMedia) push({ type: "story", userIds: [viewingId], index: 0, mode: "full" });
                 }}
                 aria-label={`${person.displayName} profile photo`}
               >
-                <ProfileHalo
-                  src={person.photoURL}
-                  name={person.displayName}
-                  live={hasLiveMedia}
-                  size={104}
-                  className="is-orbit"
-                />
+                <FashionImg src={person.photoURL} alt="" />
               </button>
-              <div className="profile-identity-meta">
-                <p className="profile-identity-name">{person.displayName}</p>
-                <p className="profile-handle">@{person.handle}</p>
-                <div className="profile-stats" aria-label="Profile stats">
-                  <span className="profile-stat">
-                    <b>{formatCount(mine.length)}</b>
-                    <i>Posts</i>
-                  </span>
-                  <button
-                    type="button"
-                    className="profile-stat"
-                    onClick={() =>
-                      push({ type: "followers", userId: viewingId, mode: "followers" })
-                    }
-                  >
-                    <b>{formatCount(followers.length)}</b>
-                    <i>Followers</i>
-                  </button>
-                  <button
-                    type="button"
-                    className="profile-stat"
-                    onClick={() =>
-                      push({ type: "followers", userId: viewingId, mode: "following" })
-                    }
-                  >
-                    <b>{formatCount(following.length)}</b>
-                    <i>Following</i>
-                  </button>
-                </div>
-              </div>
             </div>
-            <div className="profile-identity-lockup">
-              {titleLine ? <p className="profile-identity-kicker">{titleLine}</p> : null}
-              {person.bio ? <p className="profile-bio">{person.bio}</p> : null}
-              <p className="profile-online">
-                <i aria-hidden />
-                {person.online === false ? "Away" : "Online"}
-              </p>
-            </div>
+            <button
+              type="button"
+              className="tf-pill"
+              onClick={() => push({ type: "followers", userId: viewingId, mode: "following" })}
+            >
+              <small className="tf-goldline">Following</small>
+              <b>
+                {formatCount(following.length)}
+                <ChevronRight strokeWidth={1.7} />
+              </b>
+            </button>
           </div>
-          {!isOwner && user ? (
+
+          <h1 className="tf-modest tf-goldline">
+            <span className="name-with-mark">
+              {modest}
+              <VerifiedMark badge={entitledBadge(person)} />
+            </span>
+          </h1>
+          {titleLine ? <p className="tf-role">{titleLine}</p> : null}
+          <p className="tf-online">
+            <i aria-hidden />
+            {person.online === false ? "Away" : "Online"}
+          </p>
+          {person.bio ? <p className="tf-bio">{person.bio}</p> : null}
+
+          {isOwner ? (
+            <button
+              type="button"
+              className="tf-upload"
+              aria-label="New story"
+              onClick={() => push({ type: "create", view: "story" })}
+            >
+              <Plus strokeWidth={1.6} />
+            </button>
+          ) : user ? (
             <Button
-              className="profile-follow-btn"
+              className="tf-follow"
               variant={iFollow ? "outline" : "accent"}
               onClick={async () => {
                 const id = `${user.uid}__${viewingId}`;
@@ -283,7 +303,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
             <button
               key={id}
               type="button"
-              className={cn("profile-rail", seg === id && "is-on")}
+              className={cn("profile-rail tf-goldline", seg === id && "is-on")}
               onClick={() => setSeg(id)}
             >
               {id}
@@ -292,88 +312,24 @@ export function ProfileTab({ userId }: { userId?: string }) {
         </nav>
       </div>
       {seg === "vision" ? (
-        <div className="mt-4">
-          <PageCanvas
-            blocks={pageBlocksOf(person)}
-            accent={page.accent}
-            person={person}
+        <div className="tf-vision">
+          {isOwner && (
+            <div className="tf-create-row">
+              <button type="button" onClick={() => push({ type: "create", view: "post" })}>
+                <ImagePlus strokeWidth={1.6} />
+                Create Post
+              </button>
+              <p>Adds a photograph to this page.</p>
+            </div>
+          )}
+          <ProfileGallery
             posts={mine}
-            stories={liveStoriesFor(stories, viewingId)}
-            closet={isOwner ? closet : []}
-            onOpenPost={(p) =>
+            onOpen={(p) =>
               p.shoppable
                 ? push({ type: "shop", postId: p.id })
                 : push({ type: "comments", postId: p.id })
             }
-            onOpenStory={() =>
-              push({ type: "story", userIds: [viewingId], index: 0, mode: "full" })
-            }
           />
-          {!pageBlocksOf(person).some((b) => b.kind === "productGrid") && (
-          <div className="mb-2 mt-3 flex items-center justify-end gap-1 px-4">
-            {(["magazine", "grid", "runway"] as const).map((view) => (
-              <button
-                key={view}
-                type="button"
-                onClick={() => {
-                  setEdView(view);
-                  if (isOwner) void persistPage({ pageLayout: view });
-                }}
-                aria-label={`${view} view`}
-                aria-pressed={edView === view}
-                className={cn(
-                  "rounded-full p-2",
-                  edView === view ? "text-[var(--text)]" : "text-[var(--text-muted)]",
-                )}
-              >
-                {view === "grid" ? <LayoutGrid className="h-4 w-4" /> : <Columns2 className="h-4 w-4" />}
-              </button>
-            ))}
-          </div>
-          )}
-          {pageBlocksOf(person).some((b) => b.kind === "productGrid") ? null : mine.length === 0 ? (
-            <EmptyState title="No editorials" body="Publish from Create Post to fill this issue." />
-          ) : edView === "runway" ? (
-            <div className="editorial-runway">
-              {mine.map((p) => (
-                <PhotoSlot key={p.id} post={p}>
-                  <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                </PhotoSlot>
-              ))}
-            </div>
-          ) : edView === "grid" ? (
-            <div className="grid grid-cols-3 gap-1 px-1">
-              {mine.map((p) => (
-                <PhotoSlot key={p.id} post={p} className="aspect-square overflow-hidden">
-                  <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                </PhotoSlot>
-              ))}
-            </div>
-          ) : (
-            <div>
-              {mine.map((p, i) => (
-                <article
-                  key={p.id}
-                  className={cn("editorial-mag-row", i % 2 === 1 && "is-reverse")}
-                >
-                  <PhotoSlot post={p} className="editorial-mag-photo">
-                    <FashionImg src={p.imageUrl} alt="" className="h-full w-full" />
-                  </PhotoSlot>
-                  <div className="min-w-0">
-                    <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
-                      {timeAgo(p.createdAt)}
-                    </p>
-                    <p className="mt-1 text-[14px] leading-snug">{p.caption}</p>
-                    {p.hashtags?.length > 0 && (
-                      <p className="mt-1 text-[11px] text-[var(--accent-teal)]">
-                        {p.hashtags.map((h) => `#${h}`).join(" ")}
-                      </p>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
         </div>
       ) : seg === "archive" ? (
         isOwner ? (
@@ -442,7 +398,12 @@ export function ProfileTab({ userId }: { userId?: string }) {
             <EmptyState title="Quiet journal" body="New posts land here as dated notes." />
           ) : (
             mine.map((p) => (
-              <article key={p.id} className="profile-journal-entry">
+              <button
+                key={p.id}
+                type="button"
+                className="profile-journal-entry"
+                onClick={() => push({ type: "postTheater", postId: p.id })}
+              >
                 <time>{timeAgo(p.createdAt)}</time>
                 <p>{p.caption || "Untitled editorial."}</p>
                 {p.hashtags?.length > 0 && (
@@ -450,7 +411,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
                     {p.hashtags.map((h) => `#${h}`).join(" ")}
                   </p>
                 )}
-              </article>
+              </button>
             ))
           )}
         </div>
@@ -510,10 +471,14 @@ export function EditProfileScreen({ onClose }: { onClose: () => void }) {
           <Sparkles />
           Create Post
         </button>
-        <span className="profile-cta is-premium">
+        <button
+          type="button"
+          className="profile-cta is-premium"
+          onClick={() => push({ type: "verification", view: "paywall", tier: profile?.badge ?? "user" })}
+        >
           <Gem />
           Premium
-        </span>
+        </button>
       </div>
 
       <div className="profile-board" style={{ marginTop: 18 }}>
@@ -590,7 +555,7 @@ export function EditProfileScreen({ onClose }: { onClose: () => void }) {
             </p>
           </div>
         </section>
-        <VerifiedAtelier active={profile?.badge} />
+        <VerifiedAtelier />
       </div>
 
       <div className="px-5 pt-4">
@@ -602,28 +567,44 @@ export function EditProfileScreen({ onClose }: { onClose: () => void }) {
   );
 }
 
-function VerifiedAtelier({ active }: { active?: AtelierBadge }) {
+function VerifiedAtelier() {
+  const { profile, push } = useAppNav();
+  const locked = verificationLockedFor(profile?.userId);
+  const subscribed = subscriptionActive(profile?.verificationSubscription) && !locked;
+  const live = entitledBadge(profile);
   return (
-    <section className="profile-board-pane atelier-board">
+    <section className="profile-board-pane atelier-board" data-verified={subscribed ? "subscribed" : "locked"}>
       <h3>Verified</h3>
-      <p className="atelier-standard">Three tiers. One standard of excellence.</p>
-      <div className="verified-hex-row">
+      <p className="atelier-standard">
+        {subscribed
+          ? identityApproved(profile?.identityVerification, live)
+            ? "Subscription active. Identity approved."
+            : "Subscription active. Identity approval is still required."
+          : "$10/month. A mark stays off until Apple billing and identity review both clear."}
+      </p>
+      <div className="verified-board">
         {ATELIER_BADGES.map((b, i) => (
-          <div
+          <button
             key={b.id}
-            className={cn("verified-hex", `is-${b.id}`, active === b.id && "is-on")}
+            type="button"
+            className={cn("verified-tier", live === b.id && "is-on", !subscribed && "is-locked")}
+            onClick={() =>
+              push({
+                type: "verification",
+                view: subscribed ? "upload" : "paywall",
+                tier: b.id,
+              })
+            }
           >
             <p>
               ({i + 1}) {b.label}
             </p>
-            <span className="verified-hexagon" aria-hidden>
-              <Check strokeWidth={2.6} />
-            </span>
+            <VerifiedMark badge={b.id} size="lg" />
             <span>{b.kicker.replace(/ · /g, " + ")}</span>
-          </div>
+          </button>
         ))}
       </div>
-      <p className="atelier-foot">Premium ecosystem — verified by MODE</p>
+      <p className="atelier-foot">{subscribed ? "Change tier after the new documents are approved." : "Get verified — $10/month"}</p>
     </section>
   );
 }
@@ -1013,7 +994,10 @@ export function FollowList({
           >
             <Avatar src={c?.photoURL} name={c?.displayName || id} size={44} />
             <div>
-              <p>{c?.displayName || id}</p>
+              <p className="name-with-mark">
+                <span className="name-with-mark-text">{c?.displayName || id}</span>
+                <VerifiedMark badge={entitledBadge(c)} />
+              </p>
               <p className="text-xs text-[var(--text-muted)]">{c?.userId || id}</p>
             </div>
           </button>

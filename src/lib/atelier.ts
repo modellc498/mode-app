@@ -71,7 +71,7 @@ export const ATELIER_BADGES: {
   label: string;
   kicker: string;
 }[] = [
-  { id: "user", label: "Users", kicker: "Authentic · Active · Trusted" },
+  { id: "user", label: "Human", kicker: "Authentic · Active · Trusted" },
   { id: "ai", label: "AI", kicker: "Verified · Trained · Transparent" },
   { id: "company", label: "Companies", kicker: "Certified · Ethical · Established" },
 ];

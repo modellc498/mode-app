@@ -176,7 +176,7 @@ export function FashionSense() {
           <X className="h-5 w-5" />
         </button>
         <div className="sense-brand">
-          <ModeWordmark size="lg" />
+          <ModeWordmark size="lg" variant="type" />
           <p>Fashion Sense AI</p>
         </div>
         <span />

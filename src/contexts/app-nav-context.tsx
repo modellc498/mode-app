@@ -11,7 +11,7 @@ import {
 } from "react";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
-import type { UserProfile } from "@/lib/types";
+import type { AtelierBadge, UserProfile } from "@/lib/types";
 import { useAuth } from "./auth-context";
 
 export type TabId = "feed" | "explore" | "create" | "inbox" | "profile";
@@ -34,7 +34,8 @@ export type Overlay =
   | { type: "alchemy"; postId?: string }
   | { type: "atelier"; boardId?: string }
   | { type: "studio" }
-  | { type: "editProfile" };
+  | { type: "editProfile" }
+  | { type: "verification"; view: "paywall" | "upload" | "pending" | "approved"; tier?: AtelierBadge };
 
 type AppCtx = {
   tab: TabId;
@@ -89,10 +90,6 @@ export function AppNavProvider({ children }: { children: ReactNode }) {
     setOverlays((s) => {
       const banner = keepBanner(s);
       return banner ? [banner] : [];
-    });
-    requestAnimationFrame(() => {
-      const scroller = document.querySelector(".mode-scroll");
-      if (scroller instanceof HTMLElement) scroller.scrollTop = 0;
     });
   }, []);
 

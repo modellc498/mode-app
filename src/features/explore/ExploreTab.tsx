@@ -1,23 +1,31 @@
 "use client";
 
-import { Search, Sparkles } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ChevronRight, ScanLine, Search, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
+import { VerifiedMark } from "@/components/VerifiedMark";
+import { entitledBadge } from "@/lib/verification";
+import { useLabsPrefs } from "@/components/LabsOrb";
+import { ModeWordmark } from "@/components/ModeWordmark";
 import { PhotoSlot } from "@/components/PhotoSlot";
-import { Input } from "@/components/ui/input";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { useLiveCollection } from "@/hooks/use-collection";
+import { editorialCopy, LOOK_LANES, lookLane, type LookLane } from "@/lib/editorial";
 import { paths } from "@/lib/paths";
-import { STYLE_TAGS, type ClosetItem, type Post, type Relationship, type UserProfile } from "@/lib/types";
+import { type ClosetItem, type Post, type Relationship, type UserProfile } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 export function ExploreTab() {
   const { user, profile } = { ...useAuth(), ...useAppNav() };
   const { push } = useAppNav();
+  const labs = useLabsPrefs();
   const [q, setQ] = useState("");
-  const [tag, setTag] = useState<string | null>(null);
+  const [lane, setLane] = useState<LookLane | "all">("runway");
+  const [curated, setCurated] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const chipRow = useRef<HTMLDivElement>(null);
   const { docs: posts, ready } = useLiveCollection<Post>(paths.posts(), [
     { type: "orderBy", field: "createdAt", dir: "desc" },
   ]);
@@ -37,32 +45,22 @@ export function ExploreTab() {
 
   const discovery = useMemo(() => {
     const myTags = profile?.styleTags ?? [];
-    const pool = tag
-      ? posts
-      : posts.filter((p) => p.userId !== user?.uid);
+    const pool = posts.filter((p) => p.userId !== user?.uid);
     const scored = pool.map((p) => {
       const author = creators.find((c) => c.userId === p.userId);
       const overlap =
         author?.styleTags?.filter((t) => myTags.includes(t as never)).length ?? 0;
-      const tagHit = tag
-        ? p.hashtags?.some((h) => h.toLowerCase() === tag.toLowerCase()) ||
-          author?.styleTags?.some((t) => t.toLowerCase() === tag.toLowerCase()) ||
-          p.caption?.toLowerCase().includes(tag.toLowerCase())
-        : true;
-      return { p, overlap, tagHit };
+      return { p, overlap };
     });
     return scored
-      .filter((x) => x.tagHit)
       .sort((a, b) => {
-        if (!tag) {
-          const af = following.has(a.p.userId) ? 1 : 0;
-          const bf = following.has(b.p.userId) ? 1 : 0;
-          if (af !== bf) return af - bf;
-        }
+        const af = following.has(a.p.userId) ? 1 : 0;
+        const bf = following.has(b.p.userId) ? 1 : 0;
+        if (af !== bf) return af - bf;
         return b.overlap - a.overlap || b.p.createdAt - a.p.createdAt;
       })
       .map((x) => x.p);
-  }, [posts, following, user, creators, profile?.styleTags, tag]);
+  }, [posts, following, user, creators, profile?.styleTags]);
 
   const query = q.trim().toLowerCase();
   const people = useMemo(() => {
@@ -90,33 +88,55 @@ export function ExploreTab() {
     );
   }, [myCloset, query]);
 
-  const trending = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of posts) {
-      for (const h of p.hashtags ?? []) {
-        counts.set(h, (counts.get(h) ?? 0) + 1);
-      }
-    }
-    return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 8);
-  }, [posts]);
+  const shelf = useMemo(() => {
+    return discovery.filter((p) => {
+      if (curated && !p.shoppable) return false;
+      if (lane === "all") return true;
+      return lookLane(p) === lane;
+    });
+  }, [discovery, lane, curated]);
 
   if (!ready) return <MagSpinner />;
 
   return (
-    <div className="pb-28">
-      <header className="px-5 pt-4">
-        <p className="text-[10px] uppercase tracking-[0.38em] text-[var(--text-muted)]">
-          Discover
-        </p>
-        <h1 className="text-xl tracking-[0.08em]">Explore</h1>
-        <div className="relative mt-4">
-          <Search className="absolute left-3 top-3.5 h-4 w-4 text-[var(--text-muted)]" />
-          <Input
-            className="pl-10"
-            placeholder="Users, #tags, closet names"
+    <div className="explore-page" data-screen="explore">
+      <header className="explore-mast">
+        <div className="explore-mast-top">
+          <ModeWordmark size="sm" variant="type" />
+          <div className="explore-mast-tools">
+            <button type="button" aria-label="Spark" onClick={() => push({ type: "alchemy" })}>
+              <span className="explore-spark" />
+            </button>
+            <button type="button" aria-label="Profile" onClick={() => push({ type: "user", userId: user?.uid || "" })}>
+              <Avatar src={profile?.photoURL} name={profile?.displayName || "You"} size={28} className="gold-ring" />
+            </button>
+          </div>
+        </div>
+        <div className="explore-title-row">
+          <div>
+            <h1>EXPLORE</h1>
+            <p>Discover runway looks, street style, and atelier stories.</p>
+          </div>
+          <button type="button" className="explore-curated" onClick={() => setCurated((v) => !v)}>
+            View Curated Picks <ChevronRight />
+          </button>
+        </div>
+        <div className="explore-search">
+          <Search />
+          <input
+            placeholder="Search looks, designers, trends..."
             value={q}
             onChange={(e) => setQ(e.target.value)}
+            aria-label="Search looks, designers, trends"
           />
+          <button
+            type="button"
+            aria-label="Filters"
+            aria-pressed={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <SlidersHorizontal />
+          </button>
         </div>
       </header>
 
@@ -137,7 +157,10 @@ export function ExploreTab() {
                   >
                     <Avatar src={c.photoURL} name={c.displayName} size={44} />
                     <div>
-                      <p>{c.displayName}</p>
+                      <p className="name-with-mark">
+                        <span className="name-with-mark-text">{c.displayName}</span>
+                        <VerifiedMark badge={entitledBadge(c)} />
+                      </p>
                       <p className="text-xs text-[var(--text-muted)]">
                         @{c.handle} · {c.userId}
                       </p>
@@ -169,6 +192,7 @@ export function ExploreTab() {
           {(hashtagHits.length > 0 || discovery.length > 0) && (
             <Masonry
               posts={query ? hashtagHits : discovery}
+              creators={creators}
               onOpen={(id) => {
                 const p = posts.find((x) => x.id === id);
                 if (p) push({ type: "user", userId: p.userId });
@@ -182,32 +206,101 @@ export function ExploreTab() {
         </div>
       ) : (
         <>
-          <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto px-5">
-            <Chip label="All" on={!tag} onClick={() => setTag(null)} />
-            {trending.map(([h]) => (
-              <Chip
-                key={h}
-                label={`#${h}`}
-                on={tag === h}
-                onClick={() => setTag(tag === h ? null : h)}
-              />
+          <section className="ai-atelier" aria-label="AI Explore">
+            <header>
+              <p>AI Atelier</p>
+              <span>Create. Enhance. Inspire.</span>
+            </header>
+            <button type="button" onClick={() => push({ type: "create", view: "digitize" })}>
+              <ScanLine />
+              <span>
+                <strong>Digitize</strong>
+                <em>Turn photos into editable pieces.</em>
+              </span>
+              <ChevronRight />
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const id = shelf[0]?.id || posts[0]?.id;
+                if (id) push({ type: "aura", postId: id });
+                else push({ type: "create", view: "digitize" });
+              }}
+            >
+              <Sparkles />
+              <span>
+                <strong>Aura</strong>
+                <em>AI mood and concept boards.</em>
+              </span>
+              <ChevronRight />
+            </button>
+            <button type="button" onClick={() => push({ type: "alchemy", postId: shelf[0]?.id })}>
+              <Wand2 />
+              <span>
+                <strong>Outfit AI</strong>
+                <em>Generate complete looks.</em>
+              </span>
+              <ChevronRight />
+            </button>
+          </section>
+          {labs.hiddenFeatures && (
+            <section className="hidden-rack" data-hidden-rack="">
+              <header>
+                <p>Hidden rack</p>
+                <span>Labs only</span>
+              </header>
+              <button type="button" onClick={() => push({ type: "create", view: "digitize" })}>
+                Digitize a private piece
+              </button>
+            </section>
+          )}
+          <div className="explore-chips" ref={chipRow}>
+            {LOOK_LANES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={cn("explore-chip", lane === item.id && !curated && "is-on")}
+                onClick={() => {
+                  setCurated(false);
+                  setLane(item.id);
+                }}
+              >
+                <LaneIcon id={item.id} />
+                {item.label}
+              </button>
             ))}
-            {STYLE_TAGS.slice(0, 6).map((t) => (
-              <Chip key={t} label={t} on={tag === t} onClick={() => setTag(tag === t ? null : t)} />
-            ))}
+            <button
+              type="button"
+              className="explore-chip is-more"
+              aria-label="More lanes"
+              onClick={() => chipRow.current?.scrollBy({ left: 120, behavior: "smooth" })}
+            >
+              <ChevronRight />
+            </button>
           </div>
-          <div className="px-4 pt-4">
-            {discovery.length === 0 ? (
+          {filtersOpen && (
+            <div className="explore-filter-note">
+              <button type="button" className={cn(!curated && "is-on")} onClick={() => setCurated(false)}>
+                All houses
+              </button>
+              <button type="button" className={cn(curated && "is-on")} onClick={() => setCurated(true)}>
+                Shop the edit
+              </button>
+            </div>
+          )}
+          <div className="explore-masonry">
+            {shelf.length === 0 ? (
               <EmptyState
                 title="The rack is quiet"
-                body="No pages match this filter yet. Clear it, or follow a new house."
+                body="No pages match this lane yet. Try another chip, or clear curated picks."
               />
             ) : (
               <Masonry
-                posts={discovery}
+                posts={shelf}
+                creators={creators}
                 onOpen={(id) => {
                   const p = posts.find((x) => x.id === id);
-                  if (p) push({ type: "user", userId: p.userId });
+                  if (p) push({ type: "postTheater", postId: p.id });
                 }}
                 onAlchemy={(id) => push({ type: "alchemy", postId: id })}
               />
@@ -219,66 +312,83 @@ export function ExploreTab() {
   );
 }
 
-function Chip({
-  label,
-  on,
-  onClick,
-}: {
-  label: string;
-  on: boolean;
-  onClick: () => void;
-}) {
+function LaneIcon({ id }: { id: LookLane }) {
+  if (id === "runway") {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden>
+        <path d="M8 1.6 14 8 8 14.4 2 8Z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (id === "street") {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden>
+        <path d="M4 3.2h8l-1 9.2H5Z" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M6.2 3.2c.3 1.6 1 2.4 1.8 2.4s1.5-.8 1.8-2.4" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    );
+  }
+  if (id === "color") {
+    return (
+      <svg viewBox="0 0 16 16" aria-hidden>
+        <path d="M8 2.2a5.8 5.8 0 1 1-2.2 11.1" fill="none" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M8 2.2v2.4M11.6 4.4l-1.6 1.6" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      </svg>
+    );
+  }
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={cn(
-        "shrink-0 rounded-full border px-3 py-1.5 text-[11px] uppercase tracking-[0.16em]",
-        on
-          ? "border-transparent bg-gradient-to-r from-[var(--accent-blue)] to-[var(--accent-magenta)] text-white"
-          : "border-[var(--line)] text-[var(--text-muted)]",
-      )}
-    >
-      {label}
-    </button>
+    <svg viewBox="0 0 16 16" aria-hidden>
+      <circle cx="8" cy="8" r="5.2" fill="none" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="8" cy="8" r="1.3" fill="currentColor" />
+    </svg>
   );
 }
 
 function Masonry({
   posts,
+  creators,
   onOpen,
   onAlchemy,
 }: {
   posts: Post[];
+  creators: UserProfile[];
   onOpen: (id: string) => void;
   onAlchemy: (id: string) => void;
 }) {
   return (
-    <div className="columns-2 gap-2">
-      {posts.map((p, i) => (
-        <PhotoSlot
-          key={p.id}
-          post={p}
-          className="relative mb-2 break-inside-avoid overflow-hidden rounded-2xl"
-          onTap={() => onOpen(p.id)}
-          overlay={
+    <div className="explore-grid">
+      {posts.map((p, i) => {
+        const lane = lookLane(p);
+        const copy = editorialCopy(p, lane);
+        const author = creators.find((c) => c.userId === p.userId);
+        const dek = copy.dek || (author?.city ? `${author.city}` : "");
+        return (
+          <PhotoSlot
+            key={p.id}
+            post={p}
+            className={cn("explore-card", i % 5 === 0 && "is-tall")}
+            onTap={() => onOpen(p.id)}
+          >
+            <FashionImg src={p.imageUrl} alt="" className="explore-card-img" />
+            <span className="explore-badge">{lane}</span>
+            <span className="explore-card-copy">
+              <strong>{copy.title}</strong>
+              {dek ? <em>{dek}</em> : null}
+            </span>
             <button
               type="button"
-              onClick={() => onAlchemy(p.id)}
-              className="absolute bottom-2 right-2 z-[4] rounded-full bg-black/45 p-1.5 text-white backdrop-blur-md"
+              className="explore-plus"
               aria-label="Recreate with my closet"
+              onClick={(e) => {
+                e.stopPropagation();
+                onAlchemy(p.id);
+              }}
             >
-              <Sparkles className="h-3.5 w-3.5" />
+              +
             </button>
-          }
-        >
-          <FashionImg
-            src={p.imageUrl}
-            alt=""
-            className={cn("w-full", i % 3 === 0 ? "aspect-[3/4]" : "aspect-square")}
-          />
-        </PhotoSlot>
-      ))}
+          </PhotoSlot>
+        );
+      })}
     </div>
   );
 }
