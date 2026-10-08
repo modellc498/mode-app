@@ -26,55 +26,68 @@ const PROFILES: Record<GenesisFaceState, { amp: number; speed: number; glow: num
   success: { amp: 0.4, speed: 0.24, glow: 0.95 },
 };
 
-type Visage = { cx: number; cy: number; rx: number; ry: number };
+/** How much galaxy shows through the glass. Kept well under 1 so the face always reads. */
+const THROUGH: Record<GenesisFaceState, number> = {
+  idle: 0.24,
+  listening: 0.32,
+  thinking: 0.5,
+  speaking: 0.4,
+  success: 0.16,
+};
 
-const DEFAULT_VISAGE: Visage = { cx: 0.5, cy: 0.5, rx: 0.2, ry: 0.38 };
+/**
+ * Landmarks of the locked singularity plate (1280x720), normalised to the plate.
+ * Measured by hand from the locked JPEG - the old luminance auto-detect latched onto
+ * the pink nebula and placed the visage ~2x too wide and off-centre.
+ */
+const PLATE = {
+  cx: 0.503,
+  cy: 0.449,
+  rx: 0.128,
+  ry: 0.33,
+  eyeY: 0.424,
+  eyeL: 0.436,
+  eyeR: 0.566,
+  noseY: 0.545,
+  mouthY: 0.64,
+  sparkX: 0.51,
+  sparkY: 0.354,
+} as const;
+
+/** Face height as a share of the frame height (stage/viewfinder vs round badge). */
+const FILL = { stage: 0.66, badge: 0.86 } as const;
+/**
+ * The galaxy warp is a JS pixel loop, so its grid stops at 1600px on the long
+ * edge — still at or above the locked 1280×720 plate, never a ~320px bitmap.
+ * The on-screen canvas is separate and goes up to 4K; when it is larger than
+ * the warp grid it receives one high-quality blit (smoothing on that blit only).
+ */
+const PAINT_MAX_EDGE = 1600;
+const VIEW_MAX_EDGE = 3840;
+const PAINT_INTERVAL_MS = 1000 / 30;
 
 type Rgb = { r: number; g: number; b: number };
+
+/** Face landmarks in canvas pixels for the current crop. */
+type Layout = {
+  fx: number;
+  fy: number;
+  frx: number;
+  fry: number;
+  eyeY: number;
+  eyeLX: number;
+  eyeRX: number;
+  eyeRx: number;
+  eyeRy: number;
+  noseY: number;
+  mouthY: number;
+  sparkX: number;
+  sparkY: number;
+};
 
 function smoothstep(edge0: number, edge1: number, x: number) {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
-}
-
-function measureVisage(image: ImageData): Visage {
-  const { data, width, height } = image;
-  const boxes: Visage[] = [];
-  for (const lumCut of [128, 96, 72]) {
-    let minX = width;
-    let minY = height;
-    let maxX = 0;
-    let maxY = 0;
-    let n = 0;
-    const x0 = Math.floor(width * 0.18);
-    const x1 = Math.floor(width * 0.82);
-    const y0 = Math.floor(height * 0.06);
-    const y1 = Math.floor(height * 0.94);
-    for (let y = y0; y < y1; y += 2) {
-      for (let x = x0; x < x1; x += 2) {
-        const i = (y * width + x) * 4;
-        const lum = data[i] * 0.25 + data[i + 1] * 0.5 + data[i + 2] * 0.25;
-        if (lum < lumCut) continue;
-        if (x < minX) minX = x;
-        if (y < minY) minY = y;
-        if (x > maxX) maxX = x;
-        if (y > maxY) maxY = y;
-        n++;
-      }
-    }
-    if (n < 40) continue;
-    const rx = (maxX - minX) / 2 / width;
-    const ry = (maxY - minY) / 2 / height;
-    if (rx < 0.08 || ry < 0.12 || rx > 0.42 || ry > 0.49) continue;
-    boxes.push({
-      cx: (minX + maxX) / 2 / width,
-      cy: (minY + maxY) / 2 / height,
-      rx: rx * 0.96,
-      ry: ry * 0.96,
-    });
-    break;
-  }
-  return boxes[0] ?? DEFAULT_VISAGE;
 }
 
 function sampleInto(data: Uint8ClampedArray, w: number, h: number, x: number, y: number, out: Rgb) {
@@ -103,109 +116,221 @@ function sampleInto(data: Uint8ClampedArray, w: number, h: number, x: number, y:
 
 type PaintState = {
   src: ImageData;
+  nebula: ImageData;
   out: ImageData;
-  visage: Visage;
+  layout: Layout;
   time: number;
   amp: number;
   glow: number;
   bloom: number;
-  leanX: number;
-  leanY: number;
   state: GenesisFaceState;
 };
 
-const baseRgb: Rgb = { r: 0, g: 0, b: 0 };
+const warpRgb: Rgb = { r: 0, g: 0, b: 0 };
 const lensRgb: Rgb = { r: 0, g: 0, b: 0 };
 const fringeRgb: Rgb = { r: 0, g: 0, b: 0 };
 
+/**
+ * Paints one frame at the canvas' own aspect (no CSS stretch). Pixels outside the face
+ * are copied 1:1 from the plate; inside the face the galaxy is lensed through the glass
+ * with the eyes, nose and mouth held so the visage always reads as the locked plate.
+ * Head sway / lean is done with a CSS 3D transform, not by resampling the whole frame.
+ */
 function paintFrame(frame: PaintState) {
-  const { src, out, visage, time: t, amp, glow, bloom, leanX, leanY, state } = frame;
+  const { src, nebula, out, layout: L, time: t, amp, glow, bloom, state } = frame;
   const data = src.data;
   const w = src.width;
   const h = src.height;
+  const nd = nebula.data;
+  const nw = nebula.width;
+  const nh = nebula.height;
   const dst = out.data;
-  const { cx, cy, rx, ry } = visage;
-  const turn = Math.sin(t * 0.22) * 0.018 * (0.65 + amp * 0.4) + leanX * 0.02;
-  const cos = Math.cos(turn);
-  const sin = Math.sin(turn);
-  const panU = Math.sin(t * 0.17) * 0.006 + leanX * 0.012;
-  const panV = Math.cos(t * 0.14) * 0.005 + leanY * 0.01;
   const speed = PROFILES[state].speed;
-  const eyeY = cy - ry * 0.08;
-  const eyeSpread = rx * 0.34;
-  const eyeRx = rx * 0.2;
-  const eyeRy = ry * 0.11;
-  const mouthY = cy + ry * 0.36;
+  const flow = t * speed;
+  const disp = amp * L.frx * 0.028;
+  const strength = THROUGH[state];
+  const streakPow = state === "thinking" ? 0.8 : 1.15;
+  const veinGain = (0.3 + glow) * 18 * (state === "thinking" ? 1.25 : 1);
+  const twinkle = 0.55 + 0.45 * Math.sin(t * (state === "thinking" ? 5.5 : 2.1));
+  const sparkGain = twinkle * (0.45 + glow) * 70;
+  const sparkRx = L.frx * 0.09;
+  const sparkRy = L.fry * 0.06;
+  const sparkBoxX = sparkRx * 5;
+  const sparkBoxY = sparkRy * 5;
+  const shearK = Math.sin(flow * 0.65) * (0.35 + amp * 0.4) * 0.12;
+  const speakingNow = state === "speaking";
+  const yTop = Math.max(0, Math.floor(L.fy - L.fry * 1.12));
+  const yBot = Math.min(h, Math.ceil(L.fy + L.fry * 1.12));
+  const xLeft = Math.max(0, Math.floor(L.fx - L.frx * 1.12));
+  const xRight = Math.min(w, Math.ceil(L.fx + L.frx * 1.12));
 
-  for (let y = 0; y < h; y++) {
-    const v = y / h;
-    for (let x = 0; x < w; x++) {
-      const u = x / w;
-      const du = u - cx;
-      const dv = v - cy;
-      const ru = du * cos - dv * sin + cx + panU;
-      const rv = du * sin + dv * cos + cy + panV;
-      sampleInto(data, w, h, ru * w, rv * h, baseRgb);
+  // Outside the glass the locked plate is copied 1:1 — no resample, no melt.
+  dst.set(data);
 
-      const nx = du / rx;
-      const ny = dv / ry;
-      const r = Math.hypot(nx, ny);
-      let rr = baseRgb.r;
-      let gg = baseRgb.g;
-      let bb = baseRgb.b;
+  for (let y = yTop; y < yBot; y++) {
+    const dy = (y - L.fy) / L.fry;
+    const nearSparkY = Math.abs(y - L.sparkY) < sparkBoxY;
+    for (let x = xLeft; x < xRight; x++) {
+      const o = (y * w + x) * 4;
+      let rr = data[o];
+      let gg = data[o + 1];
+      let bb = data[o + 2];
+      let r = 2;
 
-      if (r < 1.35) {
-        const inside = smoothstep(1.22, 0.28, r);
-        const eyeL = Math.hypot((u - (cx - eyeSpread)) / eyeRx, (v - eyeY) / eyeRy);
-        const eyeR = Math.hypot((u - (cx + eyeSpread)) / eyeRx, (v - eyeY) / eyeRy);
-        const eyeKeep = Math.max(smoothstep(1.15, 0.2, eyeL), smoothstep(1.15, 0.2, eyeR));
-        const mouth = Math.hypot((u - cx) / (rx * 0.42), (v - mouthY) / (ry * 0.16));
-        const glass = inside * (1 - Math.min(0.94, eyeKeep * 0.92));
-        const flow = t * speed;
-        const bend = Math.sin(v * 22 + flow * 1.7) * 0.16 * amp + Math.sin(u * 18 - flow * 1.15) * 0.07 * amp;
-        const shear = (u - cx) * Math.sin(flow * 0.65) * (0.35 + amp * 0.4);
-        let gu = flow * 0.08 + shear + bend * 0.45 + (0.5 - u) * 0.2;
-        gu -= Math.floor(gu);
-        let gv = 0.08 + (v + bend) * 0.84;
-        gv -= Math.floor(gv);
-        const nebulaU = (Math.sin(flow * 0.55 + v * 6) > 0 ? gu * 0.28 : 1 - gu * 0.28) * w;
-        const nebulaV = gv * h;
-        sampleInto(data, w, h, nebulaU + 2.2, nebulaV, fringeRgb);
-        sampleInto(data, w, h, nebulaU, nebulaV + Math.sin(u * 30 + flow * 2) * 6, lensRgb);
-        const warpedX = (ru + Math.sin(rv * 14 + flow) * 0.012 * amp * glass) * w;
-        const warpedY = (rv + Math.cos(ru * 16 - flow * 0.8) * 0.01 * amp * glass) * h;
-        sampleInto(data, w, h, warpedX, warpedY, baseRgb);
-        rr = baseRgb.r;
-        gg = baseRgb.g;
-        bb = baseRgb.b;
-        const streaks = Math.pow(0.5 + 0.5 * Math.sin(u * 30 + v * 14 + flow * 1.35), state === "thinking" ? 0.42 : 0.85);
-        const speak = state === "speaking" ? 0.72 + 0.28 * (0.5 + 0.5 * Math.sin(mouth * 7 - flow * 2.4)) : 1;
-        const strength =
-          state === "thinking" ? 0.92 : state === "speaking" ? 0.74 : state === "listening" ? 0.58 : state === "success" ? 0.28 : 0.4;
-        const through = glass * streaks * strength * speak * (0.75 + 0.25 * Math.min(1, amp));
-        const screenR = 255 - ((255 - rr) * (255 - fringeRgb.r)) / 255;
-        const screenG = 255 - ((255 - gg) * (255 - lensRgb.g)) / 255;
-        const screenB = 255 - ((255 - bb) * (255 - lensRgb.b)) / 255;
-        rr = rr * (1 - through) + screenR * through;
-        gg = gg * (1 - through) + screenG * through;
-        bb = bb * (1 - through) + screenB * through;
+      {
+        const dx = (x - L.fx) / L.frx;
+        r = Math.sqrt(dx * dx + dy * dy);
+        if (r < 1.1) {
+          const inside = smoothstep(1.06, 0.62, r);
+          const eL = Math.hypot((x - L.eyeLX) / L.eyeRx, (y - L.eyeY) / L.eyeRy);
+          const eR = Math.hypot((x - L.eyeRX) / L.eyeRx, (y - L.eyeY) / L.eyeRy);
+          const nose = Math.hypot(dx / 0.2, (y - L.noseY) / (L.fry * 0.16));
+          const mouth = Math.hypot(dx / 0.42, (y - L.mouthY) / (L.fry * 0.09));
+          const keep = Math.max(
+            smoothstep(1.5, 0.6, Math.min(eL, eR)),
+            smoothstep(1.4, 0.5, nose),
+            smoothstep(1.4, 0.5, mouth) * (speakingNow ? 0.7 : 1),
+          );
+          const glass = inside * (1 - keep * 0.92);
+
+          if (glass > 0.01) {
+            // Liquid glass: a gentle, face-scaled ripple - never a melt.
+            const wx = x + Math.sin(dy * 4.2 + flow) * disp * glass;
+            const wy = y + Math.cos(dx * 4.8 - flow * 0.8) * disp * 0.75 * glass;
+            sampleInto(data, w, h, wx, wy, warpRgb);
+            rr = warpRgb.r;
+            gg = warpRgb.g;
+            bb = warpRgb.b;
+
+            // Galaxy bending through the visage, pulled from the plate's own nebula strips.
+            const bend = Math.sin(dy * 3.4 + flow * 1.7) * 0.16 * amp + Math.sin(dx * 2.8 - flow * 1.15) * 0.07 * amp;
+            let gu = flow * 0.08 + dx * shearK + bend * 0.45 - dx * 0.06;
+            gu -= Math.floor(gu);
+            let gv = 0.08 + ((dy + 1) * 0.5 + bend) * 0.84;
+            gv -= Math.floor(gv);
+            const nu = (Math.sin(flow * 0.55 + dy * 2.2) > 0 ? gu * 0.26 : 1 - gu * 0.26) * (nw - 1);
+            const nv = gv * (nh - 1);
+            sampleInto(nd, nw, nh, nu + 1.2, nv, fringeRgb);
+            sampleInto(nd, nw, nh, nu, nv + Math.sin(dx * 9 + flow * 2) * 2.4, lensRgb);
+            const streaks = Math.pow(0.5 + 0.5 * Math.sin(dx * 5.2 + dy * 2.6 + flow * 1.35), streakPow);
+            const speak = speakingNow ? 0.75 + 0.25 * (0.5 + 0.5 * Math.sin(dy * 6 - flow * 2.4)) : 1;
+            const through = glass * streaks * strength * speak * (0.75 + 0.25 * Math.min(1, amp));
+            const sR = 255 - ((255 - rr) * (255 - fringeRgb.r)) / 255;
+            const sG = 255 - ((255 - gg) * (255 - lensRgb.g)) / 255;
+            const sB = 255 - ((255 - bb) * (255 - lensRgb.b)) / 255;
+            rr += (sR - rr) * through;
+            gg += (sG - gg) * through;
+            bb += (sB - bb) * through;
+          }
+        }
       }
 
-      const warm = rr > gg && rr > 90 ? (rr - gg) / 255 : 0;
-      const vein = warm * (0.35 + glow) * 28 * (state === "thinking" ? 1.35 : 1);
-      const star = Math.exp(
-        -Math.hypot((u - cx) / (rx * 0.07), (v - (cy - ry * 0.46)) / (ry * 0.055)) * 1.4,
-      );
-      const twinkle = 0.55 + 0.45 * Math.sin(t * (state === "thinking" ? 5.5 : 2.1));
-      const starGlow = star * twinkle * (0.45 + glow) * 70;
-      const lift = bloom * (1 - Math.min(1, r)) * 46;
-      const o = (y * w + x) * 4;
-      dst[o] = Math.min(255, rr + vein + starGlow * 0.7 + lift * 1.05);
-      dst[o + 1] = Math.min(255, gg + vein * 0.35 + starGlow * 0.45 + lift * 0.75);
-      dst[o + 2] = Math.min(255, bb + vein * 0.15 + starGlow + lift * 0.9);
+      // Molten veins in the glass warm up with Genesis' glow.
+      if (rr > gg && rr > 90) {
+        const vein = ((rr - gg) / 255) * veinGain;
+        rr += vein;
+        gg += vein * 0.35;
+        bb += vein * 0.15;
+      }
+
+      // Forehead singularity spark.
+      if (nearSparkY && Math.abs(x - L.sparkX) < sparkBoxX) {
+        const s = Math.exp(-Math.hypot((x - L.sparkX) / sparkRx, (y - L.sparkY) / sparkRy) * 1.4) * sparkGain;
+        rr += s * 0.7;
+        gg += s * 0.45;
+        bb += s;
+      }
+
+      if (bloom > 0 && r < 1) {
+        const lift = bloom * (1 - r) * 46;
+        rr += lift * 1.05;
+        gg += lift * 0.75;
+        bb += lift * 0.9;
+      }
+
+      dst[o] = rr > 255 ? 255 : rr;
+      dst[o + 1] = gg > 255 ? 255 : gg;
+      dst[o + 2] = bb > 255 ? 255 : bb;
       dst[o + 3] = 255;
     }
   }
+}
+
+/** Cover-crop the plate around the face so it fits a frame of the given aspect, unstretched. */
+function cropFor(imgW: number, imgH: number, aspect: number, fill: number) {
+  const faceH = PLATE.ry * 2 * imgH;
+  let ch = faceH / fill;
+  let cw = ch * aspect;
+  if (cw > imgW) {
+    cw = imgW;
+    ch = cw / aspect;
+  }
+  if (ch > imgH) {
+    ch = imgH;
+    cw = ch * aspect;
+  }
+  const sx = Math.min(Math.max(0, PLATE.cx * imgW - cw / 2), imgW - cw);
+  const sy = Math.min(Math.max(0, PLATE.cy * imgH - ch / 2), imgH - ch);
+  return { sx, sy, sw: cw, sh: ch };
+}
+
+/**
+ * View canvas is the bitmap the screen shows (retina, up to 4K on a large frame).
+ * Paint grid is what the warp loops over: at least the locked-plate crop, so the
+ * JPEG is never thrown away and stretched, and at most PAINT_MAX_EDGE so the
+ * face stays interactive. A larger view is one crisp blit, not a CSS upscale
+ * of a tiny canvas.
+ */
+function resolveBuffers(cssW: number, cssH: number, cropW: number, cropH: number) {
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const cssLong = Math.max(cssW, cssH);
+  let density = Math.min(4, dpr);
+  // Stage-sized frames (the Fashion Sense viewfinder) paint at 3–4× so a ~430px
+  // phone column is a 4K-class bitmap downscaled, not a 1× JPEG blown up.
+  // Badges stay at devicePixelRatio. Large frames keep climbing to the 4K cap.
+  if (cssLong >= 240) density = Math.max(density, 3);
+  if (cssLong >= 480) density = Math.max(density, 4);
+  let viewW = Math.max(2, Math.round(cssW * density));
+  let viewH = Math.max(2, Math.round(cssH * density));
+  const viewLong = Math.max(viewW, viewH);
+  if (viewLong > VIEW_MAX_EDGE) {
+    const fit = VIEW_MAX_EDGE / viewLong;
+    viewW = Math.max(2, Math.round(viewW * fit));
+    viewH = Math.max(2, Math.round(viewH * fit));
+  }
+  let paintW = Math.max(viewW, Math.round(cropW));
+  let paintH = Math.max(viewH, Math.round(cropH));
+  const paintLong = Math.max(paintW, paintH);
+  if (paintLong > PAINT_MAX_EDGE) {
+    const fit = PAINT_MAX_EDGE / paintLong;
+    paintW = Math.max(2, Math.round(paintW * fit));
+    paintH = Math.max(2, Math.round(paintH * fit));
+  }
+  return { viewW, viewH, paintW, paintH };
+}
+
+function layoutFor(crop: { sx: number; sy: number; sw: number; sh: number }, imgW: number, imgH: number, cw: number, ch: number): Layout {
+  const k = cw / crop.sw; // crop shares the canvas aspect, so ch / crop.sh matches within rounding
+  const ky = ch / crop.sh;
+  const px = (u: number) => (u * imgW - crop.sx) * k;
+  const py = (v: number) => (v * imgH - crop.sy) * ky;
+  const frx = PLATE.rx * imgW * k;
+  const fry = PLATE.ry * imgH * k;
+  return {
+    fx: px(PLATE.cx),
+    fy: py(PLATE.cy),
+    frx,
+    fry,
+    eyeY: py(PLATE.eyeY),
+    eyeLX: px(PLATE.eyeL),
+    eyeRX: px(PLATE.eyeR),
+    eyeRx: frx * 0.26,
+    eyeRy: fry * 0.085,
+    noseY: py(PLATE.noseY),
+    mouthY: py(PLATE.mouthY),
+    sparkX: px(PLATE.sparkX),
+    sparkY: py(PLATE.sparkY),
+  };
 }
 
 export function useGenesisQueryOverride(): GenesisFaceState | null {
@@ -246,16 +371,23 @@ export function GenesisFace({
     let raf = 0;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const lean = { x: 0, y: 0, tx: 0, ty: 0 };
+    let img: HTMLImageElement | null = null;
+    let nebula: ImageData | null = null;
     let src: ImageData | null = null;
     let out: ImageData | null = null;
+    let layout: Layout | null = null;
     let ctx: CanvasRenderingContext2D | null = null;
-    let visage = DEFAULT_VISAGE;
+    let paintCanvas: HTMLCanvasElement | null = null;
+    let paintCtx: CanvasRenderingContext2D | null = null;
     let amp = PROFILES.idle.amp;
     let glow = PROFILES.idle.glow;
     let bloom = 0;
     let lastState: GenesisFaceState = stateRef.current;
     let time = 0;
     let last = performance.now();
+    let lastPaint = -Infinity;
+    let boxW = 0;
+    let boxH = 0;
 
     const onPointer = (event: PointerEvent) => {
       const rect = el.getBoundingClientRect();
@@ -273,6 +405,63 @@ export function GenesisFace({
     el.addEventListener("pointerleave", onLeave);
     el.addEventListener("pointercancel", onLeave);
     el.addEventListener("pointerup", onLeave);
+
+    const paint = () => {
+      if (!src || !out || !ctx || !layout || !nebula || !paintCtx || !paintCanvas) return;
+      paintFrame({
+        src,
+        nebula,
+        out,
+        layout,
+        time,
+        amp: reduced.matches ? 0 : amp,
+        glow,
+        bloom,
+        state: lastState,
+      });
+      if (canvas.width === paintCanvas.width && canvas.height === paintCanvas.height) {
+        ctx.putImageData(out, 0, 0);
+        return;
+      }
+      paintCtx.putImageData(out, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(paintCanvas, 0, 0, canvas.width, canvas.height);
+    };
+
+    /** (Re)build the plate crop at the frame's real aspect and pixel density. */
+    const setup = () => {
+      if (dead || !img) return;
+      const rect = el.getBoundingClientRect();
+      const cssW = rect.width || el.clientWidth;
+      const cssH = rect.height || el.clientHeight;
+      if (cssW < 2 || cssH < 2) return;
+      if (Math.abs(cssW - boxW) < 0.5 && Math.abs(cssH - boxH) < 0.5 && src) return;
+      boxW = cssW;
+      boxH = cssH;
+      const crop = cropFor(img.naturalWidth, img.naturalHeight, cssW / cssH, FILL[size]);
+      const buffers = resolveBuffers(cssW, cssH, crop.sw, crop.sh);
+      const off = document.createElement("canvas");
+      off.width = buffers.paintW;
+      off.height = buffers.paintH;
+      const offCtx = off.getContext("2d", { willReadFrequently: true });
+      const view = canvas.getContext("2d", { alpha: false });
+      if (!offCtx || !view) throw new Error("context");
+      // One high-quality scale from the locked plate into the paint grid. The
+      // warp then samples that grid 1:1; smoothing stays off until a final blit.
+      offCtx.imageSmoothingEnabled = true;
+      offCtx.imageSmoothingQuality = "high";
+      offCtx.drawImage(img, crop.sx, crop.sy, crop.sw, crop.sh, 0, 0, buffers.paintW, buffers.paintH);
+      src = offCtx.getImageData(0, 0, buffers.paintW, buffers.paintH);
+      layout = layoutFor(crop, img.naturalWidth, img.naturalHeight, buffers.paintW, buffers.paintH);
+      paintCanvas = off;
+      paintCtx = offCtx;
+      canvas.width = buffers.viewW;
+      canvas.height = buffers.viewH;
+      ctx = view;
+      out = offCtx.createImageData(buffers.paintW, buffers.paintH);
+      paint();
+    };
 
     const tick = (now: number) => {
       if (dead || !src || !out || !ctx) return;
@@ -298,64 +487,64 @@ export function GenesisFace({
       const visualX = lean.x * 0.8 + sway * (1 - Math.min(1, Math.abs(lean.x)));
       const speak = next === "speaking" ? 0.84 + 0.16 * Math.sin(time * 7.2) : 1;
 
-      if (!reduced.matches || out.data[3] === 0) {
-        paintFrame({
-          src,
-          out,
-          visage,
-          time,
-          amp: reduced.matches ? 0 : amp,
-          glow,
-          bloom,
-          leanX: reduced.matches ? 0 : visualX,
-          leanY: reduced.matches ? 0 : lean.y,
-          state: next,
-        });
-        ctx.putImageData(out, 0, 0);
+      if (now - lastPaint >= PAINT_INTERVAL_MS) {
+        lastPaint = now;
+        paint();
       }
 
-      el.style.setProperty("--lean-x", visualX.toFixed(3));
-      el.style.setProperty("--lean-y", lean.y.toFixed(3));
+      el.style.setProperty("--lean-x", (reduced.matches ? 0 : visualX).toFixed(3));
+      el.style.setProperty("--lean-y", (reduced.matches ? 0 : lean.y).toFixed(3));
       el.style.setProperty("--glow", String(Math.min(1.15, glow * speak + bloom * 0.4)));
 
       if (!reduced.matches && !document.hidden) raf = requestAnimationFrame(tick);
     };
 
     const resume = () => {
-      if (dead || !src || reduced.matches || document.hidden) return;
+      if (dead || !src) return;
+      if (reduced.matches || document.hidden) {
+        paint();
+        return;
+      }
       cancelAnimationFrame(raf);
       last = performance.now();
       raf = requestAnimationFrame(tick);
     };
 
+    const resize = new ResizeObserver(() => {
+      try {
+        setup();
+      } catch {
+        if (!dead) setFailed(true);
+      }
+    });
+
     const load = async () => {
       try {
-        const img = new Image();
-        img.src = GENESIS_FACE_SRC;
+        const image = new Image();
+        image.decoding = "async";
+        image.src = GENESIS_FACE_SRC;
         await new Promise<void>((resolve, reject) => {
-          if (img.complete && img.naturalWidth > 0) {
+          if (image.complete && image.naturalWidth > 0) {
             resolve();
             return;
           }
-          img.onload = () => resolve();
-          img.onerror = () => reject(new Error("face"));
+          image.onload = () => resolve();
+          image.onerror = () => reject(new Error("face"));
         });
         if (dead) return;
-        const sw = 320;
-        const sh = Math.max(1, Math.round(sw * (img.naturalHeight / img.naturalWidth)));
-        const off = document.createElement("canvas");
-        off.width = sw;
-        off.height = sh;
-        const offCtx = off.getContext("2d", { willReadFrequently: true });
-        const view = canvas.getContext("2d", { alpha: false, desynchronized: true });
-        if (!offCtx || !view) throw new Error("context");
-        offCtx.drawImage(img, 0, 0, sw, sh);
-        src = offCtx.getImageData(0, 0, sw, sh);
-        visage = measureVisage(src);
-        canvas.width = sw;
-        canvas.height = sh;
-        ctx = view;
-        out = view.createImageData(sw, sh);
+        img = image;
+        // Full-plate galaxy sample so the bend through the glass is not a 256px smear.
+        const nw = image.naturalWidth;
+        const nh = image.naturalHeight;
+        const nebCanvas = document.createElement("canvas");
+        nebCanvas.width = nw;
+        nebCanvas.height = nh;
+        const nebCtx = nebCanvas.getContext("2d", { willReadFrequently: true });
+        if (!nebCtx) throw new Error("context");
+        nebCtx.drawImage(image, 0, 0, nw, nh);
+        nebula = nebCtx.getImageData(0, 0, nw, nh);
+        setup();
+        resize.observe(el);
         setReady(true);
         last = performance.now();
         raf = requestAnimationFrame(tick);
@@ -371,6 +560,7 @@ export function GenesisFace({
     return () => {
       dead = true;
       cancelAnimationFrame(raf);
+      resize.disconnect();
       el.removeEventListener("pointermove", onPointer);
       el.removeEventListener("pointerdown", onPointer);
       el.removeEventListener("pointerleave", onLeave);
@@ -379,7 +569,7 @@ export function GenesisFace({
       document.removeEventListener("visibilitychange", resume);
       reduced.removeEventListener("change", resume);
     };
-  }, []);
+  }, [size]);
 
   return (
     <div

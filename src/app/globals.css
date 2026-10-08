@@ -2982,7 +2982,8 @@ html[data-native-lens="1"] .corner-nav {
 .sense-stage {
   position: relative;
   margin: 22px auto 0;
-  width: min(100%, 340px);
+  /* Phone stays full-bleed; a wide preview can grow so the face is not a 340px thumbnail. */
+  width: min(100%, 92vw, 1440px);
   aspect-ratio: 1;
   overflow: hidden;
   border-radius: 18px;
@@ -7426,6 +7427,8 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   height: 100%;
   object-fit: cover;
   object-position: center 46%;
+  /* Bitmap is already retina/4K. Auto (not pixelated, not a second cheap scale) keeps the downscale crisp. */
+  image-rendering: auto;
   opacity: 0;
   transform: rotateX(calc(var(--lean-y) * -6deg)) rotateY(calc(var(--lean-x) * 8deg)) scale(1.045);
   transition: opacity 0.45s ease;
