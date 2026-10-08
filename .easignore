@@ -1,5 +1,8 @@
 # EAS runs from mobile/ but git root is mode-app — keep archive to the Expo shell only
 .next/
+.next-export/
+*.log
+tsconfig.tsbuildinfo
 .netlify/
 node_modules/
 public/
