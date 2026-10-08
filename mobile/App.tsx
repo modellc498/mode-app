@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
+import * as Haptics from "expo-haptics";
 import * as SplashScreen from "expo-splash-screen";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -108,6 +109,19 @@ export default function App() {
       return;
     }
     if (!parsed || parsed.source !== "mode") return;
+    if (parsed.kind === "impact") {
+      // Pass 50: light UIImpactFeedbackGenerator taps (water touch). The web side throttles them.
+      const style =
+        parsed.style === "rigid"
+          ? Haptics.ImpactFeedbackStyle.Rigid
+          : parsed.style === "light"
+            ? Haptics.ImpactFeedbackStyle.Light
+            : parsed.style === "medium"
+              ? Haptics.ImpactFeedbackStyle.Medium
+              : Haptics.ImpactFeedbackStyle.Soft;
+      void Haptics.impactAsync(style).catch(() => undefined);
+      return;
+    }
     if (parsed.kind === "haptic") {
       if (parsed.style === "heavy") Vibration.vibrate([0, 16, 42, 22]);
       else Vibration.vibrate(14);

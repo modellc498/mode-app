@@ -194,3 +194,12 @@ export function resetSplashHum() {
   playing = false;
   phase = "idle";
 }
+
+/** Pass 50: the shared splash AudioContext (water touch reuses it). */
+export function splashAudioContext() {
+  try {
+    return audioContext();
+  } catch {
+    return null;
+  }
+}

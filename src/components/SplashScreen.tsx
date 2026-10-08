@@ -4,6 +4,7 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNo
 import { splashHaptic } from "@/lib/haptics";
 import { fadeSplashHum, playSplashHit, resetSplashHum, splashCuePhase, startSplashHum, warmSplashAudio } from "@/lib/splash-audio";
 import { mountGlass, type GlassField } from "@/components/splash-glass";
+import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
 
 declare global {
   interface Window {
@@ -459,7 +460,7 @@ export function SplashScreen({
         lastCharge = 0;
         pressUntil = sim + 320;
         spawnRipple(point.x, point.y);
-        safeVibrate(10);
+        playWaterTouch(point.u, 0.8); // Pass 50: water touch + soft haptic
       } else if (where.zone === "ring") {
         holding = false;
         pointer.lastAng = Math.atan2(point.y - where.cy, point.x - where.cx);
@@ -467,7 +468,7 @@ export function SplashScreen({
       } else {
         holding = false;
         spawnRipple(point.x, point.y);
-        safeVibrate(8);
+        playWaterTouch(point.u, 1); // Pass 50: water touch + soft haptic
       }
       try {
         frame.setPointerCapture?.(event.pointerId);
@@ -597,7 +598,7 @@ export function SplashScreen({
       tiltS.y += (clamp(srcY, -0.8, 0.8) - tiltS.y) * Math.min(1, dt / 220);
       px += (tiltS.x * 0.6 - px) * Math.min(1, dt / 80);
       py += (tiltS.y * 0.6 - py) * Math.min(1, dt / 80);
-      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); glass.warm?.(); } catch { /* ignore */ } }
+      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); glass.warm?.(); } catch { /* ignore */ } }
       // Pass 49: suck-in timeline (real time): dolly zoom accelerates into the sphere, radial stretch peaks mid-way, fades to dark
       const su = suckAt > 0 ? clamp((performance.now() - suckAt) / (SUCK_MS * XS), 0, 1) : 0;
       const suE = Math.pow(su, 1.9);
