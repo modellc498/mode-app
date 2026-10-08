@@ -180,6 +180,10 @@ export function StoryCamera() {
   const deviceRef = useRef<string | undefined>(undefined);
   const standInHold = useRef(false);
   const cropStop = useRef<(() => void) | null>(null);
+  const nativeRange = useRef({ min: 1, max: 8 });
+  const pinch = useRef<{ dist: number; from: number } | null>(null);
+  const pinchPost = useRef<{ raf: number; value: number | null }>({ raf: 0, value: null });
+  const [pinching, setPinching] = useState(false);
   const native = isNativeShell();
 
   useEffect(() => {
@@ -190,14 +194,22 @@ export function StoryCamera() {
     postCamera("open", { facing });
     const unbind = bindNativeCamera(
       (info) => {
-        const ultra = info.lenses.some((name) => /ultra/i.test(name));
-        const tele = info.lenses.some((name) => /tele/i.test(name));
-        const next = [1];
-        if (ultra) next.unshift(0.5);
-        if (tele || info.zoomMax > 0) next.push(2);
-        if (info.zoomMax > 0) next.push(3);
-        setStops(Array.from(new Set(next)));
+        if (info.stops.length) {
+          setStops(info.stops);
+        } else {
+          const ultra = info.lenses.some((name) => /ultra/i.test(name));
+          const tele = info.lenses.some((name) => /tele/i.test(name));
+          const next = [1];
+          if (ultra) next.unshift(0.5);
+          if (tele || info.zoomMax > 1) next.push(2);
+          setStops(Array.from(new Set(next)));
+        }
         nativeLenses.current = info.lenses;
+        nativeRange.current = {
+          min: info.zoomMin > 0 ? info.zoomMin : info.stops[0] ?? 1,
+          max: info.zoomMax > 1 ? info.zoomMax : 8,
+        };
+        setFactor((f) => Math.max(nativeRange.current.min, Math.min(nativeRange.current.max, f)));
         setZoomKind(info.zoomKind);
         setCapture({ width: info.maxVideo === "4K" ? 3840 : 1920, height: info.maxVideo === "4K" ? 2160 : 1080, label: info.maxVideo });
       },
@@ -373,10 +385,8 @@ export function StoryCamera() {
   async function chooseZoom(value: number) {
     setFactor(value);
     if (native) {
+      // The phone's own lenses: on a multi-camera iPhone iOS swaps ultra wide / wide / tele itself.
       postCamera("zoom", { value });
-      const ultra = nativeLenses.current.some((name) => /ultra/i.test(name));
-      const tele = nativeLenses.current.some((name) => /tele/i.test(name));
-      setZoomKind((value <= 0.6 && ultra) || (value >= 1.8 && tele) ? "lens" : "hardware");
       return;
     }
     const lenses = lensesRef.current;
@@ -406,8 +416,10 @@ export function StoryCamera() {
 
   async function stepZoom(dir: 1 | -1) {
     if (native) {
-      postCamera("zoomBy", { value: dir });
-      setZoomKind("hardware");
+      const { min, max } = nativeRange.current;
+      const next = Math.max(min, Math.min(max, factorRef.current * (dir > 0 ? 1.25 : 0.8)));
+      setFactor(next);
+      postCamera("zoom", { value: next });
       return;
     }
     const track = streamRef.current?.getVideoTracks()[0];
@@ -431,9 +443,64 @@ export function StoryCamera() {
       if (next != null) void chooseZoom(next);
       return;
     }
+    // A live camera without hardware zoom or extra lenses does not get a fake (cropped) zoom.
+    if (lensRef.current === "live") return;
     const next = Math.min(3, Math.max(1, factorRef.current + dir * 0.5));
     setFactor(next);
     setZoomKind("digital");
+  }
+
+  /** Two-finger pinch: continuous zoom on the real lenses (native) or the track's hardware zoom. */
+  function pinchDistance(touches: React.TouchList) {
+    const a = touches[0];
+    const b = touches[1];
+    return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+  }
+
+  function pinchRange() {
+    if (native) return nativeRange.current;
+    const range = readZoomRange(streamRef.current?.getVideoTracks()[0]);
+    return range ? { min: range.min, max: range.max } : null;
+  }
+
+  function onPinchStart(e: React.TouchEvent<HTMLDivElement>) {
+    if (draft || e.touches.length !== 2 || !pinchRange()) return;
+    pinch.current = { dist: Math.max(1, pinchDistance(e.touches)), from: factorRef.current };
+    setPinching(true);
+  }
+
+  function onPinchMove(e: React.TouchEvent<HTMLDivElement>) {
+    const p = pinch.current;
+    const range = pinchRange();
+    if (!p || !range || e.touches.length !== 2) return;
+    const next = Math.max(range.min, Math.min(range.max, p.from * (pinchDistance(e.touches) / p.dist)));
+    setFactor(next);
+    const post = pinchPost.current;
+    post.value = next;
+    if (post.raf) return;
+    post.raf = window.requestAnimationFrame(() => {
+      post.raf = 0;
+      const value = post.value;
+      post.value = null;
+      if (value == null) return;
+      if (native) {
+        postCamera("zoom", { value });
+        return;
+      }
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!track) return;
+      void applyHardwareZoom(track, value).then((applied) => {
+        if (applied == null) return;
+        setAppliedZoom(applied);
+        setZoomKind(deviceRef.current && deviceRef.current !== lensesRef.current.wide ? "lens" : "hardware");
+      });
+    });
+  }
+
+  function onPinchEnd(e: React.TouchEvent<HTMLDivElement>) {
+    if (e.touches.length >= 2 || !pinch.current) return;
+    pinch.current = null;
+    setPinching(false);
   }
 
   async function takePhoto() {
@@ -733,6 +800,11 @@ export function StoryCamera() {
       data-capture={capture.label}
       data-capture-width={capture.width}
       data-capture-height={capture.height}
+      data-native-device={native ? "1" : undefined}
+      onTouchStart={onPinchStart}
+      onTouchMove={onPinchMove}
+      onTouchEnd={onPinchEnd}
+      onTouchCancel={onPinchEnd}
     >
       {draft ? (
         draft.type === "video" ? (
@@ -789,6 +861,11 @@ export function StoryCamera() {
           </div>
         </div>
       )}
+      {pinching && !draft ? (
+        <div className="story-cam-pinch" aria-live="polite">
+          {factor < 1 ? factor.toFixed(1).replace(/^0/, "") : factor.toFixed(1)}×
+        </div>
+      ) : null}
       <div className="story-cam-flash" data-on={burst ? "yes" : "no"} />
       <div className="story-cam-shade" />
 

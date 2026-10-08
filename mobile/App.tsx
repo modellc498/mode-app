@@ -217,7 +217,7 @@ export default function App() {
             facing={lensFacing}
             command={lensCommand}
             onReady={(info) => {
-              const detail = JSON.stringify({ action: "ready", ...info, zoomMin: 0, zoomMax: 1 });
+              const detail = JSON.stringify({ action: "ready", ...info, zoomMin: info.minDisplay, zoomMax: info.maxDisplay });
               webViewRef.current?.injectJavaScript(
                 `window.dispatchEvent(new CustomEvent("mode-native-camera",{detail:${detail}})); true;`,
               );

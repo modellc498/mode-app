@@ -8,7 +8,7 @@ import { FollowSigil } from "@/components/FollowSigil";
 import { VerifiedMark } from "@/components/VerifiedMark";
 import { entitledBadge } from "@/lib/verification";
 import { ModeWordmark } from "@/components/ModeWordmark";
-import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
+import { ProfileReel } from "@/components/ProfileReel";
 import { editorialCopy } from "@/lib/editorial";
 import { PhotoSlot } from "@/components/PhotoSlot";
 import { computeAura, withLookColor } from "@/lib/fashion-engine";
@@ -211,7 +211,8 @@ export function StoryTray({
       push({ type: "create", view: "story" });
       return;
     }
-    push({ type: "story", userIds: [user.uid], index: 0, mode: "full" });
+    // Your reel first, then everyone else's, so the end of yours turns to the next house.
+    push({ type: "story", userIds: [user.uid, ...others], index: 0, mode: "full" });
   }
 
   function openBook(index: number) {
@@ -356,8 +357,9 @@ export function StoryTray({
             }
           }}
         >
-          {user && mine.length > 0 ? (
-            <SyncedStoryMedia userId={user.uid} className="story-yours-media" />
+          {user ? (
+            // Same source as the profile header, on the same clock: the two always show the same frame.
+            <ProfileReel userId={user.uid} person={profile} className="story-yours-media" />
           ) : null}
           <button
             type="button"

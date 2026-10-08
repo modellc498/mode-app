@@ -71,8 +71,8 @@ export function stopsFor(lenses: LensMap, range: ZoomRange | null): number[] {
   const stops: number[] = [];
   if (lenses.ultra || (range && range.min <= 0.6)) stops.push(0.5);
   stops.push(1);
+  // Only stops a real lens or hardware zoom can reach. No cropped "2×".
   if (lenses.tele || (range && range.max >= 1.8)) stops.push(2);
-  else if (!range && !lenses.ultra && !lenses.tele) stops.push(2);
   if (range && range.max >= 2.6) stops.push(3);
   return stops;
 }

@@ -1,0 +1,149 @@
+/* Story viewer gestures: tap sides, hold to pause, hold + slide to skim. */
+.story-gesture-stage {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.story-gesture-stage img,
+.story-gesture-stage video {
+  -webkit-user-drag: none;
+  -webkit-touch-callout: none;
+  pointer-events: none;
+}
+.story-watch-shell .look-top-tools,
+.story-watch-shell .look-dock,
+.story-watch-shell .look-ticks {
+  transition: opacity 180ms ease;
+}
+.story-watch-shell[data-story-held="1"] .look-top-tools,
+.story-watch-shell[data-story-held="1"] .look-dock {
+  opacity: 0;
+  pointer-events: none;
+}
+.story-watch-shell[data-story-skim="1"] .look-tick {
+  height: 5px;
+}
+.story-skim-hint {
+  position: absolute;
+  left: 50%;
+  bottom: 18%;
+  z-index: 7;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+
+/* Profile header + feed Your Story card: a real looping <video>, visible, muted, never a hidden 2px source. */
+.story-sync-video,
+.profile-reel-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+}
+.profile-runway .story-sync-video,
+.profile-runway .profile-reel-video {
+  object-position: center 22%;
+}
+.profile-reel-frame {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+}
+.profile-reel-frame > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Edit Profile: header video picker */
+.header-reel-pane .header-reel-preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  margin-top: 10px;
+}
+.header-reel-pane .header-reel-modes,
+.header-reel-pane .header-reel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.header-reel-pane .header-reel-modes button,
+.header-reel-pane .header-reel-actions button {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  background: transparent;
+  color: inherit;
+}
+.header-reel-pane .header-reel-modes button[data-on="yes"] {
+  border-color: #f0d78c;
+  color: #f0d78c;
+}
+.header-reel-pane .header-reel-note {
+  margin-top: 8px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+/* Native camera: pinch readout */
+.story-cam-pinch {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  z-index: 8;
+  transform: translate(-50%, -50%);
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(0, 0, 0, 0.45);
+  color: #f0d78c;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  pointer-events: none;
+}
+.story-cam[data-camera="native"] .story-cam-stage,
+.story-cam[data-camera="native"] .story-cam-shade {
+  touch-action: none;
+}
+.profile-board > .header-reel-pane {
+  grid-column: 1 / -1;
+}
+
+/* Native in-app camera: the real camera preview is a native view UNDER the transparent WebView.
+   Everything that is not the camera screen (or one of its ancestors) must get out of the way, or
+   the feed paints over the lens. Ancestors go transparent; their other children are hidden. */
+html[data-native-lens="1"]:has(.story-cam),
+html[data-native-lens="1"] :has(.story-cam) {
+  background: transparent !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+html[data-native-lens="1"]:has(.story-cam)::before,
+html[data-native-lens="1"]:has(.story-cam)::after,
+html[data-native-lens="1"] :has(.story-cam)::before,
+html[data-native-lens="1"] :has(.story-cam)::after {
+  display: none !important;
+}
+html[data-native-lens="1"] :has(.story-cam) > :not(:has(.story-cam)):not(.story-cam) {
+  visibility: hidden !important;
+  opacity: 0 !important;
+}

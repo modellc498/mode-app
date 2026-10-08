@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, Inter, Jost } from "next/font/google";
 import "./globals.css";
+import "./story-controls.css";
 
 const inter = Inter({
   variable: "--font-sans",

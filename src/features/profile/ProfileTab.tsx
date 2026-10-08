@@ -43,7 +43,8 @@ import { getDataLayer } from "@/lib/data-layer";
 import { resetDemoDatabase } from "@/lib/demo-backend";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
-import { SyncedStoryMedia } from "@/components/SyncedStoryMedia";
+import { ProfileReel } from "@/components/ProfileReel";
+import { HeaderReelPicker } from "@/features/profile/HeaderReelPicker";
 import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
@@ -157,9 +158,10 @@ export function ProfileTab({ userId }: { userId?: string }) {
         style={{ "--page-accent": accentHex(page.accent) } as CSSProperties}
       >
         <div className="profile-runway" aria-hidden>
-          <SyncedStoryMedia
+          <ProfileReel
             userId={viewingId}
-            fallback={hasLiveMedia ? null : person.headerMediaUrl || person.photoURL}
+            person={person}
+            fallback={person.photoURL}
             theater
             className="profile-runway-media"
           />
@@ -485,6 +487,7 @@ export function EditProfileScreen({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="profile-board" style={{ marginTop: 18 }}>
+        <HeaderReelPicker />
         <section className="profile-board-pane">
           <h3>Profile Customization</h3>
           <div className="profile-customize-row">

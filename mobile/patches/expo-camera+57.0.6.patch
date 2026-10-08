@@ -1,0 +1,20 @@
+diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
+index 7a6568c..17bbc8b 100644
+--- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
++++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
+@@ -217,8 +217,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+     do {
+       try device.lockForConfiguration()
+       defer { device.unlockForConfiguration() }
+-      let minZoom = 1.0
+-      device.videoZoomFactor = minZoom * pow(device.activeFormat.videoMaxZoomFactor / minZoom, delegate.zoom)
++      // MODE: the 0-1 curve tops out at a fixed 16x (or the format max if lower) instead of the
++      // format max (123.75x on some virtual devices), so JS can map lens factors exactly:
++      // videoZoomFactor = 16^zoom. On a virtual camera iOS switches physical lenses on its own.
++      let minZoom: CGFloat = 1.0
++      let ceiling: CGFloat = min(device.activeFormat.videoMaxZoomFactor, 16.0)
++      let target: CGFloat = minZoom * pow(ceiling / minZoom, delegate.zoom)
++      device.videoZoomFactor = max(device.minAvailableVideoZoomFactor, min(target, device.maxAvailableVideoZoomFactor))
+     } catch {
+       log.info("\(#function): \(error.localizedDescription)")
+     }

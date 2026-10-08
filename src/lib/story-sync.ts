@@ -50,14 +50,17 @@ export async function startClock(
   userId: string,
   storyId: string,
   durationMs = 0,
+  /** Start part-way in, so a paused or skimmed viewer can re-anchor the shared clock. */
+  offsetMs = 0,
 ): Promise<void> {
   const gen = ++clockGeneration;
+  const startedAt = Date.now() - Math.max(0, offsetMs);
   const run = clockTail.then(async () => {
     if (gen !== clockGeneration) return;
     await getDataLayer().setDoc(paths.storyClock(userId), {
       userId,
       storyId,
-      epoch: Date.now(),
+      epoch: startedAt,
       durationMs,
     } satisfies StoryClock);
   });

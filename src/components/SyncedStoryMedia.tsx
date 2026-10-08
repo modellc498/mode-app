@@ -24,45 +24,21 @@ export function SyncedStoryMedia({
   const { clock, current, live } = useStoryClock(userId);
   const src = useResolvedSrc(current?.mediaType === "video" ? current.mediaUrl : null);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const frameRef = useRef<HTMLSpanElement>(null);
   const solo = live.length < 2;
 
   useEffect(() => {
     const node = videoRef.current;
-    const canvas = canvasRef.current;
     const frame = frameRef.current;
     if (!node || !src || !current || current.mediaType !== "video" || !clock) return;
-    let raf = 0;
-
-    const paint = () => {
-      if (canvas && node.readyState >= 2 && node.videoWidth > 2) {
-        const w = Math.max(1, canvas.clientWidth || frame?.clientWidth || 0);
-        const h = Math.max(1, canvas.clientHeight || frame?.clientHeight || 0);
-        if (canvas.width !== w || canvas.height !== h) {
-          canvas.width = w;
-          canvas.height = h;
-        }
-        const ctx = canvas.getContext("2d");
-        if (ctx) {
-          const scale = Math.max(w / node.videoWidth, h / node.videoHeight);
-          const dw = node.videoWidth * scale;
-          const dh = node.videoHeight * scale;
-          ctx.drawImage(node, (w - dw) / 2, (h - dh) / 2, dw, dh);
-        }
-      }
-      raf = window.requestAnimationFrame(paint);
-    };
-
     const apply = () => {
       const dur = (node.duration || 0) * 1000;
       if (dur > 400 && clock.storyId === current.id) void reportClockDuration(clock, dur);
       const reported = clock.durationMs > 200 ? clock.durationMs : dur;
       const elapsed = Math.max(0, Date.now() - clock.epoch);
-      if (!solo && reported > 200 && elapsed >= reported) {
-        void advanceClock(clock.userId, live, clock);
-        return;
-      }
+      // Several clips: hand over to the next one. If the clock cannot move (offline, rules), keep
+      // looping this clip instead of freezing on its last frame.
+      if (!solo && reported > 200 && elapsed >= reported) void advanceClock(clock.userId, live, clock);
       const { offsetMs: ms } = clockOffset({
         ...clock,
         durationMs: reported,
@@ -94,12 +70,12 @@ export function SyncedStoryMedia({
     };
     const onEnded = () => {
       window.clearTimeout(resume);
-      if (solo) {
-        node.currentTime = 0;
-        void node.play().catch(() => undefined);
-        return;
-      }
-      void advanceClock(clock.userId, live, clock);
+      if (!solo) void advanceClock(clock.userId, live, clock);
+      node.currentTime = 0;
+      void node.play().catch(() => undefined);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") apply();
     };
 
     apply();
@@ -112,8 +88,9 @@ export function SyncedStoryMedia({
       if (entries.some((entry) => entry.isIntersecting)) apply();
     });
     if (frame) eyes.observe(frame);
-    raf = window.requestAnimationFrame(paint);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
+      document.removeEventListener("visibilitychange", onVisible);
       node.removeEventListener("loadedmetadata", apply);
       node.removeEventListener("pause", onPause);
       node.removeEventListener("playing", onPlaying);
@@ -121,7 +98,6 @@ export function SyncedStoryMedia({
       window.clearTimeout(resume);
       window.clearInterval(drift);
       eyes.disconnect();
-      window.cancelAnimationFrame(raf);
     };
   }, [clock, current?.id, current?.mediaUrl, live, muted, solo, src]);
 
@@ -154,15 +130,16 @@ export function SyncedStoryMedia({
       >
         <video
           ref={videoRef}
-          className="story-sync-source"
+          className="story-sync-video"
           src={src || undefined}
           muted={muted}
           loop={solo}
           playsInline
           autoPlay
           preload="auto"
+          disablePictureInPicture
+          disableRemotePlayback
         />
-        <canvas ref={canvasRef} className="story-sync-canvas" />
       </span>
     );
   }

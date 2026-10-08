@@ -97,6 +97,13 @@ export type UserProfile = {
   photoURL: string;
   headerMediaUrl?: string;
   headerMediaType?: "video" | "image";
+  /** Permanent header the owner picked. Survives story expiry; loops forever. */
+  headerVideoUrl?: string;
+  headerVideoType?: "video" | "image";
+  /** Wall-clock anchor for the header loop, so every copy of it plays the same frame. */
+  headerVideoAt?: number;
+  /** What the profile header and the feed Your Story card show. Default "both": live story, else header video. */
+  headerSource?: "story" | "header" | "both";
   bio: string;
   styleTags: StyleTag[];
   onboardingComplete: boolean;

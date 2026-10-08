@@ -6,6 +6,10 @@ export type NativeCameraReady = {
   zoomMax: number;
   maxVideo: "4K" | "1440p" | "1080p";
   zoomKind: NativeZoomKind;
+  /** On-screen stops in "×" (0.5 = ultra wide), chosen natively from the phone's real lenses. */
+  stops: number[];
+  /** Name of the iOS capture device in use, e.g. "Back Triple Camera". */
+  device: string;
 };
 
 export type NativeCapture = {
@@ -63,6 +67,8 @@ export function bindNativeCamera(
         zoomMax: Number(detail.zoomMax ?? 1),
         maxVideo: detail.maxVideo === "4K" || detail.maxVideo === "1440p" ? detail.maxVideo : "1080p",
         zoomKind: detail.zoomKind === "lens" ? "lens" : "hardware",
+        stops: Array.isArray(detail.stops) ? (detail.stops as unknown[]).map(Number).filter((n) => n > 0) : [],
+        device: typeof detail.device === "string" ? detail.device : "",
       });
       return;
     }
