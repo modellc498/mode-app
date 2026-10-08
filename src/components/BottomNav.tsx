@@ -1,6 +1,6 @@
 "use client";
 
-import { Compass, House, Inbox, Plus, User, type LucideIcon } from "lucide-react";
+import { Compass, House, Inbox, Orbit, Plus, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useLabsPrefs } from "@/components/LabsOrb";
@@ -14,10 +14,11 @@ const TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
   { id: "explore", label: "Explore", Icon: Compass },
   { id: "create", label: "Create", Icon: Plus },
   { id: "inbox", label: "Inbox", Icon: Inbox },
+  { id: "genesis", label: "Genesis", Icon: Orbit },
   { id: "profile", label: "Profile", Icon: User },
 ];
 
-const ORDER: TabId[] = ["feed", "explore", "create", "inbox", "profile"];
+const ORDER: TabId[] = ["feed", "explore", "create", "inbox", "genesis", "profile"];
 const DETENT = 36;
 /** Same notch for the whoosh, the haptic, and the commit. Below this, the page springs home. */
 const COMMIT_RATIO = 0.52;
@@ -25,7 +26,7 @@ const COMMIT_RATIO = 0.52;
 /** One gear per slot, so a detent lands the next icon on the previous notch.
  *  0° is straight up from the corner hub; positive runs clockwise. About three
  *  seats sit in the on-screen quarter. The others are past the left and bottom edges. */
-const ARC = [12, 48, 84, 120, -24];
+const ARC = [12, 48, 84, 120, 156, -24];
 const HUB_SIZE = 52;
 const HUB_EDGE = 8;
 const PILL_W = HUB_SIZE;

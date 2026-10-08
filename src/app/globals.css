@@ -7517,3 +7517,48 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
     animation: none;
   }
 }
+
+/* Genesis tab: the live singularity face on its own page (splash untouched). */
+.genesis-page { padding: 18px 0 7.5rem; display: flex; flex-direction: column; align-items: center; }
+.genesis-mast { width: 100%; padding: 0 18px; }
+.genesis-mast h1 {
+  margin: 0;
+  font-family: var(--font-display), "Cormorant Garamond", serif;
+  font-size: 48px;
+  font-weight: 500;
+}
+.genesis-mast p { margin: 2px 0 0; font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: rgba(230, 197, 106, 0.78); }
+.genesis-stage {
+  position: relative;
+  margin: 22px auto 0;
+  width: min(calc(100% - 28px), 92vw, 720px);
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 18px;
+  border: 1px solid rgba(230, 197, 106, 0.28);
+  background: #000;
+}
+.genesis-stage > .genesis-face { position: absolute; inset: 0; width: 100%; height: 100%; }
+.genesis-hint { margin: 12px 0 0; font-size: 11px; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.5); }
+.genesis-states { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 16px 18px 0; }
+.genesis-state {
+  padding: 7px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.genesis-state.is-on { border-color: rgba(230, 197, 106, 0.85); color: #e6c56a; background: rgba(230, 197, 106, 0.08); }
+.genesis-open-sense {
+  margin: 20px 0 0;
+  padding: 11px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 197, 106, 0.6);
+  color: #e6c56a;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}

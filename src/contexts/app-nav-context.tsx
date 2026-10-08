@@ -14,7 +14,7 @@ import { paths } from "@/lib/paths";
 import type { AtelierBadge, UserProfile } from "@/lib/types";
 import { useAuth } from "./auth-context";
 
-export type TabId = "feed" | "explore" | "create" | "inbox" | "profile";
+export type TabId = "feed" | "explore" | "create" | "inbox" | "genesis" | "profile";
 
 export type Overlay =
   | { type: "story"; userIds: string[]; index: number; mode?: "full" | "banner" }

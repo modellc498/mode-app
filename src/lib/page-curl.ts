@@ -199,7 +199,7 @@ function markShell(active: boolean, from?: string) {
   document.documentElement.classList.toggle("is-curling", active);
 }
 
-const FACE_ORDER: TabId[] = ["feed", "explore", "create", "inbox", "profile"];
+const FACE_ORDER: TabId[] = ["feed", "explore", "create", "inbox", "genesis", "profile"];
 
 export function revealCurlFace(tab: TabId) {
   const main = document.querySelector<HTMLElement>(".mode-scroll");

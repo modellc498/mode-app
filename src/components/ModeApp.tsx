@@ -26,6 +26,7 @@ import { PageStudio } from "@/features/studio/PageStudio";
 import { GarmentDnaScreen } from "@/features/dna/GarmentDna";
 import { AtelierSyncScreen } from "@/features/atelier/AtelierSync";
 import { InboxTab, ChatScreen } from "@/features/inbox/InboxTab";
+import { GenesisTab } from "@/features/genesis/GenesisTab";
 import {
   EarningsScreen,
   FollowList,
@@ -128,6 +129,7 @@ function Gate({
       setTab(next);
     }
     if (preview === "create") setTab("create");
+    if (preview === "genesis") setTab("genesis");
     if (preview === "camera" || preview === "camera-video" || preview === "camera-roll" || preview === "camera-denied") {
       setTab("feed");
       push({ type: "create", view: "story" });
@@ -250,6 +252,9 @@ function Gate({
         </div>
         <div data-panel="inbox" className={face === "inbox" ? "mode-face is-on" : "mode-face"} inert={face === "inbox" ? undefined : true} aria-hidden={face === "inbox" ? undefined : true}>
           <InboxTab />
+        </div>
+        <div data-panel="genesis" className={face === "genesis" ? "mode-face is-on" : "mode-face"} inert={face === "genesis" ? undefined : true} aria-hidden={face === "genesis" ? undefined : true}>
+          <GenesisTab />
         </div>
         <div data-panel="profile" className={face === "profile" ? "mode-face is-on" : "mode-face"} inert={face === "profile" ? undefined : true} aria-hidden={face === "profile" ? undefined : true}>
           <ProfileTab />
