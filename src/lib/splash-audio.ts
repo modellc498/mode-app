@@ -120,6 +120,74 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
   }
 }
 
+/**
+ * Pass 52: the approved lens enter sound ("lens-enter-louder", Alexander's pick). /splash-lens-enter.wav is the
+ * master trimmed to start exactly at the enter (master 1.2 s -> 0), same level (no gain change). Played at 1.0.
+ */
+const LENS_URL = "/splash-lens-enter.wav";
+let lensBuffer: AudioBuffer | null = null;
+let lensLoading: Promise<AudioBuffer | null> | null = null;
+
+function loadLens(context: AudioContext) {
+  if (lensBuffer) return Promise.resolve(lensBuffer);
+  if (lensLoading) return lensLoading;
+  lensLoading = fetch(LENS_URL)
+    .then((res) => res.arrayBuffer())
+    .then(
+      (data) =>
+        new Promise<AudioBuffer>((resolve, reject) => {
+          const p = context.decodeAudioData(data, resolve, reject) as Promise<AudioBuffer> | undefined;
+          p?.then(resolve, reject);
+        }),
+    )
+    .then((decoded) => {
+      lensBuffer = decoded;
+      return decoded;
+    })
+    .catch(() => {
+      lensLoading = null;
+      return null;
+    });
+  return lensLoading;
+}
+
+/** Decode the lens enter sound ahead of time (called with the other splash warm-ups). */
+export function warmLensEnter() {
+  try {
+    if (!loadControls().sound) return;
+    const context = audioContext();
+    if (context) void loadLens(context);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Play the lens enter sound once, in sync with the enter start. A late decode skips ahead to stay in sync. */
+export function playLensEnter() {
+  try {
+    if (!loadControls().sound) return;
+    const context = audioContext();
+    if (!context) return;
+    if (context.state === "suspended") void context.resume().catch(() => undefined);
+    const asked = performance.now();
+    void loadLens(context).then((buffer) => {
+      try {
+        if (!buffer) return;
+        const late = (performance.now() - asked) / 1000;
+        if (late > 1.2) return; // too late to match the picture
+        const src = context.createBufferSource();
+        src.buffer = buffer;
+        src.connect(context.destination);
+        src.start(context.currentTime, late);
+      } catch {
+        /* audio is optional */
+      }
+    });
+  } catch {
+    /* audio is optional */
+  }
+}
+
 /** Low hit for the enter shockwave. Safe to call if the cue never started. */
 export function playSplashHit() {
   try {

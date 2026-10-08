@@ -24,6 +24,8 @@ export type GlassInput = {
   shardCanvas?: HTMLCanvasElement | null; // Pass 43: shard layer composited before the lens (same screen-space warp)
   suck?: [number, number, number]; // Pass 49: [dolly zoom, radial stretch, fade to dark]
   pulse?: number; // Pass 37: photon-ring brightening when a pane is absorbed (0..1)
+  clean?: number; // Pass 52: 0..1 crossfade to the cleaned nebula (no painted-out smear under the sphere) for the lens view
+  lensE?: [number, number, number, number, number]; // Pass 52 lens enter: [lens strength, camera scale, dim, glass opacity, speculars]
 };
 
 export type GlassField = {
@@ -75,7 +77,7 @@ const COMP_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 out vec4 frag;
-uniform sampler2D uNeb; uniform sampler2D uStars;
+uniform sampler2D uNeb; uniform sampler2D uStars; uniform sampler2D uNebC; uniform float uClean;
 uniform vec2 uRes; uniform vec2 uTexAspect; uniform float uTime; uniform float uIntro; uniform float uReady;
 uniform vec2 uParallax;
 float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -96,7 +98,9 @@ void main(){
   vec2 par = uParallax;
   vec2 panN = vec2(sin(t * 0.05) * 0.006 + sin(t * 0.021) * 0.004, cos(t * 0.043) * 0.004 + sin(t * 0.017) * 0.003);
   float zb = 1.0 - 0.024 * (0.5 - 0.5 * cos(t * 6.2831853 / 16.0)); // Pass 47: very slow camera push-in / breathing
-  vec3 neb = texture(uNeb, layerUv(vUv, zb, 0.0, panN + par * 0.006)).rgb;
+  vec2 nUv = layerUv(vUv, zb, 0.0, panN + par * 0.006);
+  vec3 neb = texture(uNeb, nUv).rgb;
+  if (uClean > 0.001) neb = mix(neb, texture(uNebC, nUv).rgb, uClean); // Pass 52: lens enter only
   vec2 sUv = layerUv(vUv, zb * 0.995, 0.0, panN * 1.6 + par * 0.012);
   vec3 st = texture(uStars, sUv).rgb;
   float tw = 1.0 + 0.22 * sin(t * 1.7 + hash(floor(sUv * 900.0)) * 40.0);
@@ -154,13 +158,16 @@ const LENS_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 frag;
 uniform sampler2D uTex; uniform vec2 uRes; uniform vec3 uLens; uniform float uLensOn; uniform float uTime; uniform float uPulse; uniform vec4 uArc;
-uniform sampler2D uSph; uniform sampler2D uNebS; uniform sampler2D uStarS; uniform sampler2D uShard; uniform float uShardOn; uniform float uSphOn;
+uniform sampler2D uSph; uniform sampler2D uNebS; uniform sampler2D uStarS; uniform sampler2D uNebCS; uniform float uCleanS; uniform sampler2D uShard; uniform float uShardOn; uniform float uSphOn;
 uniform vec3 uSuck; // Pass 49: x = dolly zoom (>=1), y = radial stretch, z = fade to dark
+uniform vec4 uLE; uniform float uLES; // Pass 52 lens enter: x = lens strength, y = camera scale, z = dim, w = glass opacity; uLES = lingering speculars
+vec3 txm(vec2 p){ vec2 uv = p / uRes; uv = 1.0 - abs(1.0 - mod(uv, 2.0)); return texture(uTex, uv).rgb; } // mirrored edges (wide lens view)
 vec3 film(vec3 c, vec2 fc){ float n = fract(sin(dot(fc + fract(uTime * 7.0) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5; return c + n * (1.0 / 255.0); }
 vec3 tx(vec2 p){ return texture(uTex, p / uRes).rgb; }
 // static (rest) galaxy at a screen position: same height-fit mapping as the composite pass, pan 0
 vec3 restG(vec2 p){ vec2 uv = p / uRes; float sa = uRes.x / uRes.y; vec2 c = (uv - 0.5) * vec2(sa, 1.0); c *= vec2(1.0 / 0.5625, 1.0); vec2 q = c + 0.5;
-  return texture(uNebS, vec2(q.x, 1.0 - q.y)).rgb + texture(uStarS, vec2(q.x, 1.0 - q.y)).rgb; }
+  vec3 n = texture(uNebS, vec2(q.x, 1.0 - q.y)).rgb; if (uCleanS > 0.001) n = mix(n, texture(uNebCS, vec2(q.x, 1.0 - q.y)).rgb, uCleanS);
+  return n + texture(uStarS, vec2(q.x, 1.0 - q.y)).rgb; }
 
 // Pass 44: the reference sphere is the master; the live galaxy only adds its MOTION (lens view now - lens view at rest).
 // Shards are composited here with a radial squeeze outside the rim (no rotation, galaxy untouched) and vanish at the rim.
@@ -171,6 +178,46 @@ void main(){
   vec2 d = fc - c; float r = length(d); float rr = r / max(R, 1.0);
   vec2 dir = d / max(r, 1e-3);
   vec3 col = base;
+  if (uLE.x > 0.0001 || uLE.y > 1.0001 || uLE.w < 0.9999 || uLES > 0.0001) {
+    // Pass 52: the glass clears into a true lens. Outside: space bends toward it (tangential arcs).
+    // Inside: ball-lens refraction - an inverted, fisheye-compressed wide view of the galaxy. The camera (uLE.y) moves in.
+    float g = uLE.x; float s = uLE.y;
+    float Rl = R * 1.03 * s;
+    float fo = 1.0 - g * 0.62 * Rl * Rl / max(r * r, Rl * Rl);
+    float x = clamp(r / max(Rl, 1.0), 0.0, 1.0);
+    float x2 = x * x;
+    float K = 1.75 * (1.0 + 0.55 * x2 * x2);
+    float aa = max(1.0, 1.3 * uRes.x / 1080.0);
+    float inside = clamp((Rl - r) / aa + 0.5, 0.0, 1.0);
+    float f1 = fo * (1.0 - inside) + (-K) * inside * g + (1.0 - g) * inside;
+    col = txm(c + d * f1 / s);
+    if (g > 0.0001) {
+      float disp = x2 * x2 * x2 * inside * 0.6 * g;
+      if (disp > 0.001) {
+        float fb = fo * (1.0 - inside) + (-K * 1.018) * inside * g + (1.0 - g) * inside;
+        float fr = fo * (1.0 - inside) + (-K * 0.982) * inside * g + (1.0 - g) * inside;
+        col = mix(col, vec3(txm(c + d * fr / s).r, col.g, txm(c + d * fb / s).b), disp);
+      }
+      col *= 1.0 - 0.35 * x2 * x2 * x2 * x2 * inside * g;
+    }
+    col *= uLE.z;
+    if (R > 2.0 && uSphOn > 0.5) {
+      vec2 p = d / (R * s); float rs = length(p);
+      if (rs < 1.04) {
+        vec4 sph = texture(uSph, vec2(0.5 + p.x * (166.0 / 360.0), 0.5 - p.y * (166.0 / 360.0)));
+        if (uLE.w > 0.001 && uLensOn > 0.001) { // the dark glass sphere (same as idle at the start) fades as the lens clears
+          float q = min(rs, 0.999); float z = sqrt(1.0 - q * q);
+          float k = mix(0.6, 1.0, pow(q, 2.6));
+          vec2 src = c + d / s * k;
+          vec3 delta = tx(src) - restG(src);
+          float F = pow(1.0 - z, 3.0);
+          vec3 inC = sph.rgb + delta * 0.5 * (1.0 - F) * smoothstep(1.0, 0.9, rs);
+          col = mix(col, inC, sph.a * uLensOn * uLE.w);
+        }
+        if (uLES > 0.001) { vec3 sp = clamp((sph.rgb - 0.2) * 1.5, 0.0, 1.0) * sph.a * uLES; col = 1.0 - (1.0 - col) * (1.0 - sp); }
+      }
+    }
+  } else {
   if (uSuck.x > 1.0001 || uSuck.y > 0.0001) { // Pass 49: sucked in - the camera dollies toward the sphere; the galaxy stretches radially into it
     vec3 acc = vec3(0.0);
     for (int k = 0; k < 7; k++) { float s = (1.0 - uSuck.y * float(k) / 6.0) / uSuck.x; acc += tx(c + d * s); }
@@ -186,6 +233,7 @@ void main(){
     float F = pow(1.0 - z, 3.0);
     vec3 inC = sph.rgb + delta * 0.5 * (1.0 - F) * smoothstep(1.0, 0.9, rr);
     col = mix(col, inC, sph.a * uLensOn);
+  }
   }
   col *= 1.0 - uSuck.z;
   frag = vec4(film(col, fc), 1.0);
@@ -266,6 +314,9 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
   };
   load(neb, "/splash-nebula.jpg");
   load(stars, "/splash-stars.jpg");
+  // Pass 52: cleaned nebula for the lens enter (loaded after the splash textures; unused until the enter)
+  const nebC = makeTex(); let nebCOk = 0;
+  { const im = new Image(); im.decoding = "async"; im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, nebC); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); nebCOk = 1; }; window.setTimeout(() => { im.src = "/splash-nebula-lens.jpg"; }, 1500); }
   const sph = makeTex(); let sphOk = 0; { const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, sph); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); sphOk = 1; }; im.src = "/splash-sphere.png"; }
 
   const makeTarget = () => ({ tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, w: 0, h: 0 });
@@ -290,9 +341,9 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
   const L = (p: WebGLProgram, n: string) => gl.getUniformLocation(p, n);
   const U = {
     neb: L(comp, "uNeb"), stars: L(comp, "uStars"), res: L(comp, "uRes"), texA: L(comp, "uTexAspect"),
-    time: L(comp, "uTime"), intro: L(comp, "uIntro"), ready: L(comp, "uReady"), par: L(comp, "uParallax"),
+    time: L(comp, "uTime"), intro: L(comp, "uIntro"), ready: L(comp, "uReady"), par: L(comp, "uParallax"), nebC: L(comp, "uNebC"), clean: L(comp, "uClean"),
     pTex: L(post, "uTex"), pRes: L(post, "uRes"), pRip: L(post, "uRip[0]"), pSh: L(post, "uShard"), pShOn: L(post, "uShardOn"), pLens: L(post, "uLensP"),
-    lTex: L(lensP, "uTex"), lRes: L(lensP, "uRes"), lLens: L(lensP, "uLens"), lOn: L(lensP, "uLensOn"), lTime: L(lensP, "uTime"), lPulse: L(lensP, "uPulse"), lArc: L(lensP, "uArc"), lSph: L(lensP, "uSph"), lNeb: L(lensP, "uNebS"), lStar: L(lensP, "uStarS"), lSh: L(lensP, "uShard"), lShOn: L(lensP, "uShardOn"), lSphOn: L(lensP, "uSphOn"), lSuck: L(lensP, "uSuck"),
+    lTex: L(lensP, "uTex"), lRes: L(lensP, "uRes"), lLens: L(lensP, "uLens"), lOn: L(lensP, "uLensOn"), lTime: L(lensP, "uTime"), lPulse: L(lensP, "uPulse"), lArc: L(lensP, "uArc"), lSph: L(lensP, "uSph"), lNeb: L(lensP, "uNebS"), lStar: L(lensP, "uStarS"), lSh: L(lensP, "uShard"), lShOn: L(lensP, "uShardOn"), lSphOn: L(lensP, "uSphOn"), lSuck: L(lensP, "uSuck"), lLE: L(lensP, "uLE"), lLES: L(lensP, "uLES"), lNebC: L(lensP, "uNebCS"), lClean: L(lensP, "uCleanS"),
   };
 
   const ripples: { x: number; y: number; t0: number }[] = [];
@@ -340,6 +391,9 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
     gl.uniform2f(U.res, W, H); gl.uniform2f(U.texA, 1440 / 2560, 1);
     gl.uniform1f(U.time, t); gl.uniform1f(U.intro, input.intro); gl.uniform1f(U.ready, ready);
     gl.uniform2f(U.par, input.parallaxX, input.parallaxY);
+    const clean = nebCOk ? Math.max(0, Math.min(1, input.clean ?? 0)) : 0;
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, nebC); gl.uniform1i(U.nebC, 5); gl.activeTexture(gl.TEXTURE0);
+    gl.uniform1f(U.clean, clean);
     drawFs();
 
     // 3. magnifying sphere lens over the live background -> screen
@@ -386,12 +440,14 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
     gl.uniform1i(U.lSph, 1); gl.uniform1i(U.lSh, 2); gl.uniform1i(U.lNeb, 3); gl.uniform1i(U.lStar, 4); gl.uniform1f(U.lShOn, shOn); gl.uniform1f(U.lSphOn, sphOk);
     gl.uniform3f(U.lLens, lx, ly, lr); gl.uniform1f(U.lOn, lon); gl.uniform1f(U.lTime, t); gl.uniform1f(U.lPulse, input.pulse ?? 0); { const a = input.arc || [0, 0, 0, 0.03]; gl.uniform4f(U.lArc, a[0], a[1], a[2], a[3]); }
     { const sk = input.suck || [1, 0, 0]; gl.uniform3f(U.lSuck, sk[0], sk[1], sk[2]); }
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, nebC); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(U.lNebC, 5); gl.uniform1f(U.lClean, clean);
+    { const le = input.lensE || [0, 1, 1, 1, 0]; gl.uniform4f(U.lLE, le[0], le[1], le[2], le[3]); gl.uniform1f(U.lLES, le[4]); }
     drawFs();
   };
 
   const warmT = makeTarget();
   const warm = () => { sizeTarget(warmT, 8, 8); gl.bindFramebuffer(gl.FRAMEBUFFER, warmT.fbo); gl.viewport(0, 0, 8, 8); gl.useProgram(lensP);
-    gl.uniform2f(U.lRes, 8, 8); gl.uniform3f(U.lLens, 4, 4, 3); gl.uniform3f(U.lSuck, 2, 0.2, 0.1); gl.uniform1f(U.lSphOn, 1); gl.uniform1f(U.lOn, 1);
+    gl.uniform2f(U.lRes, 8, 8); gl.uniform3f(U.lLens, 4, 4, 3); gl.uniform3f(U.lSuck, 2, 0.2, 0.1); gl.uniform1f(U.lSphOn, 1); gl.uniform1f(U.lOn, 1); gl.uniform4f(U.lLE, 0.5, 1.5, 0.8, 0.5); gl.uniform1f(U.lLES, 0.3);
     drawFs(); gl.useProgram(post); gl.uniform2f(U.pRes, 8, 8); drawFs(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
   return {
     webgl: true,
