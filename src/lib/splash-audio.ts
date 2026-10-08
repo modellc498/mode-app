@@ -30,98 +30,90 @@ export function splashCuePhase() {
   return phase;
 }
 
-function envGain(context: AudioContext, when: number, attack: number, hold: number, release: number, peak: number) {
-  const gain = context.createGain();
-  const now = Math.max(when, context.currentTime);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(Math.max(0.0001, peak), now + attack);
-  gain.gain.setValueAtTime(Math.max(0.0001, peak), now + attack + hold);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + attack + hold + release);
-  return { gain, done: now + attack + hold + release };
+/**
+ * Pass 51: the approved splash ambience, "G2 heartbeat mid" (a soft galaxy hum centred ~200 Hz with a
+ * slow 44 BPM lub-dub inside it). /splash-hum.wav is a 30 s seamless loop (48 kHz/16-bit, made from the
+ * 96 kHz master). It plays through an AudioBufferSourceNode with loop=true, so the loop is gapless.
+ * Modest level, 2.5 s fade-in, and fadeSplashHum() fades it out and stops it when he enters.
+ */
+const HUM_URL = "/splash-hum.wav";
+const HUM_LEVEL = 0.7;
+const HUM_FADE_IN = 2.5;
+let humBuffer: AudioBuffer | null = null;
+let humLoading: Promise<AudioBuffer | null> | null = null;
+let humSource: AudioBufferSourceNode | null = null;
+
+function loadHum(context: AudioContext) {
+  if (humBuffer) return Promise.resolve(humBuffer);
+  if (humLoading) return humLoading;
+  humLoading = fetch(HUM_URL)
+    .then((res) => res.arrayBuffer())
+    .then(
+      (data) =>
+        new Promise<AudioBuffer>((resolve, reject) => {
+          // Callback form for older WebKit; the promise form elsewhere.
+          const p = context.decodeAudioData(data, resolve, reject) as Promise<AudioBuffer> | undefined;
+          p?.then(resolve, reject);
+        }),
+    )
+    .then((decoded) => {
+      humBuffer = decoded;
+      return decoded;
+    })
+    .catch(() => {
+      humLoading = null;
+      return null;
+    });
+  return humLoading;
 }
 
-/**
- * Short intro cue, synthesized. Nothing loops and nothing throws.
- * visualSeconds lets a late gesture skip tones that already passed.
- */
-/** Pass 48: create the (suspended) audio graph context before the first press so the press never stalls. */
-export function warmSplashAudio() { try { if (loadControls().sound) audioContext(); } catch { /* ignore */ } }
+function startHumLoop(context: AudioContext, out: GainNode, buffer: AudioBuffer) {
+  if (humSource || master !== out || phase !== "playing") return;
+  const src = context.createBufferSource();
+  src.buffer = buffer;
+  src.loop = true;
+  src.connect(out);
+  const now = context.currentTime;
+  out.gain.cancelScheduledValues(now);
+  out.gain.setValueAtTime(0.0001, now);
+  out.gain.exponentialRampToValueAtTime(HUM_LEVEL, now + HUM_FADE_IN);
+  src.start(now);
+  humSource = src;
+}
 
-export function startSplashHum(fromGesture = false, visualSeconds = 0) {
+/** Pass 48: create the (suspended) audio graph context before the first press so the press never stalls. */
+export function warmSplashAudio() {
+  try {
+    if (!loadControls().sound) return;
+    const context = audioContext();
+    if (context) void loadHum(context);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** Start the looping splash hum (idempotent). visualSeconds is kept for older callers. */
+export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
   try {
     if (!loadControls().sound) return;
     if (!fromGesture && !nativeShell()) return;
     const context = audioContext();
     if (!context) return;
     if (context.state === "suspended") void context.resume().catch(() => undefined);
-    if (playing) {
-      void context.resume().catch(() => undefined);
-      return;
-    }
+    if (playing || phase === "faded") return;
     playing = true;
     phase = "playing";
-    master = context.createGain();
-    master.gain.setValueAtTime(0.0001, context.currentTime);
-    master.connect(context.destination);
-    const origin = context.currentTime - Math.max(0, visualSeconds);
-    const at = (seconds: number) => Math.max(context.currentTime + 0.01, origin + seconds);
-
-    const bed = envGain(context, at(0.02), 0.35, 1.7, 0.9, 0.16);
-    bed.gain.connect(master);
-    master.gain.setValueAtTime(0.9, context.currentTime);
-    const tones: Array<{ f: number; type: OscillatorType; g: number }> = [
-      { f: 98, type: "sine", g: 0.4 },
-      { f: 196, type: "sine", g: 0.16 },
-    ];
-    for (const tone of tones) {
-      const osc = context.createOscillator();
-      const gain = context.createGain();
-      osc.type = tone.type;
-      osc.frequency.setValueAtTime(tone.f, at(0));
-      gain.gain.setValueAtTime(tone.g, at(0));
-      osc.connect(gain);
-      gain.connect(bed.gain);
-      osc.start(at(0));
-      osc.stop(bed.done + 0.05);
-    }
-
-    if (visualSeconds < 0.5) {
-      const length = Math.floor(context.sampleRate * 0.42);
-      const buffer = context.createBuffer(1, length, context.sampleRate);
-      const data = buffer.getChannelData(0);
-      for (let i = 0; i < length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
-      const noise = context.createBufferSource();
-      noise.buffer = buffer;
-      const filter = context.createBiquadFilter();
-      filter.type = "bandpass";
-      filter.frequency.setValueAtTime(2800, at(0.05));
-      filter.frequency.exponentialRampToValueAtTime(900, at(0.42));
-      filter.Q.value = 0.6;
-      const gain = context.createGain();
-      gain.gain.setValueAtTime(0.09, at(0.05));
-      noise.connect(filter);
-      filter.connect(gain);
-      gain.connect(master);
-      noise.start(at(0.04));
-      noise.stop(at(0.5));
-    }
-
-    for (const when of [1.1, 1.36, 1.62]) {
-      if (visualSeconds > when + 0.05) continue;
-      const osc = context.createOscillator();
-      const gain = context.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(1760, at(when));
-      gain.gain.setValueAtTime(0.0001, at(when));
-      gain.gain.exponentialRampToValueAtTime(0.07, at(when) + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at(when) + 0.09);
-      osc.connect(gain);
-      gain.connect(master);
-      osc.start(at(when));
-      osc.stop(at(when) + 0.1);
-    }
-
-    void context.resume().catch(() => undefined);
+    const out = context.createGain();
+    out.gain.setValueAtTime(0.0001, context.currentTime);
+    out.connect(context.destination);
+    master = out;
+    void loadHum(context).then((buffer) => {
+      try {
+        if (buffer) startHumLoop(context, out, buffer);
+      } catch {
+        /* audio is optional */
+      }
+    });
   } catch {
     playing = false;
     phase = "idle";
@@ -169,22 +161,36 @@ export function driveSplashHum(_fly?: number) {
   return;
 }
 
-/** Fade whatever is still sounding. About half a second. */
+/** Fade the hum out (about 0.8 s) and stop the loop. Called when he enters. */
 export function fadeSplashHum() {
   try {
-    if (!ctx || !master || phase === "faded") return;
+    if (phase === "faded") return;
+    phase = "faded";
+    if (!ctx || !master) return;
     const now = ctx.currentTime;
     master.gain.cancelScheduledValues(now);
     const current = Math.max(0.0001, master.gain.value || 0.0001);
     master.gain.setValueAtTime(current, now);
-    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.5);
-    phase = "faded";
+    master.gain.exponentialRampToValueAtTime(0.0001, now + 0.8);
+    const src = humSource;
+    humSource = null;
+    try {
+      src?.stop(now + 0.85);
+    } catch {
+      /* already stopped */
+    }
   } catch {
     phase = "faded";
   }
 }
 
 export function resetSplashHum() {
+  try {
+    humSource?.stop();
+  } catch {
+    /* already stopped */
+  }
+  humSource = null;
   try {
     master?.disconnect();
   } catch {

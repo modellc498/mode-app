@@ -7,7 +7,7 @@
  * Rapid taps: at most one drop per 45 ms, four voices at once (the oldest is faded out), and the
  * level steps down while taps are dense, so a flurry stays soft instead of stacking.
  *
- * Haptic: a soft iOS impact per touch (UIImpactFeedbackGenerator .soft) through the Expo shell's
+ * Haptic: a light iOS impact per touch (UIImpactFeedbackGenerator .light) through the Expo shell's
  * bridge, at most one per 90 ms. Sent as kind "impact", which older app binaries ignore.
  */
 import { loadControls } from "@/lib/controls";
@@ -146,7 +146,7 @@ export function waterHaptic() {
       /* blocked */
     }
     const rn = (window as Window & { ReactNativeWebView?: { postMessage: (m: string) => void } }).ReactNativeWebView;
-    rn?.postMessage(JSON.stringify({ source: "mode", kind: "impact", style: "soft", intensity: 0.55 }));
+    rn?.postMessage(JSON.stringify({ source: "mode", kind: "impact", style: "light", intensity: 0.55 }));
   } catch {
     /* the bridge can be missing */
   }
