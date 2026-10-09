@@ -55,6 +55,7 @@ export type ConvAction =
   | { type: "voice/fail"; notice: Notice }
   | { type: "notice/set"; notice: Notice }
   | { type: "notice/clear" }
+  | { type: "message/drop"; id: string }
   | { type: "settle" }
   | { type: "reset" };
 
@@ -223,6 +224,8 @@ export function conversationReducer(s: ConvState, a: ConvAction): ConvState {
       return { ...s, notice: a.notice };
     case "notice/clear":
       return { ...s, notice: null };
+    case "message/drop":
+      return { ...s, messages: s.messages.filter((m) => m.id !== a.id) };
     case "settle":
       return s.phase === "done" ? { ...s, phase: s.voice === "live" ? "listening" : "idle" } : s;
     case "reset":

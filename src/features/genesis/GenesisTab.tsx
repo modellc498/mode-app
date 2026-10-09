@@ -53,6 +53,8 @@ export function GenesisTab() {
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const lastAttempt = useRef<Pending>(null);
+  /** User message whose send failed; "Try again" replaces it instead of duplicating it. */
+  const failedUserId = useRef<string | null>(null);
 
   useEffect(() => setConsent(hasGenesisConsent()), []);
 
@@ -112,6 +114,7 @@ export function GenesisTab() {
         if ((err as { name?: string })?.name === "AbortError") {
           dispatch({ type: "text/fail", replyId, notice: null });
         } else {
+          failedUserId.current = id;
           dispatch({ type: "text/fail", replyId, notice: err instanceof GenesisNetError ? err.notice : makeNotice("error") });
         }
       } finally {
@@ -210,7 +213,11 @@ export function GenesisTab() {
       dispatch({ type: "notice/clear" });
       const p = lastAttempt.current;
       if (p?.kind === "voice") startVoice();
-      else if (p?.kind === "text" && conv.voice === "off") void sendText(p.text);
+      else if (p?.kind === "text" && conv.voice === "off") {
+        if (failedUserId.current) dispatch({ type: "message/drop", id: failedUserId.current });
+        failedUserId.current = null;
+        void sendText(p.text);
+      }
       return;
     }
     dispatch({ type: "notice/clear" });
@@ -242,11 +249,6 @@ export function GenesisTab() {
       <div className="genesis-stage">
         {/* Only paint the warp while this tab is on screen. */}
         {tab === "genesis" && <GenesisFace state={face} level={level} />}
-        {voiceOn && (
-          <button type="button" className="genesis-endvoice" onClick={endVoice}>
-            End voice
-          </button>
-        )}
         <span className="genesis-status" aria-hidden>
           {conv.phase === "idle" && !voiceOn ? "Present" : status.replace("…", "")}
         </span>
