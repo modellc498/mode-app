@@ -19,7 +19,7 @@
         "CFBundleName": "MODE",
         "ITSAppUsesNonExemptEncryption": false,
         "NSCameraUsageDescription": "MODE uses the camera to digitize garments and capture looks.",
-        "NSMicrophoneUsageDescription": "MODE uses the microphone when you record story clips.",
+        "NSMicrophoneUsageDescription": "MODE uses the microphone for story clips and when you talk with Genesis.",
         "NSPhotoLibraryUsageDescription": "MODE needs photo access to digitize garments from your library.",
         "NSPhotoLibraryAddUsageDescription": "MODE can save looks you capture to your photo library.",
         "NSLocationWhenInUseUsageDescription": "MODE uses your location for Climate Weave outfit matching.",
@@ -57,7 +57,7 @@
         "expo-camera",
         {
           "cameraPermission": "MODE uses the camera to capture stories and digitize garments.",
-          "microphonePermission": "MODE uses the microphone when you record story clips.",
+          "microphonePermission": "MODE uses the microphone for story clips and when you talk with Genesis.",
           "recordAudioAndroid": true
         }
       ],
@@ -75,7 +75,7 @@
       [
         "expo-audio",
         {
-          "microphonePermission": "MODE uses the microphone when you record story clips."
+          "microphonePermission": "MODE uses the microphone for story clips and when you talk with Genesis."
         }
       ]
     ],
