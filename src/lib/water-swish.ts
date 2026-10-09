@@ -97,7 +97,7 @@ export function driveWaterSwish(speed: number, x = 0.5) {
     const target = s <= 0 ? 0 : Math.pow(s, 0.6);
     if (!voice) {
       if (target <= 0) return;
-      if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+      if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
       voice = startVoice(ctx, x);
       if (!voice) return;
     }

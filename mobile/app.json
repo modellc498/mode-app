@@ -7,7 +7,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#0B0B0C",
+    "backgroundColor": "#000000",
     "primaryColor": "#0B0B0C",
     "ios": {
       "bundleIdentifier": "mode.app",
@@ -65,13 +65,19 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B0B0C",
-          "image": "./assets/splash-icon.png",
-          "imageWidth": 220,
+          "backgroundColor": "#000000",
+          "image": "./assets/splash-blank.png",
+          "imageWidth": 1,
           "resizeMode": "contain"
         }
       ],
-      "./plugins/withWebBundle"
+      "./plugins/withWebBundle",
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "MODE uses the microphone when you record story clips."
+        }
+      ]
     ],
     "extra": {
       "modeUrl": "https://mode-matching-outfit.netlify.app",

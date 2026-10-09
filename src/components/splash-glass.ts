@@ -34,8 +34,30 @@ export type GlassField = {
   dispose: () => void;
   sync?: () => void;
   warm?: () => void;
+  /** Resolves once every splash image is downloaded, decoded and uploaded (never rejects). */
+  ready?: Promise<void>;
   readonly webgl: boolean;
 };
+
+/** Download + decode an image off the main thread before anyone draws it. Never rejects. */
+function decoded(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.decoding = "async";
+    let done = false;
+    const finish = (ok: boolean) => {
+      if (done) return;
+      done = true;
+      resolve(ok && img.naturalWidth > 0 ? img : null);
+    };
+    img.onload = () => {
+      if (typeof img.decode === "function") img.decode().then(() => finish(true), () => finish(true));
+      else finish(true);
+    };
+    img.onerror = () => finish(false);
+    img.src = src;
+  });
+}
 
 function compile(gl: WebGL2RenderingContext, type: number, source: string) {
   const shader = gl.createShader(type);
@@ -243,6 +265,9 @@ void main(){
 function mount2d(canvas: HTMLCanvasElement): GlassField {
   const ctx = canvas.getContext("2d");
   const img = new Image();
+  const ready = decoded("/splash-nebula.jpg").then((im) => {
+    if (im) img.src = im.src;
+  });
   img.src = "/splash-nebula.jpg";
   const resize = () => {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -252,6 +277,7 @@ function mount2d(canvas: HTMLCanvasElement): GlassField {
   };
   return {
     webgl: false,
+    ready,
     resize,
     draw(input) {
       if (!ctx) return;
@@ -300,24 +326,40 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
   const stars = makeTex();
   let loaded = 0;
   let readyAt = -1;
-  const load = (tex: WebGLTexture, src: string) => {
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = () => {
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+  // Launch fix: every splash image is downloaded and decoded up front and uploaded before the splash
+  // reveals (SplashScreen waits on `ready`), so nothing pops in mid-intro: the galaxy, the glass sphere
+  // (whose late texture used to leave its equatorial reflection band floating alone) and the lens nebula.
+  const upload = (tex: WebGLTexture, im: HTMLImageElement | null, mip: boolean) => {
+    if (!im) return false;
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+    if (mip) {
       gl.generateMipmap(gl.TEXTURE_2D);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      loaded += 1;
-    };
-    img.src = src;
+    }
+    return true;
   };
-  load(neb, "/splash-nebula.jpg");
-  load(stars, "/splash-stars.jpg");
-  // Pass 52: cleaned nebula for the lens enter (loaded after the splash textures; unused until the enter)
+  const load = (tex: WebGLTexture, src: string) =>
+    decoded(src).then((im) => {
+      if (upload(tex, im, true)) loaded += 1;
+    });
+  // Pass 52: cleaned nebula for the lens enter (unused until the enter, but decoded before the reveal now)
   const nebC = makeTex(); let nebCOk = 0;
-  { const im = new Image(); im.decoding = "async"; im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, nebC); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); nebCOk = 1; }; window.setTimeout(() => { im.src = "/splash-nebula-lens.jpg"; }, 1500); }
-  const sph = makeTex(); let sphOk = 0; { const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, sph); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); sphOk = 1; }; im.src = "/splash-sphere.png"; }
+  const sph = makeTex(); let sphOk = 0;
+  const ready: Promise<void> = Promise.all([
+    load(neb, "/splash-nebula.jpg"),
+    load(stars, "/splash-stars.jpg"),
+    decoded("/splash-sphere.png").then((im) => {
+      if (!im) return;
+      gl.bindTexture(gl.TEXTURE_2D, sph); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      upload(sph, im, false);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      sphOk = 1;
+    }),
+    decoded("/splash-nebula-lens.jpg").then((im) => {
+      if (upload(nebC, im, true)) nebCOk = 1;
+    }),
+  ]).then(() => undefined);
 
   const makeTarget = () => ({ tex: gl.createTexture()!, fbo: gl.createFramebuffer()!, w: 0, h: 0 });
   type Target = ReturnType<typeof makeTarget>;
@@ -451,6 +493,7 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
     drawFs(); gl.useProgram(post); gl.uniform2f(U.pRes, 8, 8); drawFs(); const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
   return {
     webgl: true,
+    ready,
     warm,
     draw,
     resize,

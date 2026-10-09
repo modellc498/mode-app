@@ -8,8 +8,53 @@ let phase: "idle" | "playing" | "faded" = "idle";
 function audioContext() {
   const Ctx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctx) return null;
-  if (!ctx) ctx = new Ctx();
+  if (!ctx) {
+    // Build 23 silence: in the iOS app, Web Audio defaulted to WebKit's "ambient" session, which the
+    // Ring/Silent switch mutes. Ask for "playback" before the context exists (iOS 16.4+ Audio Session API).
+    if (nativeShell()) {
+      try {
+        const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+        if (session) session.type = "playback";
+      } catch {
+        /* older WebKit */
+      }
+    }
+    ctx = new Ctx();
+    armUnlock(ctx);
+  }
   return ctx;
+}
+
+/** Resume whenever the context is not running ("suspended", or WebKit's "interrupted" after a call/Siri). */
+function wake(context: AudioContext) {
+  if (context.state !== "running") void context.resume().catch(() => undefined);
+}
+
+/**
+ * Unlock on the first touch: resume the shared context and play one silent sample inside the gesture
+ * (the classic WebKit unlock). Also re-wake on every later touch and when the app returns to the foreground.
+ */
+function armUnlock(context: AudioContext) {
+  let primed = false;
+  const onGesture = () => {
+    wake(context);
+    if (primed) return;
+    primed = true;
+    try {
+      const src = context.createBufferSource();
+      src.buffer = context.createBuffer(1, 1, 22050);
+      src.connect(context.destination);
+      src.start(0);
+    } catch {
+      /* ignore */
+    }
+  };
+  for (const type of ["touchstart", "touchend", "pointerdown", "pointerup", "click", "keydown"]) {
+    window.addEventListener(type, onGesture, { capture: true, passive: true });
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") wake(context);
+  });
 }
 
 /** Native shells may autoplay. A normal browser waits for a gesture. */
@@ -99,7 +144,7 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
     if (!fromGesture && !nativeShell()) return;
     const context = audioContext();
     if (!context) return;
-    if (context.state === "suspended") void context.resume().catch(() => undefined);
+    wake(context);
     if (playing || phase === "faded") return;
     playing = true;
     phase = "playing";
@@ -168,7 +213,7 @@ export function playLensEnter() {
     if (!loadControls().sound) return;
     const context = audioContext();
     if (!context) return;
-    if (context.state === "suspended") void context.resume().catch(() => undefined);
+    wake(context);
     const asked = performance.now();
     void loadLens(context).then((buffer) => {
       try {

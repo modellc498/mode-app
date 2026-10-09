@@ -2,6 +2,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { SplashScreen, splashAlreadyDone } from "@/components/SplashScreen";
+import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
 
 const modeAppPromise = import("@/components/ModeApp").then((m) => ({ default: m.ModeApp }));
 const ModeApp = lazy(() => modeAppPromise);
@@ -24,6 +25,11 @@ export default function Home() {
   const onSurface = useCallback((kind: "login" | "verify" | "onboarding" | "app") => {
     setSurface(kind);
   }, []);
+
+  // Launch fix: when the splash is skipped, release the native launch screen once the first surface has painted.
+  useEffect(() => {
+    if (stage === "app" && surface) signalNativeReadyAfterPaint("app");
+  }, [stage, surface]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

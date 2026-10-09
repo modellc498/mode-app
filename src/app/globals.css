@@ -1515,6 +1515,8 @@ html[data-theme="light"] .profile-halo.is-orbit.is-live {
 .app-reveal.is-settled {
   opacity: 1;
 }
+/* Launch fix: until the first fully-set intro frame, the splash shows only its dark ground (no default-styled ring/medallion, no unpainted canvas) */
+.splash-frame[data-boot="pending"] > * { visibility: hidden !important; }
 .splash-boot {
   min-height: 100dvh;
   background: #050308;

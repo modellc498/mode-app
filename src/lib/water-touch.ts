@@ -66,7 +66,7 @@ export function playWaterTouch(x = 0.5, strength = 1) {
     if (!loadControls().sound) return;
     const ctx = splashAudioContext();
     if (!ctx) return;
-    if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
+    if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
     if (!buffer) {
       warmWaterTouch();
       return;

@@ -59,6 +59,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${inter.variable} ${display.variable} ${splashSans.variable} h-full antialiased`} data-theme="dark" style={{ backgroundColor: "#050308" }} suppressHydrationWarning>
       <head>
+        {/* Launch fix: start the splash image downloads with the HTML, before any JS runs */}
+        <link rel="preload" as="image" href="/splash-nebula.jpg" fetchPriority="high" />
+        <link rel="preload" as="image" href="/splash-stars.jpg" fetchPriority="high" />
+        <link rel="preload" as="image" href="/splash-sphere.png" fetchPriority="high" />
+        <link rel="preload" as="image" href="/splash-nebula-lens.jpg" />
         <script
           dangerouslySetInnerHTML={{
             __html: `(()=>{try{document.documentElement.dataset.splashLock="1";document.documentElement.dataset.theme="dark";document.documentElement.style.colorScheme="dark";document.documentElement.style.backgroundColor="#050308";}catch(e){}})();`,

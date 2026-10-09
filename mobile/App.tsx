@@ -2,10 +2,12 @@ import Constants from "expo-constants";
 import { StatusBar } from "expo-status-bar";
 import * as Haptics from "expo-haptics";
 import * as SplashScreen from "expo-splash-screen";
+import { setAudioModeAsync } from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ActivityIndicator,
+  Animated,
   AppState,
+  Linking,
   Pressable,
   SafeAreaView,
   StyleSheet,
@@ -22,13 +24,23 @@ import { runVerificationIap, startVerificationIap } from "./src/verificationIap"
 
 void SplashScreen.preventAutoHideAsync();
 
-const CHARCOAL = "#0B0B0C";
+// Build 23 silence: WKWebView Web Audio follows the app's AVAudioSession, whose default category
+// (soloAmbient) is muted by the Ring/Silent switch. Use playback so the splash hum, water tap, drag
+// swish and lens enter are heard with the switch on silent; mix with whatever else is playing.
+void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: false, shouldPlayInBackground: false }).catch(() => undefined);
+
+// Launch: the native launch screen (app.json expo-splash-screen), this cover and the web splash's
+// first intro frame (measured: pure #000000, the dark before the ignition point) are the same colour, so the
+// launch is one continuous black screen. The page ground under the cover is #050308 (never shown).
+const LAUNCH_DARK = "#000000";
+const LAUNCH_FADE_MS = 280;
+const LAUNCH_SAFETY_MS = 4000;
 
 export default function App() {
   const [modeUrl, setModeUrl] = useState<string | null>(null);
   const serverRef = useRef<LocalWebServer | null>(null);
   const webViewRef = useRef<WebView>(null);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
   const [lensOn, setLensOn] = useState(false);
@@ -37,8 +49,25 @@ export default function App() {
   const lensSeq = useRef(0);
 
   const hideNativeSplash = useCallback(() => {
-    void SplashScreen.hideAsync();
+    void SplashScreen.hideAsync().catch(() => undefined);
   }, []);
+
+  // Launch cover: a plain LAUNCH_DARK view (no logo, no spinner) that replaces the native launch screen
+  // pixel-for-pixel and stays over the WebView until the web splash reports its first complete frame
+  // ("splash-ready"), then crossfades away. A safety timer drops it if that message never comes.
+  const [covered, setCovered] = useState(true);
+  const coverOpacity = useRef(new Animated.Value(1)).current;
+  const revealed = useRef(false);
+  const reveal = useCallback(() => {
+    if (revealed.current) return;
+    revealed.current = true;
+    Animated.timing(coverOpacity, { toValue: 0, duration: LAUNCH_FADE_MS, useNativeDriver: true }).start(() => setCovered(false));
+  }, [coverOpacity]);
+  useEffect(() => {
+    // Hard cap from launch so a stuck server can never leave a blank screen.
+    const cap = setTimeout(reveal, 12000);
+    return () => clearTimeout(cap);
+  }, [reveal]);
 
   // Pick the web source once: the site bundled in this binary (served on
   // 127.0.0.1), or a hosted URL when no bundle is present (Expo Go / dev).
@@ -97,9 +126,9 @@ export default function App() {
 
   const onLoadEnd = useCallback(() => {
     setLoading(false);
-    hideNativeSplash();
+    setTimeout(reveal, LAUNCH_SAFETY_MS);
     void startVerificationIap().catch(() => undefined);
-  }, [hideNativeSplash]);
+  }, [reveal]);
 
   const onMessage = useCallback((event: { nativeEvent: { data: string } }) => {
     let parsed: { source?: string; kind?: string; style?: string; action?: "purchase" | "restore" | "status"; requestId?: string } | null = null;
@@ -109,6 +138,10 @@ export default function App() {
       return;
     }
     if (!parsed || parsed.source !== "mode") return;
+    if (parsed.kind === "splash-ready") {
+      reveal();
+      return;
+    }
     if (parsed.kind === "impact") {
       // Pass 50: light UIImpactFeedbackGenerator taps (water touch). The web side throttles them.
       const style =
@@ -142,7 +175,12 @@ export default function App() {
         setLensFacing((parsed as { facing?: string }).facing === "user" ? "front" : "back");
         return;
       }
-      if (action === "zoom" || action === "zoomBy" || action === "photo" || action === "start" || action === "stop") {
+      if (action === "settings") {
+        // Camera denied with no system prompt left: iOS only lets Settings grant it now.
+        void Linking.openSettings().catch(() => undefined);
+        return;
+      }
+      if (action === "zoom" || action === "zoomBy" || action === "photo" || action === "start" || action === "stop" || action === "permission" || action === "flash") {
         lensSeq.current += 1;
         setLensCommand({
           id: lensSeq.current,
@@ -161,11 +199,12 @@ export default function App() {
         `window.dispatchEvent(new CustomEvent("mode-verification-result",{detail:${payload}})); true;`,
       );
     });
-  }, []);
+  }, [reveal]);
 
   const onError = useCallback(() => {
     setLoading(false);
     hideNativeSplash();
+    reveal();
     if (serverRef.current) {
       setError("The bundled MODE web app did not load. Try again.");
       void serverRef.current.restart();
@@ -176,7 +215,7 @@ export default function App() {
         ? "Could not reach MODE. Start the Next.js app (`npm run dev` in the repo root) or point EXPO_PUBLIC_MODE_URL at a machine the phone can reach."
         : "Could not load MODE. Check EXPO_PUBLIC_MODE_URL and your network.",
     );
-  }, [hideNativeSplash, modeUrl]);
+  }, [hideNativeSplash, modeUrl, reveal]);
 
   return (
     <View style={styles.root}>
@@ -223,16 +262,22 @@ export default function App() {
               );
             }}
             onCapture={(shot) => deliverCapture(webViewRef.current, shot)}
+            onStatus={(status) => {
+              const detail = JSON.stringify({ action: "status", ...status });
+              webViewRef.current?.injectJavaScript(
+                `window.dispatchEvent(new CustomEvent("mode-native-camera",{detail:${detail}})); true;`,
+              );
+            }}
           />
         </View>
       ) : null}
 
-      {loading && !error ? (
-        <View style={styles.overlay} pointerEvents="none">
-          <Text style={styles.wordmark}>MODE</Text>
-          <ActivityIndicator color="#E8E4DC" style={styles.spinner} />
-          <Text style={styles.caption}>Opening the atelier</Text>
-        </View>
+      {covered && !error ? (
+        <Animated.View
+          style={[styles.cover, { opacity: coverOpacity }]}
+          pointerEvents="none"
+          onLayout={hideNativeSplash}
+        />
       ) : null}
 
       {error ? (
@@ -279,12 +324,17 @@ function deliverCapture(web: WebView | null, shot: LensCapture) {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: CHARCOAL,
+    backgroundColor: LAUNCH_DARK,
   },
   webview: {
     flex: 1,
-    backgroundColor: CHARCOAL,
+    backgroundColor: LAUNCH_DARK,
     zIndex: 2,
+  },
+  cover: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: LAUNCH_DARK,
+    zIndex: 3,
   },
   webviewClear: {
     backgroundColor: "transparent",
@@ -295,7 +345,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: CHARCOAL,
+    backgroundColor: LAUNCH_DARK,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 28,
@@ -305,15 +355,6 @@ const styles = StyleSheet.create({
     fontSize: 28,
     letterSpacing: 10,
     fontWeight: "300",
-  },
-  spinner: {
-    marginTop: 28,
-  },
-  caption: {
-    marginTop: 16,
-    color: "#8A8680",
-    fontSize: 13,
-    letterSpacing: 1,
   },
   errorTitle: {
     marginTop: 20,

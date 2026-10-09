@@ -4,6 +4,7 @@ import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNo
 import { splashHaptic } from "@/lib/haptics";
 import { fadeSplashHum, playLensEnter, resetSplashHum, splashCuePhase, startSplashHum, warmLensEnter, warmSplashAudio } from "@/lib/splash-audio";
 import { mountGlass, type GlassField } from "@/components/splash-glass";
+import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
 import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
 import { driveWaterSwish, haltWaterSwish, releaseWaterSwish, resetWaterSwish, warmWaterSwish } from "@/lib/water-swish";
 
@@ -1091,6 +1092,9 @@ export function SplashScreen({
     const boot = () => {
       if (!alive) return;
       glass.resize();
+      // Launch fix: run the first frame twice. apply() draws the glass before it sets the sphere's intro
+      // opacity, so a single first pass painted the (now preloaded) glass sphere at full opacity for a frame.
+      apply(0);
       apply(0);
       try {
         startSplashHum(false, 0);
@@ -1098,13 +1102,31 @@ export function SplashScreen({
         /* native autoplay can fail */
       }
       frame.dataset.cue = splashCuePhase();
+      // Launch fix: the medallion stays hidden until this first fully-set frame (no default-styled ring flash).
+      delete frame.dataset.boot;
+      signalNativeReadyAfterPaint("splash");
       if (!paused) {
         lastNow = 0;
         raf = window.requestAnimationFrame(loop);
       }
     };
-    const fonts = document.fonts?.ready ?? Promise.resolve();
-    void fonts.then(() => {
+    // Launch fix: don't start the intro until the MODE face is loaded and every splash image is decoded
+    // and uploaded, so nothing swaps or pops in mid-intro. Safety cap so a failed asset can't hold the launch.
+    const splashFont = (() => {
+      try {
+        const letter = letterRef.current[0];
+        const family = letter ? getComputedStyle(letter).fontFamily : "";
+        return family && document.fonts?.load ? document.fonts.load(`300 64px ${family}`, "MODE").then(() => undefined) : Promise.resolve();
+      } catch {
+        return Promise.resolve();
+      }
+    })();
+    const assets = Promise.all([
+      splashFont.catch(() => undefined),
+      (glass.ready ?? Promise.resolve()).catch(() => undefined),
+    ]).then(() => document.fonts?.ready ?? Promise.resolve());
+    const cap = new Promise((resolve) => window.setTimeout(resolve, 3500));
+    void Promise.race([assets, cap]).then(() => {
       if (!alive) return;
       raf = window.requestAnimationFrame(boot);
     });
@@ -1137,6 +1159,7 @@ export function SplashScreen({
       data-splash="medallion"
       data-lab={lab ? "1" : "0"}
       data-phase="intro"
+      data-boot="pending"
       onContextMenu={(event) => event.preventDefault()}
     >
       <div ref={lensBlurRef} aria-hidden style={{ position: "absolute", inset: 0, pointerEvents: "none" }} />
