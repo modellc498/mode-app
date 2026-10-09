@@ -780,7 +780,8 @@ export function SplashScreen({
         // Pass 53: no move events while the finger is still, so the level decays to silence here
         // (held for 50 ms between move events, then gone within ~150 ms).
         const idle = performance.now() - swish.t;
-        driveWaterSwish(poke.down ? 0 : idle < 50 ? dragSpeed : dragSpeed * Math.exp(-(idle - 50) / 45), pointer.u);
+        // water34: the move sound starts only after ~8 px of travel, so a tap never fires it.
+        driveWaterSwish(poke.down || pointer.moved < 8 ? 0 : idle < 50 ? dragSpeed : dragSpeed * Math.exp(-(idle - 50) / 45), pointer.u);
       }
       for (let i = 2; i < 24; i += 3) trail[i] *= Math.pow(0.9, dt / 16);
       rippleAmp *= Math.pow(0.9, dt / 16);

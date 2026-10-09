@@ -55,18 +55,21 @@ export function duckAmbienceTo(gain: number, holdSec = 0.25) {
 }
 
 /**
- * Build 31: the ambience dips ~6 dB under every one-shot (water tap, bubble poke, hold-to-enter), so a touch
+ * Build 31: the ambience dips under every one-shot (water34: 3 dB) (water tap, bubble poke, hold-to-enter), so a touch
  * never clashes with the bed, then comes back over ~0.6 s.
  */
-export const DUCK_GAIN = 0.5;
+/** water34: -3 dB (was -6 dB, which pumped), reached with a 35 ms linear ramp instead of a 12 ms time constant. */
+export const DUCK_GAIN = 0.71;
+const DUCK_ATTACK = 0.035;
 export function duckAmbience(holdSec = 0.45) {
   try {
     if (!ctx || !duck) return;
     const g = duck.gain;
     const now = ctx.currentTime;
     g.cancelScheduledValues(now);
-    g.setValueAtTime(Math.max(DUCK_GAIN, Math.min(1, g.value)), now);
-    g.setTargetAtTime(DUCK_GAIN, now, 0.012);
+    const cur = Math.min(1, g.value);
+    g.setValueAtTime(cur, now);
+    if (cur > DUCK_GAIN) g.linearRampToValueAtTime(DUCK_GAIN, now + DUCK_ATTACK);
     g.setTargetAtTime(1, now + holdSec, 0.2);
   } catch {
     /* audio never throws */
