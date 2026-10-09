@@ -5,7 +5,8 @@
  * when a finger lands on the glass. Web Audio only, through splashOutput() (the splash master bus in the quiet
  * frame context - never an HTMLMediaElement, so no Now Playing), playback rate 1.0. Retriggers overlap their tails;
  * at most MAX_VOICES ring at once (the oldest fades out quickly to make room). The hold-to-enter core touch skips
- * it - that touch already plays the water touch and starts the SG3 enter sound.
+ * it - that touch starts the SG3 enter sound. Build 31: a bubble touch no longer also plays the water tap
+ * (diagnosis: every poke stacked the old W3 drop on WD4), and the ambience ducks ~6 dB under each poke.
  *
  * Rub (approved RB1, enter-concepts/audio/rub/README.md): while a finger is on the bubble two 5 s seamless loops
  * (RB1-soft: sparse slow drag, RB1-loop: dense fast rub) run from touch-down at gain 0 - never restarted per move.
@@ -21,10 +22,11 @@
  * - haltPokeSound(): fade everything (enter starts, splash unmounts).
  */
 import { loadControls } from "@/lib/controls";
-import { splashAudioContext, splashOutput } from "@/lib/splash-audio";
+import { duckAmbience, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
 const URL_WD4 = "/splash-poke.wav";
-const LEVEL = 1.0;
+/** Build 31: +1 dB into the limited splash bus (phone-band momentary ~-12.3 LUFS). */
+const LEVEL = 1.12;
 const MAX_VOICES = 3;
 const PAN = 0.25;
 
@@ -249,6 +251,7 @@ export function pokeTouch(u: number, core = false) {
     };
     voices.push(voice);
     src.start();
+    duckAmbience(0.5);
   } catch {
     /* sound never throws */
   }

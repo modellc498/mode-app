@@ -5,7 +5,7 @@ import { splashHaptic } from "@/lib/haptics";
 import { cancelEnterSound, commitEnterSound, fadeSplashHum, resetSplashHum, splashCuePhase, startEnterSound, startSplashHum, warmEnterSound, warmSplashAudio } from "@/lib/splash-audio";
 import { mountGlass, type GlassField, type SingularityInput } from "@/components/splash-glass";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
-import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
+import { playWaterTouch, warmWaterTouch, waterHaptic } from "@/lib/water-touch";
 import { haltPokeSound, pokeDrag, pokeMove, pokeRelease, pokeTouch, warmPokeSound } from "@/lib/bubble-poke-sound";
 import { driveWaterSwish, haltWaterSwish, releaseWaterSwish, resetWaterSwish, stopWaterSwish, warmWaterSwish } from "@/lib/water-swish";
 
@@ -625,7 +625,7 @@ export function SplashScreen({
         holdStartReal = performance.now();
         lastCharge = 0;
         pressUntil = sim + 320; // Build 29: no ring on the hold - SG3 is the only hold visual
-        playWaterTouch(point.u, 0.8); // Pass 50: water touch + soft haptic
+        waterHaptic(); // Build 31: haptic only - the water tap no longer stacks on the SG3 enter sound
         if (!reduced && !triggered) { // Build 29: the SG3 sound starts with the hold (its first 1.0 s is the pull building)
           try { startEnterSound(0); holdSound = true; } catch { /* sound never throws */ }
         }
@@ -633,6 +633,11 @@ export function SplashScreen({
         holding = false;
         pointer.lastAng = Math.atan2(point.y - where.cy, point.x - where.cx);
         buckets[where.ring] = Math.floor((orbitAngle(where.ring, sim) + userAng[where.ring]) / 12);
+      } else if (where.zone === "sphere") {
+        // Build 31 (PC diagnosis): a bubble touch off the centre used to fall through to the water branch and
+        // play the W3 water tap under every WD4 poke. The poke sound above is the bubble's only sound.
+        holding = false;
+        waterHaptic();
       } else {
         holding = false;
         spawnRipple(point.x, point.y);

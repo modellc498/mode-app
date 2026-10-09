@@ -1,56 +1,61 @@
 import { loadControls } from "@/lib/controls";
+import { buildSplashBus, type SplashBus } from "@/lib/splash-bus";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+let duck: GainNode | null = null;
 let bus: AudioNode | null = null;
+let busInfo: SplashBus | null = null;
 
 /**
- * Build 27 loudness: every splash sound plays at full level (Alexander: "sounds like 27%, I want 100%"),
- * so the phone's volume buttons are the only volume control. The files carry the level instead
- * (build 29: ambience GH5-B -17 LUFS, SG3 enter -12.7 LUFS, swish -13 LUFS, all at most -1.5 dBTP), and every gain stage is 1.0.
- *
- * Everything goes through one bus: master gain 1.0 -> soft knee (unity below 0.9 FS) -> 7.5 kHz lowpass ->
- * speakers. The knee only acts if overlapping sounds (hum + poke + rub + swish) run hot; on its own each file is
- * below it. (Build 29: replaces the DynamicsCompressor guard and its makeup-gain trim - see splashOutput.)
+ * Build 31 loudness (PC diagnosis): the files keep their own level (gain stages 1.0 unless noted), and the
+ * splash bus (src/lib/splash-bus.ts) does the rest: -6 dB input headroom, 90 Hz high-pass, makeup, lookahead
+ * limiter at -1.5 dBFS. Replaces the build 29 soft knee, which distorted summed peaks (1.29 FS on the first tap).
  */
 export const SPLASH_MASTER = 1.0;
 
-/** The splash output bus (ambience, enter, water touch and swish all connect here). */
+/** The splash output bus (ambience, enter, water touch, poke, rub and swish all connect here). */
 export function splashOutput(context: AudioContext): AudioNode {
   if (bus && bus.context === context) return bus;
   try {
-    // Build 29 (water "hiss" feedback): the guard was a DynamicsCompressorNode (threshold -1 dB, ratio 20, 5 ms
-    // attack) with WebKit's automatic makeup gain trimmed back. Hard limiting broadband water noise with a 5 ms
-    // attack adds grit/sizzle, and the makeup stage raises the noise bed. Now: unity gain below 0.9 FS (every file peaks below it), a smooth
-    // tanh knee above it (4x oversampled, no aliasing), then a gentle 7.5 kHz lowpass (Q 0.5, no resonance) so
-    // nothing above the material's band (all splash files are dark: < -55 dB above 4 kHz) can reach the speaker.
-    const gain = context.createGain();
-    gain.gain.value = SPLASH_MASTER;
-    const knee = context.createWaveShaper();
-    const N = 4096;
-    const curve = new Float32Array(N);
-    const T = 0.9;
-    for (let i = 0; i < N; i += 1) {
-      const x = (i / (N - 1)) * 2 - 1;
-      const a = Math.abs(x);
-      const y = a <= T ? a : T + (1 - T) * Math.tanh((a - T) / (1 - T));
-      curve[i] = Math.sign(x) * y;
-    }
-    knee.curve = curve;
-    knee.oversample = "4x";
-    const air = context.createBiquadFilter();
-    air.type = "lowpass";
-    air.frequency.value = 7500;
-    air.Q.value = 0.5;
-    gain.connect(knee);
-    knee.connect(air);
-    air.connect(context.destination);
-    bus = gain;
+    const frameWin = quietFrame?.contentWindow as (Window & { AudioWorkletNode?: typeof AudioWorkletNode; Blob?: typeof Blob; URL?: typeof URL }) | null;
+    const ownCtor =
+      frameWin && context instanceof ((frameWin as unknown as { AudioContext: typeof AudioContext }).AudioContext || Object)
+        ? frameWin.AudioWorkletNode
+        : undefined;
+    const Ctor = ownCtor || (typeof AudioWorkletNode !== "undefined" ? AudioWorkletNode : undefined);
+    busInfo = buildSplashBus(context, context.destination, Ctor ?? null);
+    bus = busInfo.input;
   } catch {
     bus = context.destination;
   }
   return bus;
 }
+
+/** Diagnostics/proof: the live bus (limiter state). */
+export function splashBusInfo() {
+  return busInfo;
+}
+
+/**
+ * Build 31: the ambience dips ~6 dB under every one-shot (water tap, bubble poke, hold-to-enter), so a touch
+ * never clashes with the bed, then comes back over ~0.6 s.
+ */
+export const DUCK_GAIN = 0.5;
+export function duckAmbience(holdSec = 0.45) {
+  try {
+    if (!ctx || !duck) return;
+    const g = duck.gain;
+    const now = ctx.currentTime;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(Math.max(DUCK_GAIN, Math.min(1, g.value)), now);
+    g.setTargetAtTime(DUCK_GAIN, now, 0.012);
+    g.setTargetAtTime(1, now + holdSec, 0.2);
+  } catch {
+    /* audio never throws */
+  }
+}
+
 let playing = false;
 let phase: "idle" | "playing" | "faded" = "idle";
 
@@ -212,12 +217,18 @@ export function splashCuePhase() {
  * as a background hum): the Higgsfield GH5 galaxy ambience with the wind calmed and taken a little deeper.
  * /splash-hum.wav is a 6.98 s seamless loop, 48 kHz/24-bit, -17 LUFS / -2.1 dBTP (about 4 dB under the W2 drag
  * swish on a phone speaker, so it sits behind the touch sounds instead of on top of them). It plays through an
- * AudioBufferSourceNode with loop=true, so the loop is gapless. 2.5 s fade-in; fadeSplashHum() fades it out
- * and stops it when he enters.
+ * AudioBufferSourceNode with loop=true, so the loop is gapless. Build 31: 0.6 s fade-in from -10 dB (was 2.5 s
+ * from silence, inaudible for ~2 s), ducked under one-shots; fadeSplashHum() fades it out and stops it when he enters.
  */
 const HUM_URL = "/splash-hum.wav";
-const HUM_LEVEL = 1.0;
-const HUM_FADE_IN = 2.5;
+/** Build 31: +5 dB over the file, with its bass shelved down 9 dB below 220 Hz (that bass drove the peaks and a
+ *  phone speaker cannot play it): ~-21 LUFS on a phone speaker, and it never pushes the limiter on its own. */
+const HUM_LEVEL = 1.78;
+const HUM_SHELF_HZ = 220;
+const HUM_SHELF_DB = -9;
+/** Build 31: audible at once. It starts at -10 dB under full and reaches full in 0.6 s (was 2.5 s from -80 dB). */
+const HUM_START = 0.32;
+const HUM_FADE_IN = 0.6;
 let humBuffer: AudioBuffer | null = null;
 let humLoading: Promise<AudioBuffer | null> | null = null;
 let humSource: AudioBufferSourceNode | null = null;
@@ -254,8 +265,8 @@ function startHumLoop(context: AudioContext, out: GainNode, buffer: AudioBuffer)
   src.connect(out);
   const now = context.currentTime;
   out.gain.cancelScheduledValues(now);
-  out.gain.setValueAtTime(0.0001, now);
-  out.gain.exponentialRampToValueAtTime(HUM_LEVEL, now + HUM_FADE_IN);
+  out.gain.setValueAtTime(HUM_LEVEL * HUM_START, now);
+  out.gain.linearRampToValueAtTime(HUM_LEVEL, now + HUM_FADE_IN);
   src.start(now);
   humSource = src;
 }
@@ -265,7 +276,10 @@ export function warmSplashAudio() {
   try {
     if (!loadControls().sound) return;
     const context = audioContext();
-    if (context) void loadHum(context);
+    if (context) {
+      splashOutput(context); // Build 31: load the limiter worklet on the black first frames, before any touch
+      void loadHum(context);
+    }
   } catch {
     /* ignore */
   }
@@ -284,8 +298,17 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
     phase = "playing";
     const out = context.createGain();
     out.gain.setValueAtTime(0.0001, context.currentTime);
-    out.connect(splashOutput(context));
+    const dip = context.createGain();
+    dip.gain.value = 1;
+    const shelf = context.createBiquadFilter();
+    shelf.type = "lowshelf";
+    shelf.frequency.value = HUM_SHELF_HZ;
+    shelf.gain.value = HUM_SHELF_DB;
+    out.connect(shelf);
+    shelf.connect(dip);
+    dip.connect(splashOutput(context));
     master = out;
+    duck = dip;
     void loadHum(context).then((buffer) => {
       try {
         if (buffer) startHumLoop(context, out, buffer);
@@ -309,7 +332,8 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
  * it from ENTER_LEAD so the dive still lines up with the picture.
  */
 export const ENTER_LEAD = 1.0;
-const ENTER_LEVEL = 1.0;
+/** Build 31: +2 dB into the limited splash bus (phone-band ~-11 LUFS momentary, -15 over the whole 5 s). */
+const ENTER_LEVEL = 1.26;
 const ENTER_URL = "/splash-enter.wav";
 let enterBuffer: AudioBuffer | null = null;
 let enterLoading: Promise<AudioBuffer | null> | null = null;
@@ -388,6 +412,7 @@ export function startEnterSound(from = 0) {
         };
         src.start(context.currentTime, Math.max(0, at));
         enterVoice = voice;
+        duckAmbience(1.2);
       } catch {
         /* audio is optional */
       }
@@ -497,10 +522,12 @@ export function resetSplashHum() {
   humSource = null;
   try {
     master?.disconnect();
+    duck?.disconnect();
   } catch {
     /* already gone */
   }
   master = null;
+  duck = null;
   playing = false;
   phase = "idle";
 }
