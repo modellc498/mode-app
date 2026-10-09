@@ -91,6 +91,16 @@ function quietContextCtor(): CtxCtor | null {
   }
 }
 
+/**
+ * Build 30: the same quiet-frame AudioContext constructor for other Web Audio users (Genesis voice), so no
+ * context in the app is ever iOS "Now Playing" eligible. null when unavailable (use the page's constructor).
+ */
+export function quietAudioContextCtor(): CtxCtor | null {
+  if (typeof document === "undefined") return null;
+  quietMediaSession();
+  return quietContextCtor();
+}
+
 /** Keep any page-level Media Session empty so nothing in the page asks to be Now Playing. */
 function quietMediaSession() {
   try {
@@ -291,14 +301,14 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
 
 /**
  * Build 29: the SG3 singularity enter sound (pokehold/sg/sg_audio.py, the hand-made track of the approved SG3
- * preview). /splash-enter.wav is SG3.wav from 0.6 s before the trigger to the end (4.7 s, 48 kHz/24-bit,
+ * preview). /splash-enter.wav is SG3.wav from 1.0 s before the trigger (the SG3 hold start) to the end (5.1 s, 48 kHz/24-bit,
  * -12.7 LUFS / -1.5 dBTP): the pull building while the centre is held, the dive (rushing air, the low strain,
  * the deep drop as the last light goes), silence in the dark, then the warm low chord as the app arrives.
- * The hold to enter is 0.6 s, so the file starts with the hold (startEnterSound) and the trigger lands at
+ * The hold to enter is 1.0 s (diag30: matched to SG3), so the file starts with the hold (startEnterSound) and the trigger lands at
  * ENTER_LEAD; a release before the trigger fades it out (cancelEnterSound). A swipe-up enter (no hold) plays
  * it from ENTER_LEAD so the dive still lines up with the picture.
  */
-export const ENTER_LEAD = 0.6;
+export const ENTER_LEAD = 1.0;
 const ENTER_LEVEL = 1.0;
 const ENTER_URL = "/splash-enter.wav";
 let enterBuffer: AudioBuffer | null = null;
