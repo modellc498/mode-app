@@ -7,7 +7,7 @@ let bus: AudioNode | null = null;
 /**
  * Build 27 loudness: every splash sound plays at full level (Alexander: "sounds like 27%, I want 100%"),
  * so the phone's volume buttons are the only volume control. The files carry the level instead
- * (hum -14 LUFS, lens -15 LUFS, swish -16 LUFS, all at most -1 dBTP), and every gain stage is 1.0.
+ * (build 29: ambience GH5-B -17 LUFS, SG3 enter -12.7 LUFS, swish -13 LUFS, all at most -1.5 dBTP), and every gain stage is 1.0.
  *
  * Everything goes through one bus: master gain 1.0 -> peak guard -> speakers. The guard only acts if
  * overlapping sounds (hum + a tap + the swish) would go over -1 dBFS; on its own each file is below it.
@@ -19,7 +19,7 @@ const GUARD_THRESHOLD_DB = -1;
 const GUARD_RATIO = 20;
 const GUARD_TRIM = Math.pow(10, (-0.6 * -(GUARD_THRESHOLD_DB - GUARD_THRESHOLD_DB / GUARD_RATIO)) / 20);
 
-/** The splash output bus (hum, lens enter, water touch and swish all connect here). */
+/** The splash output bus (ambience, enter, water touch and swish all connect here). */
 export function splashOutput(context: AudioContext): AudioNode {
   if (bus && bus.context === context) return bus;
   try {
@@ -46,26 +46,93 @@ export function splashOutput(context: AudioContext): AudioNode {
 let playing = false;
 let phase: "idle" | "playing" | "faded" = "idle";
 
+/**
+ * Build 29: iOS "Now Playing" popup fix (build 28 showed a media player with "127.0.0.1" and a pause button
+ * during the splash). WebKit publishes Now Playing info + play/pause remote commands for any running
+ * AudioContext whose document's navigator.audioSession.type is "playback" or "play-and-record"
+ * (AudioContext::isNowPlayingEligible, WebKit b848143). We still need the page-level "playback" type: it is
+ * what makes WebKit put the app's AVAudioSession in the Playback category, so the splash plays at full level
+ * from the loudspeaker with the Ring/Silent switch on silent (build 23) and after the camera (build 28).
+ *
+ * So the splash AudioContext lives in a hidden same-origin about:blank iframe whose permissions policy turns
+ * the microphone off (allow="microphone 'none'"). DOMAudioSession::type() reports "auto" for a document
+ * without the microphone feature, so that context is never Now Playing eligible, while the category override
+ * set by the top document (process-wide) still applies to its output: same loudness, same speaker routing,
+ * no media player, no lock-screen controls. No <audio>/<video> element is ever used for splash sounds.
+ * If the iframe can't be made, we fall back to the page's own AudioContext (build 28 behaviour).
+ */
+type CtxCtor = typeof AudioContext;
+let quietFrame: HTMLIFrameElement | null = null;
+
+function quietContextCtor(): CtxCtor | null {
+  try {
+    if (!quietFrame || !quietFrame.isConnected || !quietFrame.contentWindow) {
+      const frame = document.createElement("iframe");
+      frame.setAttribute("allow", "microphone 'none'; camera 'none'; autoplay *");
+      frame.setAttribute("aria-hidden", "true");
+      frame.setAttribute("tabindex", "-1");
+      frame.title = "";
+      frame.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none;visibility:hidden";
+      (document.body || document.documentElement).appendChild(frame);
+      quietFrame = frame;
+    }
+    const w = quietFrame.contentWindow as (Window & { AudioContext?: CtxCtor; webkitAudioContext?: CtxCtor }) | null;
+    return w?.AudioContext || w?.webkitAudioContext || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Keep any page-level Media Session empty so nothing in the page asks to be Now Playing. */
+function quietMediaSession() {
+  try {
+    const ms = (navigator as Navigator & { mediaSession?: MediaSession }).mediaSession;
+    if (!ms) return;
+    ms.metadata = null;
+    try {
+      ms.playbackState = "none";
+    } catch {
+      /* read-only on some engines */
+    }
+    for (const action of ["play", "pause", "stop", "seekbackward", "seekforward", "seekto", "previoustrack", "nexttrack"] as MediaSessionAction[]) {
+      try {
+        ms.setActionHandler(action, null);
+      } catch {
+        /* unsupported action */
+      }
+    }
+  } catch {
+    /* no Media Session API */
+  }
+}
+
 function audioContext() {
-  const Ctx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return null;
+  const PageCtx = window.AudioContext || (window as Window & { webkitAudioContext?: CtxCtor }).webkitAudioContext;
+  if (!PageCtx) return null;
   if (!ctx) {
     // Build 23 silence: in the iOS app, Web Audio defaulted to WebKit's "ambient" session, which the
     // Ring/Silent switch mutes. Ask for "playback" before the context exists (iOS 16.4+ Audio Session API).
+    // This stays on the TOP document (it sets the app-wide category); the context itself is made in the quiet frame.
     if (nativeShell()) {
       try {
         const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-        if (session) session.type = "playback";
+        if (session && session.type !== "play-and-record") session.type = "playback";
       } catch {
         /* older WebKit */
       }
     }
+    quietMediaSession();
+    const Ctx = quietContextCtor() || PageCtx;
     // Fidelity: run at 48 kHz, the iPhone's hardware rate and the rate of every splash file (48 kHz/24-bit),
     // so nothing is resampled on decode or on output. Older WebKit ignores or rejects the option.
     try {
       ctx = new Ctx({ sampleRate: 48000, latencyHint: "interactive" });
     } catch {
-      ctx = new Ctx();
+      try {
+        ctx = new Ctx();
+      } catch {
+        ctx = new PageCtx();
+      }
     }
     armUnlock(ctx);
   }
@@ -123,12 +190,12 @@ export function splashCuePhase() {
 }
 
 /**
- * Pass 51: the approved splash ambience, "G2 heartbeat mid" (a soft galaxy hum centred ~200 Hz with a
- * slow 44 BPM lub-dub inside it). /splash-hum.wav is a 30 s seamless loop, 48 kHz/24-bit TPDF, rendered
- * straight from the 96 kHz generator at -14 LUFS and decimated with a long Kaiser FIR (the old file was
- * 16-bit at -28 LUFS, then raised 14 dB, which raised its quantization hiss too). It plays through an AudioBufferSourceNode with loop=true, so the loop is gapless.
- * Build 27: the file is -14 LUFS / -2.2 dBTP (gain only from the -28 LUFS approved loop, same tone) and
- * plays at full level. 2.5 s fade-in, and fadeSplashHum() fades it out and stops it when he enters.
+ * Build 29: the splash ambience is GH5-B (Alexander's pick, replacing the Pass 51 "G2 heartbeat" hum he heard
+ * as a background hum): the Higgsfield GH5 galaxy ambience with the wind calmed and taken a little deeper.
+ * /splash-hum.wav is a 6.98 s seamless loop, 48 kHz/24-bit, -17 LUFS / -2.1 dBTP (about 4 dB under the W2 drag
+ * swish on a phone speaker, so it sits behind the touch sounds instead of on top of them). It plays through an
+ * AudioBufferSourceNode with loop=true, so the loop is gapless. 2.5 s fade-in; fadeSplashHum() fades it out
+ * and stops it when he enters.
  */
 const HUM_URL = "/splash-hum.wav";
 const HUM_LEVEL = 1.0;
@@ -215,20 +282,26 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
 }
 
 /**
- * Pass 52: the approved lens enter sound. /splash-lens-enter.wav is the master trimmed to start exactly at the
- * enter (master 1.2 s -> 0). Build 27: the file is -15 LUFS / -1.9 dBTP, 48 kHz/24-bit from the 24-bit master
- * (no 16-bit step), 1 dB under the hum.
- * Played at LENS_LEVEL 1.0 through the splash bus.
+ * Build 29: the SG3 singularity enter sound (pokehold/sg/sg_audio.py, the hand-made track of the approved SG3
+ * preview). /splash-enter.wav is SG3.wav from 0.6 s before the trigger to the end (4.7 s, 48 kHz/24-bit,
+ * -12.7 LUFS / -1.5 dBTP): the pull building while the centre is held, the dive (rushing air, the low strain,
+ * the deep drop as the last light goes), silence in the dark, then the warm low chord as the app arrives.
+ * The hold to enter is 0.6 s, so the file starts with the hold (startEnterSound) and the trigger lands at
+ * ENTER_LEAD; a release before the trigger fades it out (cancelEnterSound). A swipe-up enter (no hold) plays
+ * it from ENTER_LEAD so the dive still lines up with the picture.
  */
-const LENS_LEVEL = 1.0;
-const LENS_URL = "/splash-lens-enter.wav";
-let lensBuffer: AudioBuffer | null = null;
-let lensLoading: Promise<AudioBuffer | null> | null = null;
+export const ENTER_LEAD = 0.6;
+const ENTER_LEVEL = 1.0;
+const ENTER_URL = "/splash-enter.wav";
+let enterBuffer: AudioBuffer | null = null;
+let enterLoading: Promise<AudioBuffer | null> | null = null;
+let enterVoice: { src: AudioBufferSourceNode; level: GainNode } | null = null;
+let enterToken = 0;
 
-function loadLens(context: AudioContext) {
-  if (lensBuffer) return Promise.resolve(lensBuffer);
-  if (lensLoading) return lensLoading;
-  lensLoading = fetch(LENS_URL)
+function loadEnter(context: AudioContext) {
+  if (enterBuffer) return Promise.resolve(enterBuffer);
+  if (enterLoading) return enterLoading;
+  enterLoading = fetch(ENTER_URL)
     .then((res) => res.arrayBuffer())
     .then(
       (data) =>
@@ -238,54 +311,65 @@ function loadLens(context: AudioContext) {
         }),
     )
     .then((decoded) => {
-      lensBuffer = decoded;
+      enterBuffer = decoded;
       return decoded;
     })
     .catch(() => {
-      lensLoading = null;
+      enterLoading = null;
       return null;
     });
-  return lensLoading;
+  return enterLoading;
 }
 
-/** Decode the lens enter sound ahead of time (called with the other splash warm-ups). */
-export function warmLensEnter() {
+/** Decode the enter sound ahead of time (called with the other splash warm-ups). */
+export function warmEnterSound() {
   try {
     if (!loadControls().sound) return;
     const context = audioContext();
-    if (context) void loadLens(context);
+    if (context) void loadEnter(context);
   } catch {
     /* ignore */
   }
 }
 
-/** Play the lens enter sound once, in sync with the enter start. A late decode skips ahead to stay in sync. */
-export function playLensEnter() {
+/** Kept for older callers (Pass 52 name). */
+export const warmLensEnter = warmEnterSound;
+
+/**
+ * Start the enter sound. from = seconds into the file (0 at the start of a hold, ENTER_LEAD at the trigger).
+ * Idempotent while a voice is playing. A late decode skips ahead to stay in sync with the picture.
+ */
+export function startEnterSound(from = 0) {
   try {
     if (!loadControls().sound) return;
+    if (enterVoice) return;
     const context = audioContext();
     if (!context) return;
     wake(context);
     const asked = performance.now();
-    void loadLens(context).then((buffer) => {
+    const token = ++enterToken;
+    void loadEnter(context).then((buffer) => {
       try {
-        if (!buffer) return;
-        const late = (performance.now() - asked) / 1000;
-        if (late > 1.2) return; // too late to match the picture
+        if (!buffer || token !== enterToken || enterVoice) return;
+        const at = from + (performance.now() - asked) / 1000;
+        if (at > ENTER_LEAD + 1.0) return; // too late to match the picture
         const src = context.createBufferSource();
         src.buffer = buffer;
         const level = context.createGain();
-        level.gain.value = LENS_LEVEL;
+        level.gain.value = ENTER_LEVEL;
         src.connect(level);
         level.connect(splashOutput(context));
+        const voice = { src, level };
         src.onended = () => {
           try {
             level.disconnect();
           } catch {
             /* gone */
           }
+          if (enterVoice === voice) enterVoice = null;
         };
-        src.start(context.currentTime, late);
+        src.start(context.currentTime, Math.max(0, at));
+        enterVoice = voice;
       } catch {
         /* audio is optional */
       }
@@ -293,6 +377,33 @@ export function playLensEnter() {
   } catch {
     /* audio is optional */
   }
+}
+
+/** The hold was released before the trigger: fade the build-up out quickly (no click). */
+export function cancelEnterSound() {
+  enterToken += 1;
+  const v = enterVoice;
+  enterVoice = null;
+  if (!v || !ctx) return;
+  try {
+    const now = ctx.currentTime;
+    v.level.gain.cancelScheduledValues(now);
+    v.level.gain.setValueAtTime(v.level.gain.value, now);
+    v.level.gain.linearRampToValueAtTime(0, now + 0.12);
+    v.src.stop(now + 0.14);
+  } catch {
+    /* already stopped */
+  }
+}
+
+/** The enter fired: make sure the sound is running (a swipe-up enter starts it here, already at the trigger). */
+export function commitEnterSound() {
+  startEnterSound(ENTER_LEAD);
+}
+
+/** Kept for older callers (Pass 52 name): the enter started without a hold. */
+export function playLensEnter() {
+  commitEnterSound();
 }
 
 /** Low hit for the enter shockwave. Safe to call if the cue never started. */

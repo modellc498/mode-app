@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { splashHaptic } from "@/lib/haptics";
-import { fadeSplashHum, playLensEnter, resetSplashHum, splashCuePhase, startSplashHum, warmLensEnter, warmSplashAudio } from "@/lib/splash-audio";
-import { mountGlass, type GlassField } from "@/components/splash-glass";
+import { cancelEnterSound, commitEnterSound, fadeSplashHum, resetSplashHum, splashCuePhase, startEnterSound, startSplashHum, warmEnterSound, warmSplashAudio } from "@/lib/splash-audio";
+import { mountGlass, type GlassField, type SingularityInput } from "@/components/splash-glass";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
 import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
 import { haltPokeSound, pokeDrag, pokeRelease, pokeTouch, warmPokeSound } from "@/lib/bubble-poke-sound";
@@ -51,8 +51,12 @@ const PREC = [0, 0, 0];
 const SPINV = [6, -8, -6.75]; // Pass 49: 2.5x faster // Pass 47: continuous slow rotation - outer ring clockwise, inner arcs counter-clockwise
 const SUCK_MS = 1050; // Pass 49: suck-in length; the iris opens at 86% -> ~1.7 s total to the login
 const LETTERS = ["M", "O", "D", "E"] as const;
-const LENS_S = 3.2; // Pass 52: approved enter E2 "lens" (enter-concepts/videos/E2-lens.mp4), seconds from the enter to the login
-const GOLD_RGB = "236, 208, 150";
+// Build 29: approved hold-to-enter SG3 "singularity" (enter-concepts/videos/SG3-hold.mp4, pokehold/sg/sg.py) replaces
+// the Pass 52 E2 lens. Seconds after the trigger: the hole swallows the screen by SG_BLK, black until SG_L0, the app
+// comes through by SG_L1 (hand-off).
+const SG_BLK = 1.62;
+const SG_L0 = 2.12;
+const SG_L1 = 3.0;
 // Bubble poke P1 (enter-concepts/videos/P1-poke.mp4, pokehold/poke.py): dent depth in sphere radii and its springs
 const POKE_DMAX = 0.11;
 const TAU = Math.PI * 2;
@@ -126,6 +130,72 @@ function smr(x: number, a: number, b: number) {
 function eio(t: number) {
   const x = clamp(t, 0, 1);
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+}
+
+/** x^p, clamped (sg.py ei) */
+function ei(t: number, p = 2) {
+  return Math.pow(clamp(t, 0, 1), p);
+}
+
+/**
+ * SG3 singularity parameters (pokehold/sg/sg.py params(), variant SG3), lengths in glass radii.
+ * c = hold charge 0..1 (before the trigger), u = seconds since the trigger (< 0 while holding).
+ */
+function sgParams(c: number, u: number): SingularityInput {
+  const ce = eio(c);
+  if (u < 0) {
+    const hold: [number, number, number] = [0.2 * Math.pow(ce, 1.3), 0.65, 0.1 * ce * ce];
+    return { Z: 1 + 0.04 * ce, rh: 0.06 * Math.pow(ce, 1.4), zb: 0, dark: 0.12 * ce, gal: hold, fg: [...hold], blk: 0 };
+  }
+  // dive: a strong radial zoom toward the hole; the frame's edges streak out past the camera while
+  // everything near the hole is spaghettified into it
+  const a = ei(u / 1.6, 2);
+  const Z = 1.04 * Math.exp(Math.log(3) * a);
+  const g = 0.2 + 0.72 * smooth(u / 0.8);
+  const Lf = (0.65 + 1.9 * smooth(u / 1.0)) * Z;
+  return {
+    Z,
+    zb: 0.1 * smooth(u / 0.5) * (1 - 0.3 * a),
+    rh: (0.06 + 0.37 * ei(u / 1.5, 1.6)) * Z + 1.6 * ei((u - 0.9) / 0.7, 2.4),
+    dark: 0.12 + 0.4 * a,
+    gal: [g, Lf, 0.1 + 0.5 * smooth(u / 1.0)],
+    fg: [0.2 + 0.42 * smooth(u / 0.8), Lf * 1.45, 0],
+    blk: smr(u, SG_BLK - 0.12, SG_BLK),
+  };
+}
+
+/**
+ * SG3 draws the gold arcs into the singularity with the galaxy, so once the enter fires they are drawn here
+ * (same geometry as RingGraphic, from REF_ARCS, viewBox 40.7 82.7 530.6 530.6) into a canvas the shader warps.
+ */
+function drawRingCanvas(ctx: CanvasRenderingContext2D, id: number) {
+  const A = REF_ARCS[id];
+  const span = (A.a1 - A.a0 + 360) % 360;
+  const P = (deg: number, r: number) => { const t = (deg * Math.PI) / 180; return [A.cx + Math.cos(t) * r, A.cy + Math.sin(t) * r] as const; };
+  const arc = (d0: number, d1: number, r: number) => { ctx.beginPath(); ctx.arc(A.cx, A.cy, r, (d0 * Math.PI) / 180, (d1 * Math.PI) / 180, false); };
+  const a0 = A.a0, a1 = A.a0 + span, rIn = A.r - 9;
+  ctx.lineCap = "round";
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "rgba(236,208,150,0.95)"; ctx.lineWidth = 1.3; arc(a0, a1, A.r); ctx.stroke();
+  ctx.setLineDash([0.9, 2.6]); ctx.strokeStyle = "rgba(232,204,146,0.62)"; ctx.lineWidth = 0.9; arc(a0 + 2.2, a1 - 2.2, rIn); ctx.stroke();
+  ctx.setLineDash([]); ctx.lineCap = "butt";
+  for (const [d, dir] of [[a0, 1], [a1, -1]] as const) {
+    const [x0, y0] = P(d, A.r); const [x1, y1] = P(d, rIn - 1.5); const [x2, y2] = P(d + dir * 3.2, rIn - 1.5);
+    ctx.strokeStyle = "rgba(232,204,146,0.85)"; ctx.lineWidth = 0.9;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  }
+  for (const f of [0.22, 0.5, 0.76]) {
+    const d = a0 + span * f; const [x0, y0] = P(d, A.r + 0.5); const [x1, y1] = P(d, rIn + 0.5);
+    ctx.strokeStyle = "rgba(232,204,146,0.7)"; ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+  }
+  for (const [x, y, big] of A.nodes) {
+    const r = big ? 13 : 6;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(255,236,180,0.95)"); g.addColorStop(0.35, "rgba(255,214,130,0.45)"); g.addColorStop(1, "rgba(255,200,110,0)");
+    ctx.globalAlpha *= big ? 1 : 0.7; ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha /= big ? 1 : 0.7;
+    ctx.fillStyle = "rgba(255,246,220,1)"; ctx.beginPath(); ctx.arc(x, y, big ? 3.2 : 1.9, 0, Math.PI * 2); ctx.fill();
+  }
 }
 
 function orbitAngle(index: number, sim: number) {
@@ -272,7 +342,6 @@ export function SplashScreen({
   const irisRef = useRef<HTMLDivElement>(null);
   const modeWordRef = useRef<HTMLDivElement>(null);
   const rippleLayerRef = useRef<HTMLDivElement>(null);
-  const lensHudRef = useRef<HTMLCanvasElement>(null);
   const lensBlurRef = useRef<HTMLDivElement>(null);
   const releaseRef = useRef(release);
   const onDoneRef = useRef(onDone);
@@ -289,15 +358,15 @@ export function SplashScreen({
     if (reduced) frame.dataset.reduced = "1";
     const glass: GlassField = mountGlass(canvas);
     const spinAt = [-1, -1, -1];
-    let lensAt = -1; let lensDone = false; // Pass 52: lens enter clock (real time) and its completion
+    let lensAt = -1; let lensDone = false; // Build 29: SG3 enter clock (real time since the trigger) and its completion
+    let holdSound = false; // the enter sound started with the hold (cancelled if he lets go before the trigger)
+    const ringAng = [0, 0, 0]; // current arc rotations (deg), for the SG3 arcs layer
+    let fgCanvas: HTMLCanvasElement | null = null;
+    let fgCtx: CanvasRenderingContext2D | null = null;
     const spinT = (i: number) => {
       if (sim < LOCKS[i]) return 0;
       if (spinAt[i] < 0) spinAt[i] = performance.now();
-      if (lensAt > 0) { // Pass 52: arcs keep turning but decelerate (tau 0.45 s) as they pull in
-        const u = Math.max(0, (performance.now() - lensAt) / 1000 / XS);
-        return Math.max(0, lensAt - spinAt[i]) / 1000 + 0.45 * (1 - Math.exp(-u / 0.45));
-      }
-      return (performance.now() - spinAt[i]) / 1000;
+      return (performance.now() - spinAt[i]) / 1000; // SG3: the arcs keep their normal spin while they are pulled in
     };
     const suckSpin = [0, 0, 0];
     const suckAt: number = -1; let triggered = false; let warmed = false; // Pass 52: the Pass 49 suck-in is retired (suckAt stays -1); the lens enter replaces it
@@ -398,12 +467,13 @@ export function SplashScreen({
       haltWaterSwish();
       pokeLift(); haltPokeSound(); // Pass 53: the drag swish stops when the enter starts
       if (reduced) { startIris(); return; }
-      // Pass 52: approved enter E2 "lens" replaces the Pass 49 suck-in. Sound + hum fade + hand-off start now;
-      // the login mounts under the splash while the camera moves into the lens.
+      // Build 29: approved enter SG3 "singularity" replaces the Pass 52 lens. Sound + ambience fade + hand-off
+      // start now; the login mounts under the splash while everything is pulled into the hole.
       lensAt = performance.now();
-      frame.dataset.phase = "lens";
+      frame.dataset.phase = "sg";
       try {
-        playLensEnter();
+        commitEnterSound(); // already running if it started with the hold; a swipe-up enter starts it here
+        holdSound = false;
         fadeSplashHum();
       } catch {
         /* audio never throws */
@@ -422,7 +492,7 @@ export function SplashScreen({
       shockStart = sim;
       try {
         fadeSplashHum();
-        if (reduced) playLensEnter();
+        if (reduced) commitEnterSound();
       } catch {
         /* audio never throws out of the splash */
       }
@@ -566,6 +636,9 @@ export function SplashScreen({
         pressUntil = sim + 320;
         spawnRipple(point.x, point.y);
         playWaterTouch(point.u, 0.8); // Pass 50: water touch + soft haptic
+        if (!reduced && !triggered) { // Build 29: the SG3 sound starts with the hold (its first 0.6 s is the pull building)
+          try { startEnterSound(0); holdSound = true; } catch { /* sound never throws */ }
+        }
       } else if (where.zone === "ring") {
         holding = false;
         pointer.lastAng = Math.atan2(point.y - where.cy, point.x - where.cx);
@@ -733,27 +806,26 @@ export function SplashScreen({
       tiltS.y += (clamp(srcY, -0.8, 0.8) - tiltS.y) * Math.min(1, dt / 220);
       px += (tiltS.x * 0.6 - px) * Math.min(1, dt / 80);
       py += (tiltS.y * 0.6 - py) * Math.min(1, dt / 80);
-      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmWaterSwish(); warmLensEnter(); warmPokeSound(); glass.warm?.(); } catch { /* ignore */ } }
+      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmWaterSwish(); warmEnterSound(); warmPokeSound(); glass.warm?.(); } catch { /* ignore */ } }
       // Pass 49: suck-in timeline (real time): dolly zoom accelerates into the sphere, radial stretch peaks mid-way, fades to dark
       const su = suckAt > 0 ? clamp((performance.now() - suckAt) / (SUCK_MS * XS), 0, 1) : 0;
       const suE = Math.pow(su, 1.9);
       const suZoom = Math.pow(7.5, suE);
       const suBlur = 0.3 * Math.pow(Math.sin(Math.PI * Math.min(1, su * 1.1)), 1.2);
       const suDark = smooth(clamp((su - 0.7) / 0.27, 0, 1));
-      // Pass 52: lens enter timeline (seconds since the enter), ported from enterE/e2.py
+      if (holdSound && !holding && !triggered) { holdSound = false; try { cancelEnterSound(); } catch { /* sound never throws */ } }
+      // Build 29: SG3 singularity timeline (seconds since the trigger), ported from pokehold/sg/sg.py
       const lu = lensAt > 0 ? (performance.now() - lensAt) / 1000 / XS : -1;
       const lensOn = lu >= 0;
-      const lCam = lensOn ? 1 + 3.5 * eio((lu - 1.25) / 1.7) : 1; // camera moves into the lens
-      const lG = lensOn ? eio((lu - 0.3) / 1.0) : 0; // glass -> true lens
-      const lW = lensOn ? smr(lu, 2.0, 2.95) : 0; // the dark login comes through
-      const lDim = lensOn ? 1 - 0.62 * smr(lu, 1.3, 2.4) : 1;
-      const lGlass = lensOn ? 1 - smr(lu, 0.3, 1.1) : 1;
-      const lSpec = lensOn ? 0.55 * smr(lu, 0, 0.35) * (1 - smr(lu, 1.4, 2.3)) : 0;
-      const lArcs = lensOn ? 1 - smr(lu, 0.5, 1.05) : 1;
-      const lArcScale = lensOn ? mix(1, 0.74, eio(lu / 1.0)) : 1;
-      const lWord = lensOn ? 1 - smr(lu, 0, 0.6) : 1;
-      if (lensOn && lu >= LENS_S && !lensDone) lensDone = true;
-      if (!(lensOn && lW >= 0.999)) glass.draw({ // Pass 52: the galaxy is fully dissolved into the login - stop drawing it
+      const lW = lensOn ? smr(lu, SG_L0, SG_L1) : 0; // the app comes through
+      if (lensOn && lu >= SG_L1 && !lensDone) lensDone = true;
+      const sgOn = lensOn || (!reduced && !entered && charge > 0.002);
+      let sgIn: SingularityInput | undefined;
+      if (sgOn) {
+        sgIn = sgParams(lensOn ? 1 : charge, lensOn ? lu : -1);
+        if (lensOn && lu < SG_BLK + 0.1) sgIn.fgCanvas = drawFg();
+      }
+      if (!(lensOn && lW >= 0.999)) glass.draw({ // the galaxy is fully dissolved into the app - stop drawing it
         time: motionTime,
         intro: reduced ? 1 : intro,
         pointerU: pointer.u,
@@ -766,19 +838,20 @@ export function SplashScreen({
         pulse: 0,
         shardCanvas: null,
         suck: [suZoom, suBlur, suDark],
-        lensE: lensOn ? [lG, lCam, lDim, lGlass, lSpec] : undefined,
-        clean: lensOn ? smr(lu, 0, 0.5) : 0,
+        clean: 0,
         poke: pokeVec,
         bgScale: bgScale,
+        sg: sgIn,
       });
       if (modeWordRef.current) { // Pass 49: MODE gently expands and fades as we pass through the glass (enter only)
         const m = smooth(clamp((su - 0.22) / 0.45, 0, 1));
-        modeWordRef.current.style.opacity = su > 0 ? String(1 - m) : lensOn ? String(lWord) : "";
+        modeWordRef.current.style.opacity = su > 0 ? String(1 - m) : "";
         modeWordRef.current.style.scale = su > 0 ? String(1 + 0.45 * m) : "";
-        modeWordRef.current.style.filter = su > 0.05 ? `blur(${(m * 3).toFixed(2)}px)` : lensOn ? `blur(${((1 - lWord) * 1.6).toFixed(2)}px)` : "";
+        modeWordRef.current.style.filter = su > 0.05 ? `blur(${(m * 3).toFixed(2)}px)` : "";
       }
       if (chargeRef.current?.parentElement) (chargeRef.current.parentElement as unknown as HTMLElement).style.visibility = su > 0.08 || lensOn ? "hidden" : "";
-      if (medalRef.current) medalRef.current.style.visibility = entered && portal > 0.2 ? "hidden" : "";
+      // SG3: once the enter fires, the arcs + MODE are drawn into the singularity (WebGL), so the DOM medallion hides
+      if (medalRef.current) medalRef.current.style.visibility = (entered && portal > 0.2) || lensOn ? "hidden" : "";
       { // Pass 44 sized the medallion from the frame height only, so on tall phones (e.g. 430x932) the rings ran
         // past the screen edges. Build 28: also fit the width - the whole ring system (any rotation, breathing,
         // tilt sway) keeps RING_MARGIN px from both edges. The sphere and MODE scale with it (same look).
@@ -824,10 +897,9 @@ export function SplashScreen({
         if (rig) {
           rig.style.opacity = String(fly.opacity);
           if (su > 0) rig.style.opacity = String(fly.opacity * ringFade);
-          if (lensOn) rig.style.opacity = String(fly.opacity * lArcs);
-          rig.style.visibility = su > 0.74 || (lensOn && lArcs <= 0.001) ? "hidden" : "";
+          rig.style.visibility = su > 0.74 ? "hidden" : "";
           rig.style.filter = fly.blur > 0.35 ? `blur(${fly.blur.toFixed(2)}px)` : "none";
-          rig.style.transform = `translate3d(${(px * depth).toFixed(2)}px, ${(py * depth).toFixed(2)}px, 0) perspective(900px) rotateX(${fly.rx.toFixed(2)}deg) rotateY(${fly.ry.toFixed(2)}deg) scale(${(Math.min(fly.scale * breathe, ringFit) * (entered ? portalScale : 1) * (su > 0 ? ringIn / suZoom : 1) * lArcScale).toFixed(4)})`; // Build 28: the intro fly-in never pushes the arcs off screen
+          rig.style.transform = `translate3d(${(px * depth).toFixed(2)}px, ${(py * depth).toFixed(2)}px, 0) perspective(900px) rotateX(${fly.rx.toFixed(2)}deg) rotateY(${fly.ry.toFixed(2)}deg) scale(${(Math.min(fly.scale * breathe, ringFit) * (entered ? portalScale : 1) * (su > 0 ? ringIn / suZoom : 1) ).toFixed(4)})`; // Build 28: the intro fly-in never pushes the arcs off screen
         }
         if (spin) {
           // Pass 33: gyroscope orbits - own tilt axis (precessing), own spin speed/direction
@@ -837,7 +909,8 @@ export function SplashScreen({
           pose.tilt = TILT[i];
           spin.style.transform = `rotateZ(${pose.axis.toFixed(3)}deg) rotateX(${pose.tilt.toFixed(3)}deg)`;
           const svg = spin.firstElementChild as HTMLElement | null;
-          if (svg) svg.style.transform = `rotate(${(orbitAngle(i, reduced ? LOCKS[i] : sim) + (reduced ? 0 : SPINV[i] * spinT(i)) + suckSpin[i] + userAng[i]).toFixed(3)}deg)`;
+          ringAng[i] = orbitAngle(i, reduced ? LOCKS[i] : sim) + (reduced ? 0 : SPINV[i] * spinT(i)) + suckSpin[i] + userAng[i];
+          if (svg) svg.style.transform = `rotate(${ringAng[i].toFixed(3)}deg)`;
         }
         if (flash) {
           const since = sim - LOCKS[i];
@@ -936,7 +1009,7 @@ export function SplashScreen({
         shockRef.current.style.transform = `translate(-50%, -50%) scale(${show ? mix(0.35, 8.5, smooth(age / 640)) : 0.2})`;
       }
 
-      const phase = entered ? "portal" : lensOn ? "lens" : triggered ? "suck" : charge > 0.04 ? "charge" : sim < INTRO_END ? "intro" : "idle";
+      const phase = entered ? "portal" : lensOn ? "sg" : triggered ? "suck" : charge > 0.04 ? "charge" : sim < INTRO_END ? "intro" : "idle";
       frame.dataset.phase = phase;
       frame.dataset.ms = String(Math.round(sim));
       frame.dataset.portal = portal.toFixed(3);
@@ -991,96 +1064,72 @@ export function SplashScreen({
           veilRef.current.style.opacity = String(1 - lW);
           veilRef.current.style.visibility = lW >= 0.999 ? "hidden" : "";
         }
-        if (lensBlurRef.current) {
+        if (lensBlurRef.current) { // SG3: the app arrives slightly out of focus and sharpens (7 px at 540 wide)
           const fw = frame.clientWidth || 390;
-          const b = (12 / 1080) * fw * (1 - smr(lu, 2.05, 3.1));
+          const b = (7 / 540) * fw * (1 - smr(lu, SG_L0, SG_L1 + 0.2));
           const f = lW > 0.001 && b > 1.2 ? `blur(${b.toFixed(2)}px)` : "none"; // below ~1 px the blur is invisible but still costs a full-screen pass
           lensBlurRef.current.style.backdropFilter = f;
           lensBlurRef.current.style.setProperty("-webkit-backdrop-filter", f);
         }
-        drawLensHud(lu, lCam);
       }
 
       if (entered && portal >= 1) finish();
       if (lensDone) finish();
     };
 
-    // Pass 52: gold lens HUD (Einstein-ring hairline, measuring dots, graduated reticle, focus brackets), drawn in
-    // sphere-relative units so it matches the E2 render at any phone size (E2 units: glass radius = 148.5).
-    let hudCtx: CanvasRenderingContext2D | null = null;
-    const drawLensHud = (u: number, s: number) => {
-      const cv = lensHudRef.current;
-      const sph = sphereRef.current;
-      if (!cv || !sph) return;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      const fb = frame.getBoundingClientRect();
-      const w = Math.max(1, Math.round(fb.width * dpr)), h = Math.max(1, Math.round(fb.height * dpr));
-      if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; hudCtx = null; }
-      if (!hudCtx) hudCtx = cv.getContext("2d");
-      const ctx = hudCtx;
-      if (!ctx) return;
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      const rop = smr(u, 0.55, 1.0) * (1 - smr(u, 2.3, 2.9));
-      const tro = smr(u, 0.15, 0.6) * (1 - smr(u, 1.55, 2.15));
-      if (rop <= 0.001 && tro <= 0.001) { cv.style.opacity = "0"; return; }
-      cv.style.opacity = "1";
-      const sb = sph.getBoundingClientRect();
-      const cx = (sb.left - fb.left + sb.width / 2) * dpr, cy = (sb.top - fb.top + sb.height / 2) * dpr;
-      const R = (sb.width / 2) * 1.03 * dpr; // visible glass radius (same as the shader)
-      const k = R / 148.5; // one E2 unit in device px
-      const lw = Math.max(1, 0.5 * k);
-      const gold = (a: number) => `rgba(${GOLD_RGB}, ${clamp(a, 0, 1).toFixed(3)})`;
-      ctx.lineCap = "round";
-      if (rop > 0.001) {
-        ctx.strokeStyle = gold(0.75 * rop); ctx.lineWidth = lw;
-        ctx.beginPath(); ctx.arc(cx, cy, R * s, 0, Math.PI * 2); ctx.stroke();
-        const r2 = R * s * 1.12 + 6 * k;
-        const nd = Math.floor((2 * Math.PI * r2) / (5 * k));
-        ctx.fillStyle = gold(0.45 * rop);
-        ctx.beginPath();
-        for (let i = 0; i < nd; i += 1) {
-          const a = (2 * Math.PI * i) / nd + 0.2 * u;
-          const x = cx + Math.cos(a) * r2, y = cy + Math.sin(a) * r2;
-          ctx.moveTo(x + 0.55 * k, y); ctx.arc(x, y, Math.max(0.6, 0.55 * k), 0, Math.PI * 2);
+    // Build 29 SG3: the arcs + MODE layer for the singularity pass, drawn from the live DOM layout (positions, sizes,
+    // rotations, opacities) into a canvas the size of the galaxy canvas. The DOM medallion is hidden meanwhile.
+    function drawFg(): HTMLCanvasElement | null {
+      try {
+        const sky = skyRef.current;
+        if (!sky || sky.width < 2) return null;
+        if (!fgCanvas) { fgCanvas = document.createElement("canvas"); fgCtx = null; }
+        if (fgCanvas.width !== sky.width || fgCanvas.height !== sky.height) { fgCanvas.width = sky.width; fgCanvas.height = sky.height; fgCtx = null; }
+        if (!fgCtx) fgCtx = fgCanvas.getContext("2d");
+        const ctx = fgCtx;
+        if (!ctx) return null;
+        const cb = sky.getBoundingClientRect();
+        const k = sky.width / Math.max(1, cb.width);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, fgCanvas.width, fgCanvas.height);
+        for (let i = 0; i < 3; i += 1) {
+          const rig = rigRef.current[i];
+          if (!rig) continue;
+          const op = parseFloat(rig.style.opacity || "1");
+          if (!(op > 0.001)) continue;
+          const rb = rig.getBoundingClientRect();
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, op);
+          ctx.translate((rb.left - cb.left + rb.width / 2) * k, (rb.top - cb.top + rb.height / 2) * k);
+          ctx.rotate((ringAng[i] * Math.PI) / 180);
+          ctx.scale((rb.width * k) / 530.6, (rb.height * k) / 530.6);
+          ctx.translate(-(40.7 + 265.3), -(82.7 + 265.3));
+          drawRingCanvas(ctx, i);
+          ctx.restore();
         }
-        ctx.fill();
+        ctx.textAlign = "center";
+        ctx.textBaseline = "alphabetic";
+        for (const letter of letterRef.current) {
+          if (!letter) continue;
+          const op = parseFloat(letter.style.opacity || "1");
+          if (!(op > 0.001)) continue;
+          const lb = letter.getBoundingClientRect();
+          const cs = getComputedStyle(letter);
+          const size = parseFloat(cs.fontSize) || 16;
+          ctx.font = `${cs.fontWeight} ${size * k}px ${cs.fontFamily}`;
+          const m = ctx.measureText(letter.textContent || "");
+          const asc = m.fontBoundingBoxAscent || size * k * 0.8, desc = m.fontBoundingBoxDescent || size * k * 0.2;
+          const top = (lb.top - cb.top) * k, h = lb.height * k;
+          ctx.globalAlpha = Math.min(1, op);
+          ctx.fillStyle = cs.color || "rgb(226, 206, 166)";
+          ctx.fillText(letter.textContent || "", (lb.left - cb.left + lb.width / 2) * k, top + (h - (asc + desc)) / 2 + asc);
+        }
+        ctx.globalAlpha = 1;
+        return fgCanvas;
+      } catch {
+        return null;
       }
-      if (tro > 0.001) {
-        const rot = (-7 * (1 - eio((u - 0.8) / 0.7)) * Math.PI) / 180;
-        const draw = eio((u - 0.15) / 0.75);
-        const sm = Math.min(s, 1.6);
-        const gap = R * sm * 1.2 + 12 * k;
-        const reach = gap + 300 * k * draw;
-        ctx.lineWidth = lw;
-        for (let q = 0; q < 4; q += 1) {
-          const a = rot + (q * Math.PI) / 2, c = Math.cos(a), sn = Math.sin(a);
-          ctx.strokeStyle = gold(0.55 * tro);
-          ctx.beginPath(); ctx.moveTo(cx + c * gap, cy + sn * gap); ctx.lineTo(cx + c * reach, cy + sn * reach); ctx.stroke();
-          const n = Math.floor((reach - gap) / (6 * k));
-          for (let i = 1; i < n; i += 1) {
-            const dd = gap + i * 6 * k;
-            const L = (i % 10 === 0 ? 7 : i % 5 === 0 ? 4 : 2) * k;
-            const fade = 1 - (dd - gap) / (310 * k);
-            if (fade <= 0) continue;
-            ctx.strokeStyle = gold(0.5 * tro * fade);
-            ctx.beginPath();
-            ctx.moveTo(cx + c * dd + sn * L, cy + sn * dd - c * L);
-            ctx.lineTo(cx + c * dd - sn * L, cy + sn * dd + c * L);
-            ctx.stroke();
-          }
-        }
-        const br = mix(2.3, 1.32, eio((u - 0.5) / 0.9)) * R * sm;
-        const L = 16 * k;
-        ctx.strokeStyle = gold(0.8 * tro);
-        for (let q = 0; q < 4; q += 1) {
-          const a = Math.PI / 4 + (q * Math.PI) / 2 + rot;
-          const px0 = cx + Math.cos(a) * br, py0 = cy + Math.sin(a) * br;
-          const sx = Math.cos(a) > 0 ? 1 : -1, sy = Math.sin(a) > 0 ? 1 : -1;
-          ctx.beginPath(); ctx.moveTo(px0 - sx * L, py0); ctx.lineTo(px0, py0); ctx.lineTo(px0, py0 - sy * L); ctx.stroke();
-        }
-      }
-    };
+    }
 
     const loop = (now: number) => {
       if (!alive || paused || document.hidden) return;
@@ -1317,19 +1366,6 @@ export function SplashScreen({
           <circle ref={chargeRef} cx="50" cy="50" r="46" />
         </svg>
       </div>
-      <canvas
-        ref={lensHudRef}
-        aria-hidden
-        style={{
-          position: "absolute",
-          inset: 0,
-          width: "100%",
-          height: "100%",
-          pointerEvents: "none",
-          opacity: 0,
-          filter: `drop-shadow(0 0 1.5px rgba(${GOLD_RGB}, 0.5)) drop-shadow(0 0 7px rgba(${GOLD_RGB}, 0.16))`,
-        }}
-      />
       <div ref={irisRef} className="iris" aria-hidden />
       <p ref={hintRef} className="enter-hint">
         HOLD TO ENTER
