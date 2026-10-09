@@ -7,4 +7,4 @@
  * Alchemy, matching) keeps working and is named plain "Fashion Sense". Flip to true to bring
  * Genesis back exactly as Oracle built it.
  */
-export const GENESIS_UI_ENABLED = false;
+export const GENESIS_UI_ENABLED = true;

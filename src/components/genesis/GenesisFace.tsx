@@ -65,6 +65,7 @@ const FILL = { stage: 0.66, badge: 0.86 } as const;
  */
 const PAINT_MAX_EDGE = 1600;
 const VIEW_MAX_EDGE = 3840;
+const MOBILE_VIEW_MAX_EDGE = 2400;
 const PAINT_INTERVAL_MS = 1000 / 30;
 
 type Rgb = { r: number; g: number; b: number };
@@ -291,11 +292,16 @@ function resolveBuffers(cssW: number, cssH: number, cropW: number, cropH: number
   // Badges stay at devicePixelRatio. Large frames keep climbing to the 4K cap.
   if (cssLong >= 240) density = Math.max(density, 3);
   if (cssLong >= 480) density = Math.max(density, 4);
+  // Phones (WKWebView): cap density and edge so a full-screen stage is not a
+  // ~6M-pixel canvas re-blitted 30×/s (WebContent memory / jetsam risk).
+  const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+  const maxEdge = coarse ? MOBILE_VIEW_MAX_EDGE : VIEW_MAX_EDGE;
+  if (coarse) density = Math.min(density, 3);
   let viewW = Math.max(2, Math.round(cssW * density));
   let viewH = Math.max(2, Math.round(cssH * density));
   const viewLong = Math.max(viewW, viewH);
-  if (viewLong > VIEW_MAX_EDGE) {
-    const fit = VIEW_MAX_EDGE / viewLong;
+  if (viewLong > maxEdge) {
+    const fit = maxEdge / viewLong;
     viewW = Math.max(2, Math.round(viewW * fit));
     viewH = Math.max(2, Math.round(viewH * fit));
   }
