@@ -7721,3 +7721,11 @@ html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
   position: absolute;
   inset: -8px;
 }
+
+/* diag30 @320x568 (iPhone SE): the Labs panel opened above the orb and its first rows went off the top
+   of the screen. Cap the list and let it scroll; the panel mark stays outside the scroller. */
+.labs-panel ul {
+  max-height: calc(100dvh - var(--safe-top) - 380px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
