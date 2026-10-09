@@ -377,5 +377,6 @@ export function NativeLens({
 
 const styles = StyleSheet.create({
   // Edge to edge: the preview covers the whole screen, under the status bar and home indicator.
-  fill: { ...StyleSheet.absoluteFill, backgroundColor: "#000" },
+  // Transparent: the lens sits under the WebView; the web camera draws its own states on top.
+  fill: { ...StyleSheet.absoluteFill, backgroundColor: "transparent" },
 });

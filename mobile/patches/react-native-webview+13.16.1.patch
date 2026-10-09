@@ -1,0 +1,20 @@
+diff --git a/node_modules/react-native-webview/apple/RNCWebViewImpl.m b/node_modules/react-native-webview/apple/RNCWebViewImpl.m
+index 7f5c24d..2ac7d02 100644
+--- a/node_modules/react-native-webview/apple/RNCWebViewImpl.m
++++ b/node_modules/react-native-webview/apple/RNCWebViewImpl.m
+@@ -517,7 +517,15 @@ RCTAutoInsetsProtocol>
+   if (self.window != nil && _webView == nil) {
+     WKWebViewConfiguration *wkWebViewConfig = [self setUpWkWebViewConfig];
+     _webView = [[RNCWKWebView alloc] initWithFrame:self.bounds configuration: wkWebViewConfig];
++    // MODE: under the New Architecture the style backgroundColor is applied to the Fabric
++    // wrapper and never reaches this view, so _savedBackgroundColor stays nil and opacity was
++    // decided by CGColorGetAlpha(NULL). Default to clear: the WKWebView is never opaque, the page
++    // paints its own ground, and the native camera under a transparent page shows through.
++#if !TARGET_OS_OSX
++    [self setBackgroundColor: _savedBackgroundColor ?: [UIColor clearColor]];
++#else
+     [self setBackgroundColor: _savedBackgroundColor];
++#endif // !TARGET_OS_OSX
+ #if !TARGET_OS_OSX
+     _webView.menuItems = _menuItems;
+     _webView.suppressMenuItems = _suppressMenuItems;

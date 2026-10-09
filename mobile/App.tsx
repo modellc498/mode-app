@@ -226,6 +226,12 @@ export default function App() {
         ref={webViewRef}
         source={{ uri: modeUrl }}
         style={[styles.webview, lensOn ? styles.webviewClear : null]}
+        // react-native-webview wraps the native view in a container View and puts `style` on the
+        // inner view, so the zIndex in styles.webview never reached the sibling level: NativeLens
+        // (zIndex 1) sat ABOVE the whole WebView and, with no camera frame yet, showed a blank screen
+        // with none of the web camera controls. The container carries the stacking order and the
+        // launch black; both go transparent only while the native lens is open.
+        containerStyle={[styles.webviewContainer, lensOn ? styles.webviewClear : null]}
         onLoadEnd={onLoadEnd}
         onError={onError}
         onMessage={onMessage}
@@ -335,6 +341,11 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFill,
     backgroundColor: LAUNCH_DARK,
     zIndex: 3,
+  },
+  webviewContainer: {
+    flex: 1,
+    backgroundColor: LAUNCH_DARK,
+    zIndex: 2,
   },
   webviewClear: {
     backgroundColor: "transparent",
