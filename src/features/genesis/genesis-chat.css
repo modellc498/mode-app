@@ -1,0 +1,178 @@
+/* Genesis conversation tab. Base .genesis-page/.genesis-stage live in globals.css. */
+.genesis-page.genesis-chat {
+  min-height: 100%;
+  height: 100%;
+  padding: 14px 0 0;
+  align-items: stretch;
+  overflow: hidden;
+}
+.genesis-chat-mast {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.genesis-chat .genesis-mast h1 { font-size: 40px; line-height: 1; }
+.genesis-mast-actions { display: flex; gap: 8px; align-items: center; padding-top: 4px; }
+.genesis-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 13px;
+  min-height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-align: left;
+}
+.genesis-chip.is-gold { border-color: rgba(230, 197, 106, 0.8); color: #e6c56a; background: rgba(230, 197, 106, 0.1); }
+.genesis-icon-btn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(230, 197, 106, 0.45);
+  color: #e6c56a;
+}
+.genesis-chat .genesis-stage {
+  flex: none;
+  margin: 14px auto 0;
+  width: min(calc(100% - 28px), 46vh, 560px);
+  transition: width 0.45s ease;
+}
+.genesis-chat.is-chatting .genesis-stage { width: min(48vw, 26vh, 260px); border-radius: 50%; }
+.genesis-status {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.45);
+  color: rgba(230, 197, 106, 0.9);
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.genesis-chat.is-chatting .genesis-status { bottom: 6px; font-size: 9px; }
+.genesis-endvoice {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 2;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 120, 120, 0.7);
+  background: rgba(20, 0, 0, 0.6);
+  color: #ffb4b4;
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+.genesis-chat.is-chatting .genesis-endvoice { top: auto; bottom: 26px; right: 50%; transform: translateX(50%); }
+.genesis-consent {
+  margin: 12px 14px 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(230, 197, 106, 0.4);
+  background: rgba(20, 16, 6, 0.85);
+}
+.genesis-consent h2 { margin: 0 0 8px; font-size: 15px; color: #e6c56a; }
+.genesis-consent ul { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.5; color: rgba(255, 255, 255, 0.82); }
+.genesis-consent-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+.genesis-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 12px 14px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.genesis-empty { margin: auto 0 0; text-align: center; color: rgba(255, 255, 255, 0.6); font-size: 12.5px; }
+.genesis-empty p { margin: 0 0 10px; }
+.genesis-suggest { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.genesis-msg {
+  max-width: 84%;
+  padding: 9px 13px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.genesis-msg.is-user { align-self: flex-end; background: rgba(230, 197, 106, 0.16); border: 1px solid rgba(230, 197, 106, 0.35); color: #f6e7bd; border-bottom-right-radius: 5px; }
+.genesis-msg.is-genesis { align-self: flex-start; background: rgba(120, 140, 255, 0.1); border: 1px solid rgba(150, 165, 255, 0.28); color: #e8ebff; border-bottom-left-radius: 5px; }
+.genesis-msg.is-cut::after { content: " —"; opacity: 0.6; }
+.genesis-dots { display: inline-block; width: 28px; height: 8px; background: radial-gradient(circle, currentColor 2px, transparent 2.5px) 0 50% / 9px 8px repeat-x; opacity: 0.7; animation: genesis-dots 1.1s ease-in-out infinite; }
+@keyframes genesis-dots { 50% { opacity: 0.25; } }
+.genesis-notice {
+  margin: 0 14px 6px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 170, 120, 0.4);
+  background: rgba(40, 18, 8, 0.85);
+  font-size: 12px;
+  color: #ffd9c2;
+}
+.genesis-notice p { margin: 0 0 8px; }
+.genesis-notice div { display: flex; gap: 8px; justify-content: flex-end; }
+.genesis-composer {
+  flex: none;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 12px;
+  /* Clears the MODE dial pill in the bottom corner. */
+  padding: 6px 0 calc(max(8px, env(safe-area-inset-bottom)) + 66px);
+}
+.genesis-composer textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 120px;
+  resize: none;
+  padding: 11px 15px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 16px; /* 16px stops iOS zoom-on-focus */
+  line-height: 1.3;
+  outline: none;
+}
+.genesis-composer textarea:focus { border-color: rgba(230, 197, 106, 0.6); }
+.genesis-primary {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border-radius: 22px;
+  background: #e6c56a;
+  color: #111;
+}
+.genesis-primary.is-voice { background: rgba(230, 197, 106, 0.16); color: #e6c56a; border: 1px solid rgba(230, 197, 106, 0.7); }
+.genesis-end { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+.genesis-bars { display: inline-flex; align-items: center; gap: 2px; height: 16px; }
+.genesis-bars i { display: block; width: 3px; height: 16px; border-radius: 2px; background: currentColor; transform-origin: center; animation: genesis-bar 1.1s ease-in-out infinite; }
+.genesis-bars i:nth-child(2) { animation-delay: -0.3s; }
+.genesis-bars i:nth-child(3) { animation-delay: -0.6s; }
+.genesis-bars i:nth-child(4) { animation-delay: -0.9s; }
+.genesis-primary[data-phase="speaking"] .genesis-bars i { animation-duration: 0.45s; }
+.genesis-primary[data-phase="thinking"] .genesis-bars i,
+.genesis-primary[data-phase="connecting"] .genesis-bars i { animation-duration: 1.6s; opacity: 0.8; }
+@keyframes genesis-bar { 0%, 100% { transform: scaleY(0.4); } 50% { transform: scaleY(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .genesis-bars i, .genesis-dots { animation: none; }
+}

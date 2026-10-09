@@ -360,12 +360,19 @@ function GenesisFaceLive({
   state = "idle",
   size = "stage",
   className,
+  level,
 }: {
   state?: GenesisFaceState;
   size?: "stage" | "badge";
   className?: string;
+  /** Live voice level 0..1 (her output while speaking, your mic while listening). Read every frame. */
+  level?: { current: number };
 }) {
   const rootRef = useRef<HTMLDivElement>(null);
+  const levelRef = useRef(level);
+  useEffect(() => {
+    levelRef.current = level;
+  }, [level]);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const stateRef = useRef(state);
   useEffect(() => {
@@ -488,7 +495,9 @@ function GenesisFaceLive({
       }
       const profile = PROFILES[next];
       const follow = Math.min(1, dt * 3.2);
-      amp += (profile.amp - amp) * follow;
+      const voiceLevel = Math.max(0, Math.min(1, levelRef.current?.current ?? 0));
+      const voiceAmp = next === "speaking" ? voiceLevel * 0.55 : next === "listening" ? voiceLevel * 0.3 : 0;
+      amp += (profile.amp + voiceAmp - amp) * Math.min(1, follow * (voiceAmp ? 3 : 1));
       glow += (profile.glow - glow) * follow;
       bloom = next === "success" ? Math.max(0.28, bloom - dt * 0.42) : Math.max(0, bloom - dt * 0.9);
 
@@ -497,7 +506,12 @@ function GenesisFaceLive({
       lean.x += (lean.tx * leanGain - lean.x) * Math.min(1, dt * 6);
       lean.y += (lean.ty * leanGain - lean.y) * Math.min(1, dt * 6);
       const visualX = lean.x * 0.8 + sway * (1 - Math.min(1, Math.abs(lean.x)));
-      const speak = next === "speaking" ? 0.84 + 0.16 * Math.sin(time * 7.2) : 1;
+      const speak =
+        next === "speaking"
+          ? voiceLevel > 0.02
+            ? 0.8 + 0.5 * voiceLevel
+            : 0.84 + 0.16 * Math.sin(time * 7.2)
+          : 1 + (next === "listening" ? voiceLevel * 0.25 : 0);
 
       if (now - lastPaint >= PAINT_INTERVAL_MS) {
         lastPaint = now;
