@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { ModeCamera, type ModeCapture } from "@/features/create/StoryCamera";
 import { ProfileReel, permanentHeader, type HeaderSource } from "@/components/ProfileReel";
 import { useAuth } from "@/contexts/auth-context";
 import { useAppNav } from "@/contexts/app-nav-context";
@@ -23,6 +24,7 @@ export function HeaderReelPicker() {
   const { profile } = useAppNav();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [cam, setCam] = useState(false);
   const [note, setNote] = useState("");
   const { docs: stories } = useLiveCollection<Story>(paths.stories());
   const live = user ? liveStoriesFor(stories, user.uid) : [];
@@ -53,6 +55,24 @@ export function HeaderReelPicker() {
       setNote("Header video saved. It loops on your profile and your story card.");
     } catch {
       setNote("That file did not save. Try another clip.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Shot with the shared MODE camera (header context): a clip comes back as a Blob, a still as JPEG. */
+  async function onShot(shot: ModeCapture) {
+    setCam(false);
+    if (!user) return;
+    setBusy(true);
+    setNote("");
+    try {
+      if (shot.type === "video") await setHeaderFrom(shot.blob, "video");
+      else if (shot.type === "image") await setHeaderFrom(await fetch(shot.dataUrl).then((res) => res.blob()), "image");
+      else await setHeaderFrom(shot.file, shot.file.type.startsWith("image") ? "image" : "video");
+      setNote("Header video saved. It loops on your profile and your story card.");
+    } catch {
+      setNote("That clip did not save. Try again.");
     } finally {
       setBusy(false);
     }
@@ -101,6 +121,9 @@ export function HeaderReelPicker() {
       </div>
       <p className="header-reel-note">{SOURCES.find((item) => item.id === source)?.note}</p>
       <div className="header-reel-actions">
+        <button type="button" disabled={busy} onClick={() => setCam(true)}>
+          Record header
+        </button>
         <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}>
           {header ? "Change header video" : "Add header video"}
         </button>
@@ -128,6 +151,7 @@ export function HeaderReelPicker() {
           e.target.value = "";
         }}
       />
+      {cam && <ModeCamera context="header" onClose={() => setCam(false)} onCapture={onShot} />}
     </section>
   );
 }

@@ -7,6 +7,7 @@
  */
 import { scanImageColors, type ScanColor } from "../color-scan";
 import { hexDeltaE, hexToLab, isNeutralLab, lch } from "./color";
+import { genesisDigitize } from "./digitize";
 import { relate, type Relation } from "./explain";
 
 export type GenesisComment = {
@@ -147,4 +148,30 @@ export async function genesisComment(imageUrl: string): Promise<GenesisComment> 
     colors = [];
   }
   return commentFromPalette(colors);
+}
+
+const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
+
+/**
+ * Scan / Digitize context: Genesis names the garment she reads (on-device
+ * Fashion Sense Digitize: category, material, colour) instead of judging an
+ * outfit. Falls back to the palette comment when the garment read is weak.
+ * Never throws; never touches the network.
+ */
+export async function genesisScanComment(imageUrl: string): Promise<GenesisComment> {
+  try {
+    const read = await genesisDigitize(imageUrl);
+    if (!read.palette.length || read.confidence < 0.3) return await genesisComment(imageUrl);
+    const colors = read.palette.slice(0, 4);
+    const category = low(read.itemCategory);
+    const material = low(read.materialComposition);
+    const colour = read.colorName || colors[0]?.name || "this colour";
+    const sure = read.confidence >= 0.6;
+    const line = sure
+      ? `${colour} ${category}, reads as ${material}.`
+      : `Looks like ${article(colour)} ${low(colour)} ${category}, maybe ${material}. Check it before you save.`;
+    return { line, tag: read.itemCategory, colors, harmony: Math.round(read.confidence * 100), source: "scan" };
+  } catch {
+    return genesisComment(imageUrl);
+  }
 }

@@ -23,7 +23,7 @@ import { useModal } from "@/contexts/modal-context";
 import { useLiveCollection } from "@/hooks/use-collection";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { dataMode, getDataLayer } from "@/lib/data-layer";
-import { StoryCamera } from "@/features/create/StoryCamera";
+import { ModeCamera, StoryCamera } from "@/features/create/StoryCamera";
 import { detectConflicts } from "@/lib/fashion-engine";
 import { paths } from "@/lib/paths";
 import type { ClosetItem, ConflictRadarResult, DigitizeResult } from "@/lib/types";
@@ -242,6 +242,7 @@ export function DigitizeFlow() {
   const [nameTouched, setNameTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [custom, setCustom] = useState(false);
+  const [cam, setCam] = useState(false);
   const genesisOverride = useGenesisQueryOverride();
   const presence: GenesisFaceState = genesisOverride ?? (busy ? "thinking" : result ? "speaking" : "idle");
   // Text-only shop link (colour name + fabric + category). No image involved.
@@ -258,18 +259,21 @@ export function DigitizeFlow() {
   }
 
   async function analyze(file: File) {
+    await analyzeImage(await compressImage(file), file.type);
+  }
+
+  async function analyzeImage(image: string, mimeType: string) {
     setBusy(true);
     setResult(null);
     setCustom(false);
     setNameTouched(false);
     try {
-      const image = await compressImage(file);
       setPreview(image);
       // Genesis reads the pixels in this page — the photo is never uploaded.
       const dig = await apiFetch("/api/gemini/digitize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageBase64: image, mimeType: file.type }),
+        body: JSON.stringify({ imageBase64: image, mimeType }),
       }).then((r) => r.json());
       if (dig.error && !dig.dominantHexCode) throw new Error(dig.error);
       const next: DigitizeReading = {
@@ -334,6 +338,16 @@ export function DigitizeFlow() {
   return (
     <Full>
       <Top onClose={pop} title="Digitize Item" />
+      {cam && (
+        <ModeCamera
+          context="digitize"
+          onClose={() => setCam(false)}
+          onCapture={async (shot) => {
+            setCam(false);
+            if (shot.type === "image") await analyzeImage(shot.dataUrl, "image/jpeg");
+          }}
+        />
+      )}
       <div className="px-5 pb-8">
         <GenesisBadge />
         <p className="mt-2 text-sm text-[var(--text-muted)]">
@@ -341,16 +355,13 @@ export function DigitizeFlow() {
           category — tap to fix anything before it files.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2">
-          <label className="flex cursor-pointer items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl">
+          <button
+            type="button"
+            className="flex cursor-pointer items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl"
+            onClick={() => setCam(true)}
+          >
             Camera
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => e.target.files?.[0] && void analyze(e.target.files[0])}
-            />
-          </label>
+          </button>
           <label className="flex cursor-pointer items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl">
             Library
             <input
@@ -493,6 +504,7 @@ export function NewPostFlow() {
     user ? paths.closetCol(user.uid) : null,
   );
   const [image, setImage] = useState<string | null>(null);
+  const [cam, setCam] = useState(false);
   const [caption, setCaption] = useState("");
   const [itemId, setItemId] = useState<string>("");
   const [busy, setBusy] = useState(false);
@@ -566,6 +578,16 @@ export function NewPostFlow() {
   return (
     <Full>
       <Top onClose={pop} title="New Post" />
+      {cam && (
+        <ModeCamera
+          context="post"
+          onClose={() => setCam(false)}
+          onCapture={(shot) => {
+            setCam(false);
+            if (shot.type === "image") setImage(shot.dataUrl);
+          }}
+        />
+      )}
       <div className="space-y-4 px-5">
         <label className="flex aspect-[4/5] cursor-pointer items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)]">
           {image ? (
@@ -584,6 +606,28 @@ export function NewPostFlow() {
             }}
           />
         </label>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            className="rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl"
+            onClick={() => setCam(true)}
+          >
+            Camera
+          </button>
+          <label className="flex cursor-pointer items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--glass)] py-3 text-sm backdrop-blur-xl">
+            Library
+            <input
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                if (f) setImage(await compressImage(f));
+                e.target.value = "";
+              }}
+            />
+          </label>
+        </div>
         {dataMode() === "demo" && (
           <button
             type="button"

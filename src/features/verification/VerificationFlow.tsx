@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { VerifiedMark } from "@/components/VerifiedMark";
+import { ModeCamera, type ModeCapture } from "@/features/create/StoryCamera";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { dataMode, getDataLayer } from "@/lib/data-layer";
@@ -40,6 +41,7 @@ export function VerificationFlow({
   const [step, setStep] = useState(view);
   const savedIdentity = profile?.identityVerification;
   const sameTier = savedIdentity != null && savedIdentity.tier === (tier ?? profile?.badge);
+  const [camFor, setCamFor] = useState<IdentityDocKind | null>(null);
   const [docs, setDocs] = useState<IdentityDoc[]>(
     view === "pending" || view === "approved"
       ? previewDocs(tier ?? "user")
@@ -107,6 +109,19 @@ export function VerificationFlow({
       },
     });
     setStep(identityApproved(profile?.identityVerification, chosen) ? "approved" : "upload");
+  }
+
+  /**
+   * Shared MODE camera in a KYC context: Genesis is off, the photo is the same 720px/0.62 local
+   * copy the upload path keeps, and it lands only in this screen's document list, as before.
+   */
+  async function onShot(kind: IdentityDocKind, shot: ModeCapture) {
+    setCamFor(null);
+    if (shot.type === "file") return onFile(kind, shot.file);
+    if (shot.type !== "image" || !user) return;
+    setError(null);
+    const name = `${kind}-${new Date().toLocaleDateString("en-CA")}.jpg`;
+    setDocs([...docs.filter((doc) => doc.kind !== kind), { kind, name, uploadedAt: Date.now(), dataUrl: shot.dataUrl }]);
   }
 
   async function onFile(kind: IdentityDocKind, file: File | undefined) {
@@ -209,18 +224,9 @@ export function VerificationFlow({
                     <em>{uploaded ? uploaded.name : doc.hint}</em>
                   </div>
                   <label className={uploaded ? "is-done" : undefined}>
-                    {uploaded ? "Uploaded" : "Add"}
-                    <input
-                      type="file"
-                      accept={doc.kind === "face" ? "image/*" : "image/*,.pdf"}
-                      capture={doc.kind === "face" ? "user" : undefined}
-                      className="sr-only"
-                      onChange={(event) => {
-                        const file = event.target.files?.[0];
-                        void onFile(doc.kind, file);
-                        event.target.value = "";
-                      }}
-                    />
+                    <button type="button" className="contents" onClick={() => setCamFor(doc.kind)}>
+                      {uploaded ? "Uploaded" : "Add"}
+                    </button>
                   </label>
                 </li>
               );
@@ -231,6 +237,13 @@ export function VerificationFlow({
           </button>
           {error ? <p className="verify-error">{error}</p> : null}
           <p className="verify-privacy">Documents stay on this device in the demo, and are used only for verification.</p>
+          {camFor && (
+            <ModeCamera
+              context={camFor === "face" ? "kyc-face" : "kyc-id"}
+              onClose={() => setCamFor(null)}
+              onCapture={(shot) => onShot(camFor, shot)}
+            />
+          )}
         </div>
       )}
 

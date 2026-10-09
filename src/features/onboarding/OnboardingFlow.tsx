@@ -6,13 +6,14 @@ import { useModal } from "@/contexts/modal-context";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { Avatar } from "@/components/Avatar";
+import { PortraitPicker } from "@/features/camera/PortraitPicker";
 import { VerifiedMark } from "@/components/VerifiedMark";
 import { entitledBadge } from "@/lib/verification";
 import { defaultPageBlocks, modestFromName } from "@/lib/atelier";
 import { STYLE_TAGS, type StyleTag, type UserProfile } from "@/lib/types";
 import { getDataLayer } from "@/lib/data-layer";
 import { paths } from "@/lib/paths";
-import { compressImage, cn, uid } from "@/lib/utils";
+import { cn, uid } from "@/lib/utils";
 import { SUGGESTED_CREATORS } from "@/lib/seed-data";
 import { useLiveCollection } from "@/hooks/use-collection";
 import type { Relationship } from "@/lib/types";
@@ -79,20 +80,6 @@ export function OnboardingFlow({
     await layer.setDoc(paths.creator(user.uid), { ...profile });
   }
 
-  async function pickFile(file?: File) {
-    if (!file) return;
-    try {
-      const data = await compressImage(file);
-      setPhoto(data);
-    } catch {
-      await show({
-        title: "Photo unreadable",
-        message: "Try another image — JPEG or PNG works best.",
-        variant: "error",
-      });
-    }
-  }
-
   return (
     <div className="flex min-h-[100dvh] flex-col bg-[var(--bg)] px-6 pb-10 pt-12">
       <p className="text-[11px] uppercase tracking-[0.4em] text-[var(--text-muted)]">
@@ -118,19 +105,20 @@ export function OnboardingFlow({
           <p className="mt-2 text-sm text-[var(--text-muted)]">
             A photograph and a few lines. Treat it like a masthead.
           </p>
-          <label className="mt-8 flex cursor-pointer flex-col items-center">
-            <Avatar src={photo} name={name || "You"} size={112} />
-            <span className="mt-3 text-[11px] uppercase tracking-[0.28em] text-[var(--accent-gold)]">
-              Upload portrait
-            </span>
-            <input
-              type="file"
-              accept="image/*"
-              capture="user"
-              className="hidden"
-              onChange={(e) => void pickFile(e.target.files?.[0])}
+          <div className="mt-8">
+            <PortraitPicker
+              photo={photo}
+              name={name}
+              onPhoto={setPhoto}
+              onError={() =>
+                void show({
+                  title: "Photo unreadable",
+                  message: "Try another image — JPEG or PNG works best.",
+                  variant: "error",
+                })
+              }
             />
-          </label>
+          </div>
           <div className="mt-6 space-y-3">
             <Input
               placeholder="Name"

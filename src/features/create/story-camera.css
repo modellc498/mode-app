@@ -394,3 +394,60 @@
   opacity: 0.32;
   pointer-events: none;
 }
+
+/* ── ModeCamera contexts (scan, digitize, avatar, header, post, ID) ───────────────────── */
+.story-cam.is-context {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+}
+.story-cam .cam-guide {
+  position: absolute;
+  z-index: 3;
+  pointer-events: none;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(230, 197, 106, 0.7);
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.18);
+}
+.story-cam .cam-guide[data-guide="garment"] {
+  width: 74vw;
+  height: 98vw;
+  border-radius: 22px;
+  border: 2px dashed rgba(230, 197, 106, 0.95);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+.story-cam .cam-guide[data-guide="portrait"] {
+  width: 76vw;
+  height: 76vw;
+  border-radius: 50%;
+}
+.story-cam .cam-guide[data-guide="face"] {
+  width: 64vw;
+  height: 84vw;
+  border-radius: 50%;
+}
+.story-cam .cam-guide[data-guide="card"] {
+  width: 86vw;
+  height: 54vw;
+  border-radius: 14px;
+}
+.story-cam .story-cam-modes[hidden] {
+  display: none;
+}
+.story-cam .cam-note {
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 150px);
+  transform: translateX(-50%);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(10, 11, 15, 0.82);
+  color: #f3eee3;
+  font-size: 13px;
+}

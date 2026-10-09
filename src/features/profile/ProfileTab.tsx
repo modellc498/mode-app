@@ -44,6 +44,7 @@ import { resetDemoDatabase } from "@/lib/demo-backend";
 import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
 import { ProfileReel } from "@/components/ProfileReel";
+import { PortraitPicker } from "@/features/camera/PortraitPicker";
 import { HeaderReelPicker } from "@/features/profile/HeaderReelPicker";
 import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
@@ -487,6 +488,15 @@ export function EditProfileScreen({ onClose }: { onClose: () => void }) {
       </div>
 
       <div className="profile-board" style={{ marginTop: 18 }}>
+        <section className="profile-board-pane header-reel-pane" data-pane="portrait">
+          <h3>Portrait</h3>
+          <PortraitPicker
+            photo={profile?.photoURL ?? user?.photoURL ?? ""}
+            name={profile?.displayName ?? ""}
+            size={88}
+            onPhoto={(photoURL) => void persistPage({ photoURL })}
+          />
+        </section>
         <HeaderReelPicker />
         <section className="profile-board-pane">
           <h3>Profile Customization</h3>

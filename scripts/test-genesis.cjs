@@ -192,6 +192,16 @@ async function run(label, fn) {
     assert.equal(none.source, "unreadable");
     assert.equal(fetchCalls, before, "no fetch while commenting");
   });
+  await run("genesisScanComment (Scan/Digitize camera) reads the garment on-device", async () => {
+    const before = fetchCalls;
+    const { genesisScanComment } = require(src("lib/genesis/comment.ts"));
+    const c = await genesisScanComment("data:image/jpeg;base64,AAAA");
+    assert.ok(["scan", "unreadable"].includes(c.source));
+    assert.ok(c.line.length > 0 && c.line.length <= 130, c.line);
+    const again = await genesisScanComment("data:image/jpeg;base64,AAAA");
+    assert.equal(again.line, c.line, "deterministic");
+    assert.equal(fetchCalls, before, "no fetch while reading the garment");
+  });
 
   console.log(fetchCalls === 0 ? "fetch calls: 0" : `fetch calls: ${fetchCalls}`);
   if (fetchCalls !== 0) process.exitCode = 1;

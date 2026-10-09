@@ -2,6 +2,7 @@
 
 import { Image as ImageIcon, SwitchCamera, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import { GenesisFace, type GenesisFaceState } from "@/components/genesis/GenesisFace";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
@@ -22,11 +23,11 @@ import {
 import { STORY_TTL_MS } from "@/lib/constants";
 import { dataMode } from "@/lib/data-layer";
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
-import { genesisComment, type GenesisComment } from "@/lib/genesis/comment";
+import { genesisComment, genesisScanComment, type GenesisComment } from "@/lib/genesis/comment";
 import { dataUrlToBlob, saveMedia } from "@/lib/media-store";
 import { bindNativeCamera, isNativeShell, postCamera, type NativeCameraStatus } from "@/lib/native-camera";
 import { publishStory } from "@/lib/story-sync";
-import { compressImage, fileToDataUrl } from "@/lib/utils";
+import { compressImage } from "@/lib/utils";
 import "./story-camera.css";
 
 type Media = {
@@ -136,9 +137,78 @@ function nativeBridge(kind: string, name: string) {
   rn?.postMessage(JSON.stringify({ source: "mode", kind, name }));
 }
 
+/**
+ * Where the camera was opened from. Every capture in MODE goes through this one edge-to-edge
+ * camera; the context decides the title, the framing guide, what Genesis says (or that she stays
+ * out of it), photo vs video, and where the shot goes afterwards.
+ */
+export type CameraContext =
+  | "story"
+  | "post"
+  | "scan"
+  | "digitize"
+  | "avatar"
+  | "header"
+  | "kyc-id"
+  | "kyc-face";
+
+type ContextConfig = {
+  title: string;
+  facing: "user" | "environment";
+  video: boolean;
+  /** "outfit": colour/outfit comment · "scan": garment read · "off": no Genesis at all. */
+  genesis: "outfit" | "scan" | "off";
+  guide: "none" | "garment" | "portrait" | "card" | "face";
+  accept: string;
+  acceptLabel: string;
+  /** Long edge and JPEG quality of the photo handed to the feature. */
+  max: number;
+  quality: number;
+  square?: boolean;
+};
+
+const CONTEXTS: Record<CameraContext, ContextConfig> = {
+  story: { title: "Story", facing: "environment", video: true, genesis: "outfit", guide: "none", accept: "image/*,video/*", acceptLabel: "Post", max: 1920, quality: 0.9 },
+  post: { title: "Post", facing: "environment", video: false, genesis: "outfit", guide: "none", accept: "image/*", acceptLabel: "Use photo", max: 960, quality: 0.82 },
+  scan: { title: "Scan", facing: "environment", video: false, genesis: "scan", guide: "garment", accept: "image/*", acceptLabel: "Read it", max: 960, quality: 0.86 },
+  digitize: { title: "Digitize", facing: "environment", video: false, genesis: "scan", guide: "garment", accept: "image/*", acceptLabel: "Digitize", max: 960, quality: 0.82 },
+  avatar: { title: "Portrait", facing: "user", video: false, genesis: "outfit", guide: "portrait", accept: "image/*", acceptLabel: "Set portrait", max: 640, quality: 0.86, square: true },
+  header: { title: "Header", facing: "environment", video: true, genesis: "outfit", guide: "none", accept: "video/*,image/*", acceptLabel: "Use as header", max: 1920, quality: 0.9 },
+  // Identity documents: Genesis stays out of it (no fashion read on IDs), same 720px/0.62 copy the
+  // upload path already kept, handed only to VerificationFlow's existing on-device document list.
+  "kyc-id": { title: "ID", facing: "environment", video: false, genesis: "off", guide: "card", accept: "image/*,.pdf", acceptLabel: "Use this", max: 720, quality: 0.62 },
+  "kyc-face": { title: "Selfie", facing: "user", video: false, genesis: "off", guide: "face", accept: "image/*", acceptLabel: "Use this", max: 720, quality: 0.62 },
+};
+
+/** What a non-Story context gets back. Photos are JPEG data URLs; clips are Blobs. Nothing is uploaded. */
+export type ModeCapture =
+  | { type: "image"; dataUrl: string; width: number; height: number; source: "camera" | "library" }
+  | { type: "video"; blob: Blob; width?: number; height?: number; source: "camera" | "library" }
+  | { type: "file"; file: File; source: "library" };
+
 export function StoryCamera() {
+  return <ModeCamera context="story" />;
+}
+
+export function ModeCamera({
+  context = "story",
+  onCapture,
+  onClose,
+}: {
+  context?: CameraContext;
+  /** Required for every context except "story" (which posts to Story itself). */
+  onCapture?: (media: ModeCapture) => void | Promise<void>;
+  onClose?: () => void;
+}) {
+  const cfg = CONTEXTS[context];
+  const isStory = context === "story";
+  const genesisOn = GENESIS_UI_ENABLED && cfg.genesis !== "off";
+  const libRef = useRef<HTMLInputElement>(null);
+  const libraryShot = useRef(false);
+  const [note, setNote] = useState<string | null>(null);
   const { user } = useAuth();
-  const { pop, setTab } = useAppNav();
+  const { pop: popNav, setTab } = useAppNav();
+  const pop = onClose ?? popNav;
   const { show } = useModal();
   const preview = bootPreview();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -148,8 +218,8 @@ export function StoryCamera() {
   const chunksRef = useRef<Blob[]>([]);
   const holdRef = useRef<number | null>(null);
   const recordingRef = useRef(false);
-  const [facing, setFacing] = useState<"user" | "environment">("environment");
-  const [mode, setMode] = useState<CamMode>(preview === "camera-video" ? "video" : "photo");
+  const [facing, setFacing] = useState<"user" | "environment">(cfg.facing);
+  const [mode, setMode] = useState<CamMode>(preview === "camera-video" && cfg.video ? "video" : "photo");
   const [flash, setFlash] = useState(false);
   const [burst, setBurst] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -381,7 +451,7 @@ export function StoryCamera() {
   // Genesis reads every capture on the phone: the photo (or the clip's opening frame) goes
   // through Fashion Sense Scan in this page; nothing is fetched or uploaded.
   useEffect(() => {
-    if (!GENESIS_UI_ENABLED || !draft) {
+    if (!genesisOn || !draft) {
       setReading(null);
       return;
     }
@@ -392,7 +462,7 @@ export function StoryCamera() {
     const started = performance.now();
     void (async () => {
       const still = draft.type === "video" ? await videoFrame(url).catch(() => "") : url;
-      const comment = await genesisComment(still);
+      const comment = cfg.genesis === "scan" ? await genesisScanComment(still) : await genesisComment(still);
       // Let her "think" for a beat so the read lands as a reaction, not a flash.
       const wait = Math.max(0, 650 - (performance.now() - started));
       await new Promise((resolve) => window.setTimeout(resolve, wait));
@@ -401,7 +471,7 @@ export function StoryCamera() {
     return () => {
       gone = true;
     };
-  }, [draft]);
+  }, [draft, genesisOn, cfg.genesis]);
 
   function stopHold() {
     if (holdRef.current != null) {
@@ -719,6 +789,12 @@ export function StoryCamera() {
       startRecord();
       return;
     }
+    if (!cfg.video) {
+      holdRef.current = window.setTimeout(() => {
+        holdRef.current = null;
+      }, 60_000);
+      return;
+    }
     holdRef.current = window.setTimeout(() => {
       holdRef.current = null;
       startRecord();
@@ -782,7 +858,8 @@ export function StoryCamera() {
     const next: RollItem[] = [];
     for (const file of Array.from(list)) {
       const type = file.type.startsWith("video") ? "video" : "image";
-      const url = type === "video" ? await fileToDataUrl(file) : await compressImage(file);
+      // Clips stay a local blob: URL (no whole-file base64 copy in memory); publish() stores the Blob.
+      const url = type === "video" ? URL.createObjectURL(file) : await compressImage(file);
       next.push({ id: `${file.name}-${file.size}-${next.length}`, url, type });
     }
     setRoll((items) => [...next, ...items]);
@@ -802,6 +879,39 @@ export function StoryCamera() {
     const node = previewVideo.current;
     if (!node || trim.end <= trim.start) return;
     if (node.currentTime >= trim.end) node.currentTime = trim.start;
+  }
+
+  /** Non-Story contexts: hand the shot back to the feature that opened the camera. */
+  async function finish() {
+    if (!draft || !onCapture) return;
+    setBusy(true);
+    try {
+      const source = libraryShot.current ? "library" : "camera";
+      if (draft.type === "video") {
+        const blob = await fetch(draft.url).then((res) => res.blob());
+        await onCapture({ type: "video", blob, source });
+      } else {
+        const shot = await shrinkStill(draft.url, cfg.max, cfg.quality, cfg.square === true);
+        await onCapture({ type: "image", ...shot, source });
+      }
+    } catch {
+      setNote("Couldn't use that shot. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onLibrary(file: File | undefined) {
+    if (!file) return;
+    const isImage = file.type.startsWith("image/");
+    const isVideo = file.type.startsWith("video/");
+    if (!isImage && !(isVideo && cfg.video)) {
+      // e.g. a PDF for ID verification: straight back to the feature, untouched.
+      if (onCapture) await onCapture({ type: "file", file, source: "library" });
+      return;
+    }
+    libraryShot.current = true;
+    setDraft({ url: isVideo ? URL.createObjectURL(file) : await compressImage(file, 1600, 0.9), type: isVideo ? "video" : "image" });
   }
 
   async function publish() {
@@ -833,10 +943,17 @@ export function StoryCamera() {
     }
   }
 
-  return (
+  useEffect(() => {
+    if (!draft) libraryShot.current = false;
+    setNote(null);
+  }, [draft]);
+
+  const camera = (
     <div
-      className="story-cam"
-      data-screen="story-camera"
+      className={isStory ? "story-cam" : "story-cam is-context"}
+      data-screen={isStory ? "story-camera" : `camera-${context}`}
+      data-cam-context={context}
+      data-cam-guide={cfg.guide}
       data-cam-mode={mode}
       data-cam-phase={draft ? "preview" : "live"}
       data-review={draft?.type === "video" ? "playback" : draft ? "photo" : "off"}
@@ -977,11 +1094,13 @@ export function StoryCamera() {
             </button>
           )}
         </div>
-        <p className="story-cam-brand">Story</p>
+        <p className="story-cam-brand">{cfg.title}</p>
         <span className="story-cam-top-slot" aria-hidden />
       </header>
 
-      {GENESIS_UI_ENABLED && (
+      {cfg.guide !== "none" && !draft && <div className="cam-guide" data-guide={cfg.guide} aria-hidden="true" />}
+
+      {genesisOn && (
         <GenesisCorner
           state={genesisState(draft, reading, developing)}
           comment={reading?.comment ?? null}
@@ -1017,7 +1136,7 @@ export function StoryCamera() {
         </div>
       )}
 
-      {draft?.type === "video" && duration > 0 && (
+      {isStory && draft?.type === "video" && duration > 0 && (
         <div className="story-cam-trim">
           <label>
             In
@@ -1076,19 +1195,30 @@ export function StoryCamera() {
         </div>
       )}
 
+      {note && (
+        <p className="cam-note" role="status">
+          {note}
+        </p>
+      )}
       <footer className="story-cam-dock">
         {draft ? (
           <div className="story-cam-publish">
             <button type="button" onClick={() => setDraft(null)}>
               Retake
             </button>
-            <button type="button" className="is-gold" disabled={busy} onClick={() => void publish()}>
-              {busy ? "Publishing" : "Post"}
-            </button>
+            {isStory ? (
+              <button type="button" className="is-gold" disabled={busy} onClick={() => void publish()}>
+                {busy ? "Publishing" : "Post"}
+              </button>
+            ) : (
+              <button type="button" className="is-gold" disabled={busy} onClick={() => void finish()}>
+                {busy ? "One sec" : cfg.acceptLabel}
+              </button>
+            )}
           </div>
         ) : (
           <>
-            <div className="story-cam-modes" role="tablist" aria-label="Capture mode">
+            <div className="story-cam-modes" role="tablist" aria-label="Capture mode" hidden={!cfg.video}>
               <button
                 type="button"
                 role="tab"
@@ -1109,7 +1239,12 @@ export function StoryCamera() {
               </button>
             </div>
             <div className="story-cam-controls">
-              <button type="button" className="story-cam-roll" aria-label="Camera roll" onClick={openRoll}>
+              <button
+                type="button"
+                className="story-cam-roll"
+                aria-label={isStory ? "Camera roll" : "Choose from library"}
+                onClick={() => (isStory ? openRoll() : libRef.current?.click())}
+              >
                 <ImageIcon strokeWidth={1.4} />
               </button>
               <button
@@ -1236,8 +1371,48 @@ export function StoryCamera() {
           e.target.value = "";
         }}
       />
+      {!isStory && (
+        <input
+          ref={libRef}
+          type="file"
+          accept={cfg.accept}
+          className="sr-only"
+          data-cam-library=""
+          onChange={(e) => {
+            void onLibrary(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      )}
     </div>
   );
+
+  // Story owns its screen; every other context floats over the feature that opened it.
+  if (isStory || typeof document === "undefined") return camera;
+  return createPortal(camera, document.body);
+}
+
+/** Canvas-only resize (optionally centre-square) of a local image into a JPEG data URL. */
+async function shrinkStill(url: string, max: number, quality: number, square: boolean) {
+  const img = new Image();
+  img.decoding = "async";
+  img.src = url;
+  await img.decode();
+  const sw = img.naturalWidth;
+  const sh = img.naturalHeight;
+  const side = Math.min(sw, sh);
+  const cropW = square ? side : sw;
+  const cropH = square ? side : sh;
+  const scale = Math.min(1, max / Math.max(cropW, cropH));
+  const width = Math.max(1, Math.round(cropW * scale));
+  const height = Math.max(1, Math.round(cropH * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("no canvas");
+  ctx.drawImage(img, (sw - cropW) / 2, (sh - cropH) / 2, cropW, cropH, 0, 0, width, height);
+  return { dataUrl: canvas.toDataURL("image/jpeg", quality), width, height };
 }
 
 async function applyTorch(stream: MediaStream, on: boolean) {

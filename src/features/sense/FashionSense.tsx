@@ -12,6 +12,7 @@ import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { GenesisChips, GenesisGuessHeader } from "@/components/GenesisGuess";
+import { ModeCamera } from "@/features/create/StoryCamera";
 import { fallbackColors, scanImageColors, type ScanColor } from "@/lib/color-scan";
 import { GENESIS_LOCKUP, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
 import { colorName } from "@/lib/genesis/palette";
@@ -48,9 +49,8 @@ export function FashionSense() {
   const { user } = useAuth();
   const { pop } = useAppNav();
   const { show } = useModal();
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  // `live` = the shared MODE camera (scan context) is open over this screen.
   const [live, setLive] = useState(false);
   const [frame, setFrame] = useState<string | null>(null);
   const [hexes, setHexes] = useState<ScanColor[]>([]);
@@ -60,10 +60,6 @@ export function FashionSense() {
   const [busy, setBusy] = useState(false);
   const [phase, setPhase] = useState<"success" | "speaking" | null>(null);
   const genesisOverride = useGenesisQueryOverride();
-
-  useEffect(() => {
-    return () => stopLive();
-  }, []);
 
   // Genesis presence: bloom on a fresh reading, then settle into speaking.
   useEffect(() => {
@@ -80,41 +76,9 @@ export function FashionSense() {
     genesisOverride ??
     (busy ? "thinking" : live ? "listening" : phase === "success" ? "success" : phase === "speaking" ? "speaking" : "idle");
 
-  function stopLive() {
-    streamRef.current?.getTracks().forEach((t) => t.stop());
-    streamRef.current = null;
-    setLive(false);
-  }
-
-  async function startLive() {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 } },
-        audio: false,
-      });
-      streamRef.current = stream;
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        await videoRef.current.play().catch(() => undefined);
-      }
-      setLive(true);
-      setFrame(null);
-      setStatus("Hold a garment in frame");
-    } catch {
-      fileRef.current?.click();
-    }
-  }
-
-  async function snapLive() {
-    const video = videoRef.current;
-    if (!video || !video.videoWidth) return;
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    canvas.getContext("2d")?.drawImage(video, 0, 0);
-    const url = canvas.toDataURL("image/jpeg", 0.86);
-    stopLive();
-    await analyzeUrl(url);
+  function startLive() {
+    setLive(true);
+    setStatus("Hold a garment in frame");
   }
 
   async function onFile(file: File) {
@@ -255,9 +219,7 @@ export function FashionSense() {
         <span className="sense-corner is-tr" />
         <span className="sense-corner is-bl" />
         <span className="sense-corner is-br" />
-        {live ? (
-          <video ref={videoRef} className="sense-frame" playsInline muted autoPlay />
-        ) : frame ? (
+        {frame ? (
           <img src={frame} alt="" className="sense-frame" />
         ) : (
           GENESIS_UI_ENABLED ? (
@@ -322,7 +284,7 @@ export function FashionSense() {
       <div className="sense-actions">
         {!live && !frame && (
           <>
-            <Button className="flex-1" onClick={() => void startLive()}>
+            <Button className="flex-1" onClick={startLive}>
               Open camera
             </Button>
             <Button className="flex-1" variant="outline" onClick={() => fileRef.current?.click()}>
@@ -330,14 +292,9 @@ export function FashionSense() {
             </Button>
           </>
         )}
-        {live && (
-          <Button className="flex-1" onClick={() => void snapLive()}>
-            Capture
-          </Button>
-        )}
         {frame && !live && (
           <>
-            <Button className="flex-1" variant="outline" onClick={() => void startLive()}>
+            <Button className="flex-1" variant="outline" onClick={startLive}>
               Reshoot
             </Button>
             <Button className="flex-1" onClick={() => void fileToCloset()}>
@@ -381,13 +338,23 @@ export function FashionSense() {
         ref={fileRef}
         type="file"
         accept="image/*"
-        capture="environment"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           if (file) void onFile(file);
+          e.target.value = "";
         }}
       />
+      {live && (
+        <ModeCamera
+          context="scan"
+          onClose={() => setLive(false)}
+          onCapture={async (shot) => {
+            setLive(false);
+            if (shot.type === "image") await analyzeUrl(shot.dataUrl);
+          }}
+        />
+      )}
     </div>
   );
 }
