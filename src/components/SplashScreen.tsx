@@ -5,6 +5,7 @@ import { splashHaptic } from "@/lib/haptics";
 import { fadeSplashHum, playLensEnter, resetSplashHum, splashCuePhase, startSplashHum, warmLensEnter, warmSplashAudio } from "@/lib/splash-audio";
 import { mountGlass, type GlassField } from "@/components/splash-glass";
 import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
+import { driveWaterSwish, haltWaterSwish, releaseWaterSwish, resetWaterSwish, warmWaterSwish } from "@/lib/water-swish";
 
 declare global {
   interface Window {
@@ -305,6 +306,8 @@ export function SplashScreen({
     const trail = new Float32Array(24);
     let rippleAmp = 0;
     let pointerOn = 0;
+    let dragSpeed = 0; // Pass 53: px/ms, drives the water swish while a finger drags
+    resetWaterSwish();
     let px = 0;
     let py = 0;
     const gyro = { x: 0, y: 0 };
@@ -341,6 +344,7 @@ export function SplashScreen({
     const beginPortal = () => { // Pass 49: hold the centre (or swipe up) -> sucked into the sphere, then dark into the login
       if (entered || triggered) return;
       triggered = true; holding = false;
+      haltWaterSwish(); // Pass 53: the drag swish stops when the enter starts
       if (reduced) { startIris(); return; }
       // Pass 52: approved enter E2 "lens" replaces the Pass 49 suck-in. Sound + hum fade + hand-off start now;
       // the login mounts under the splash while the camera moves into the lens.
@@ -360,6 +364,7 @@ export function SplashScreen({
       if (entered) return;
       entered = true;
       holding = false;
+      haltWaterSwish();
       frame.dataset.phase = "portal";
       shockStart = sim;
       try {
@@ -530,6 +535,7 @@ export function SplashScreen({
       rippleAmp = Math.max(rippleAmp, clamp(speed, 0, 1));
       updateHeats(point.x, point.y);
       if (!pointer.down || entered) return;
+      if (lensAt < 0 && !triggered) dragSpeed = dragSpeed * 0.4 + speed * 0.6; // Pass 53: swish follows the finger
       pointer.moved = Math.max(pointer.moved, Math.hypot(point.x - pointer.startX, point.y - pointer.startY));
       if (pointer.moved > 16) holding = false;
       if (pointer.zone === "ring" && pointer.ring >= 0) {
@@ -563,6 +569,8 @@ export function SplashScreen({
       const dt = sim - pointer.startSim;
       pointer.down = false;
       holding = false;
+      dragSpeed = 0;
+      releaseWaterSwish(); // Pass 53: 150 ms fade on release
       const swipe = dy > 74 && Math.abs(dx) < 90 && dt < 700 && !pointer.spun;
       if (swipe) {
         beginPortal();
@@ -609,6 +617,11 @@ export function SplashScreen({
         charge = Math.max(0, charge - dt / 160);
       }
 
+      if (pointer.down && !entered && !triggered && lensAt < 0) {
+        // Pass 53: no move events while the finger is still, so the speed decays to silence here.
+        dragSpeed *= Math.pow(0.8, dt / 16);
+        driveWaterSwish(dragSpeed, pointer.u);
+      }
       for (let i = 2; i < 24; i += 3) trail[i] *= Math.pow(0.9, dt / 16);
       rippleAmp *= Math.pow(0.9, dt / 16);
       if (!pointer.down) pointerOn *= Math.pow(0.96, dt / 16);
@@ -631,7 +644,7 @@ export function SplashScreen({
       tiltS.y += (clamp(srcY, -0.8, 0.8) - tiltS.y) * Math.min(1, dt / 220);
       px += (tiltS.x * 0.6 - px) * Math.min(1, dt / 80);
       py += (tiltS.y * 0.6 - py) * Math.min(1, dt / 80);
-      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmLensEnter(); glass.warm?.(); } catch { /* ignore */ } }
+      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmWaterSwish(); warmLensEnter(); glass.warm?.(); } catch { /* ignore */ } }
       // Pass 49: suck-in timeline (real time): dolly zoom accelerates into the sphere, radial stretch peaks mid-way, fades to dark
       const su = suckAt > 0 ? clamp((performance.now() - suckAt) / (SUCK_MS * XS), 0, 1) : 0;
       const suE = Math.pow(su, 1.9);
@@ -976,6 +989,7 @@ export function SplashScreen({
     const onVis = () => {
       if (!alive || paused) return;
       window.cancelAnimationFrame(raf);
+      if (document.hidden) releaseWaterSwish();
       if (!document.hidden) {
         lastNow = 0;
         raf = window.requestAnimationFrame(loop);
@@ -1093,6 +1107,7 @@ export function SplashScreen({
       window.removeEventListener("deviceorientation", onTilt);
       if (window.__splash === api) delete window.__splash;
       glass.dispose();
+      haltWaterSwish();
       resetSplashHum();
     };
   }, [lab]);
