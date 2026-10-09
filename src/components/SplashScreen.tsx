@@ -66,7 +66,7 @@ const TAU = Math.PI * 2;
 const RING_EXTENT = 1.02;
 const RING_BREATHE = 1.024;
 const RING_SWAY = 11;
-const RING_MARGIN = 16;
+const RING_MARGIN = 19; // Rings even: was 16; the evenly spaced outer ring reaches its full radius at every angle, so 3 px more keeps >= 22 px on 440 pt
 
 type Spring1 = { x: number; v: number };
 /** damped spring toward target (semi-implicit Euler, sub-stepped so long frames stay stable) */
@@ -263,7 +263,13 @@ function safeSplash(moment: "lock" | "enter") {
 }
 
 // Pass 44: arcs traced from the reference (fbeb3830) in reference pixels; sphere centre (306,348), medallion = 530.6 px
-const REF_ARCS: { cx: number; cy: number; r: number; a0: number; a1: number; nodes: number[][] }[] = [{"cx": 305.04727775037026, "cy": 342.82907112784386, "r": 248.36970584844627, "a0": 179.71420477588646, "a1": 322.7048560428182, "nodes": [[424.4140625, 123.1640625, 1], [502.109375, 192.734375, 1], [166.953125, 136.875, 0]]}, {"cx": 323.6447489989562, "cy": 356.0797536377617, "r": 224.08227191493668, "a0": 354.775183073811, "a1": 64.7740641926868, "nodes": [[509.3359375, 478.203125, 1], [545.1953125, 350.5859375, 0]]}, {"cx": 297.8751857642143, "cy": 365.9435392221504, "r": 231.09701923230776, "a0": 85.33285173950239, "a1": 163.29126581146298, "nodes": [[78.49609375, 431.796875, 1], [316.85546875, 590.0, 0], [316.85546875, 598.4375, 0]]}];
+// Rings even: the three traced arcs had their own centres (up to 20 px off) and radii 224/231/248, so on screen
+// they all sat within ~15 px of each other (solid tracks ~241/248/251 from the sphere centre). Now they share the
+// sphere centre and are evenly spaced: each ring is a band (dotted track r-9 .. solid track r) and every gap -
+// glass edge (171 = 166 x 1.03 shader rim) -> inner ring, and ring -> ring - is 18 ref px. Outer extent (node glow)
+// stays <= 1.007 medallion half-widths, so the build-28 on-screen fit is unchanged. Spans/nodes keep their angles.
+const REF_ARCS: { cx: number; cy: number; r: number; a0: number; a1: number; nodes: number[][] }[] = [{"cx": 306, "cy": 348, "r": 252, "a0": 179.714, "a1": 322.705, "nodes": [[427.1, 125.15, 1], [505.95, 195.71, 1], [165.88, 139.03, 0]]}, {"cx": 306, "cy": 348, "r": 198, "a0": 354.775, "a1": 64.774, "nodes": [[469.9, 455.79, 1], [501.48, 343.15, 0]]}, {"cx": 306, "cy": 348, "r": 225, "a0": 85.333, "a1": 163.291, "nodes": [[92.46, 412.1, 1], [324.47, 565.98, 0], [324.48, 574.42, 0]]}];
+const RING_R = REF_ARCS.map((a) => a.r - 4.5); // hit test: middle of each ring band
 function RingGraphic({ radius }: { radius: number; ticks?: boolean; numerals?: boolean }) {
   const id = radius === 97 ? 0 : radius === 91 ? 1 : 2;
   const A = REF_ARCS[id];
@@ -521,7 +527,7 @@ export function SplashScreen({
       // Bubble poke: the hold-to-enter core is the inner 45% of the glass (sphere radius = 0.6258 half), so a long
       // poke on the rest of the bubble dents it without entering (was half * 0.42 = 67% of the glass).
       if (dist < half * 0.62) return { zone: "sphere" as const, ring: -1, cx, cy, dist, core: dist < half * 0.6258 * 0.45 };
-      const radii = [half * (248.4 / 265.3), half * (224.1 / 265.3), half * (231.1 / 265.3)];
+      const radii = [half * (RING_R[0] / 265.3), half * (RING_R[1] / 265.3), half * (RING_R[2] / 265.3)];
       let best = -1;
       let bestGap = 22;
       radii.forEach((radius, index) => {
