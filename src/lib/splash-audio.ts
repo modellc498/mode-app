@@ -29,8 +29,9 @@ export function splashOutput(context: AudioContext): AudioNode {
     guard.threshold.value = GUARD_THRESHOLD_DB;
     guard.knee.value = 0;
     guard.ratio.value = GUARD_RATIO;
-    guard.attack.value = 0.002;
-    guard.release.value = 0.15;
+    // Smooth timing: a 2 ms attack on low notes rides the gain inside one cycle (audible grit) when it acts.
+    guard.attack.value = 0.005;
+    guard.release.value = 0.25;
     const trim = context.createGain();
     trim.gain.value = GUARD_TRIM;
     gain.connect(guard);
@@ -59,7 +60,13 @@ function audioContext() {
         /* older WebKit */
       }
     }
-    ctx = new Ctx();
+    // Fidelity: run at 48 kHz, the iPhone's hardware rate and the rate of every splash file (48 kHz/24-bit),
+    // so nothing is resampled on decode or on output. Older WebKit ignores or rejects the option.
+    try {
+      ctx = new Ctx({ sampleRate: 48000, latencyHint: "interactive" });
+    } catch {
+      ctx = new Ctx();
+    }
     armUnlock(ctx);
   }
   return ctx;
@@ -117,8 +124,9 @@ export function splashCuePhase() {
 
 /**
  * Pass 51: the approved splash ambience, "G2 heartbeat mid" (a soft galaxy hum centred ~200 Hz with a
- * slow 44 BPM lub-dub inside it). /splash-hum.wav is a 30 s seamless loop (48 kHz/16-bit, made from the
- * 96 kHz master). It plays through an AudioBufferSourceNode with loop=true, so the loop is gapless.
+ * slow 44 BPM lub-dub inside it). /splash-hum.wav is a 30 s seamless loop, 48 kHz/24-bit TPDF, rendered
+ * straight from the 96 kHz generator at -14 LUFS and decimated with a long Kaiser FIR (the old file was
+ * 16-bit at -28 LUFS, then raised 14 dB, which raised its quantization hiss too). It plays through an AudioBufferSourceNode with loop=true, so the loop is gapless.
  * Build 27: the file is -14 LUFS / -2.2 dBTP (gain only from the -28 LUFS approved loop, same tone) and
  * plays at full level. 2.5 s fade-in, and fadeSplashHum() fades it out and stops it when he enters.
  */
@@ -208,7 +216,8 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
 
 /**
  * Pass 52: the approved lens enter sound. /splash-lens-enter.wav is the master trimmed to start exactly at the
- * enter (master 1.2 s -> 0). Build 27: the file is -15 LUFS / -1.9 dBTP (gain only), 1 dB under the hum.
+ * enter (master 1.2 s -> 0). Build 27: the file is -15 LUFS / -1.9 dBTP, 48 kHz/24-bit from the 24-bit master
+ * (no 16-bit step), 1 dB under the hum.
  * Played at LENS_LEVEL 1.0 through the splash bus.
  */
 const LENS_LEVEL = 1.0;

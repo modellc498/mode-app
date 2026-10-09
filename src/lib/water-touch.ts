@@ -1,9 +1,12 @@
 /**
  * Pass 50: water touch for the splash's cosmic water.
  *
- * Sound: /splash-water.wav is a sprite of 4 synthesized drops (soft plop + slosh tail, 0.75 s each).
- * Each touch picks a different drop, detunes it slightly (±80 cents), pans it toward the touch and
- * varies the brightness, so repeated taps never sound identical.
+ * Sound: /splash-water.wav is a sprite of 4 synthesized drops, 1.6 s each: W3 "abyss", the deepest cosmic
+ * water (a heavy ~110->165 Hz drop into a vast body, three spreading sub ripples, a dark shimmer tail;
+ * ~-15 LUFS per drop, under -1 dBTP with no limiter, rendered at 192 kHz and decimated to 48 kHz/24-bit TPDF,
+ * nothing above ~4 kHz). The four drops are already detuned against each other in the render, so playback
+ * stays at rate 1.0: a non-unity playbackRate makes the browser resample with linear interpolation.
+ * Each touch picks a different drop (never the same twice in a row) and pans it toward the touch.
  * Rapid taps: at most one drop per 45 ms, four voices at once (the oldest is faded out), and the
  * level steps down while taps are dense, so a flurry stays soft instead of stacking.
  *
@@ -14,7 +17,7 @@ import { loadControls } from "@/lib/controls";
 import { splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
 const SPRITE = "/splash-water.wav";
-const SEGMENT = 0.75;
+const SEGMENT = 1.6;
 const COUNT = 4;
 const MIN_GAP = 0.045;
 const MAX_VOICES = 4;
@@ -99,15 +102,9 @@ export function playWaterTouch(x = 0.5, strength = 1) {
       }
     }
 
-    const rate = Math.pow(2, (Math.random() * 160 - 80) / 1200);
     const level = TAP_LEVEL * Math.max(0.2, Math.min(1, strength)) / (1 + 0.45 * density) * (0.85 + Math.random() * 0.15);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
-    src.playbackRate.value = rate;
-    const tone = ctx.createBiquadFilter();
-    tone.type = "lowpass";
-    tone.frequency.value = 5200 + Math.random() * 4800;
-    tone.Q.value = 0.3;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(level, now);
     let tail: AudioNode = gain;
@@ -117,10 +114,9 @@ export function playWaterTouch(x = 0.5, strength = 1) {
       gain.connect(panner);
       tail = panner;
     }
-    src.connect(tone);
-    tone.connect(gain);
+    src.connect(gain);
     tail.connect(splashOutput(ctx));
-    const dur = SEGMENT / rate;
+    const dur = SEGMENT;
     src.start(now, variant * SEGMENT, SEGMENT - 0.005);
     voices.push({ src, gain, end: now + dur });
     src.onended = () => {

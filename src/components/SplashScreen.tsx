@@ -6,7 +6,7 @@ import { fadeSplashHum, playLensEnter, resetSplashHum, splashCuePhase, startSpla
 import { mountGlass, type GlassField } from "@/components/splash-glass";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
 import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
-import { driveWaterSwish, haltWaterSwish, releaseWaterSwish, resetWaterSwish, warmWaterSwish } from "@/lib/water-swish";
+import { driveWaterSwish, haltWaterSwish, releaseWaterSwish, resetWaterSwish, stopWaterSwish, warmWaterSwish } from "@/lib/water-swish";
 
 declare global {
   interface Window {
@@ -1004,7 +1004,7 @@ export function SplashScreen({
     const onVis = () => {
       if (!alive || paused) return;
       window.cancelAnimationFrame(raf);
-      if (document.hidden) releaseWaterSwish();
+      if (document.hidden) stopWaterSwish(); // quick stop, no ring-out tail in the background
       if (!document.hidden) {
         lastNow = 0;
         raf = window.requestAnimationFrame(loop);
