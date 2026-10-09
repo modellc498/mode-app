@@ -6,7 +6,7 @@ import { cancelEnterSound, commitEnterSound, fadeSplashHum, resetSplashHum, spla
 import { mountGlass, type GlassField, type SingularityInput } from "@/components/splash-glass";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
 import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
-import { haltPokeSound, pokeDrag, pokeRelease, pokeTouch, warmPokeSound } from "@/lib/bubble-poke-sound";
+import { haltPokeSound, pokeDrag, pokeMove, pokeRelease, pokeTouch, warmPokeSound } from "@/lib/bubble-poke-sound";
 import { driveWaterSwish, haltWaterSwish, releaseWaterSwish, resetWaterSwish, stopWaterSwish, warmWaterSwish } from "@/lib/water-swish";
 
 declare global {
@@ -684,7 +684,7 @@ export function SplashScreen({
         swish.y = point.y;
         swish.t = tn;
       }
-      if (poke.down) { const sp = spherePoint(point.x, point.y); if (sp) { poke.tx = sp.nx; poke.ty = sp.ny; } }
+      if (poke.down) { const sp = spherePoint(point.x, point.y); if (sp) { poke.tx = sp.nx; poke.ty = sp.ny; } try { pokeMove(point.x, point.y); } catch { /* sound never throws */ } }
       pointer.moved = Math.max(pointer.moved, Math.hypot(point.x - pointer.startX, point.y - pointer.startY));
       if (pointer.moved > 16) holding = false;
       if (pointer.zone === "ring" && pointer.ring >= 0) {
@@ -779,10 +779,11 @@ export function SplashScreen({
         pokeVec[0] = poke.px.x; pokeVec[1] = poke.py.x; pokeVec[2] = poke.d.x; pokeVec[3] = poke.w.x;
       }
       if (pointer.down && !entered && !triggered && lensAt < 0) {
+        // Build 29: a finger on the bubble is the RB1 rub (bubble-poke-sound), not the W2 water swish.
         // Pass 53: no move events while the finger is still, so the level decays to silence here
         // (held for 50 ms between move events, then gone within ~150 ms).
         const idle = performance.now() - swish.t;
-        driveWaterSwish(idle < 50 ? dragSpeed : dragSpeed * Math.exp(-(idle - 50) / 45), pointer.u);
+        driveWaterSwish(poke.down ? 0 : idle < 50 ? dragSpeed : dragSpeed * Math.exp(-(idle - 50) / 45), pointer.u);
       }
       for (let i = 2; i < 24; i += 3) trail[i] *= Math.pow(0.9, dt / 16);
       rippleAmp *= Math.pow(0.9, dt / 16);
