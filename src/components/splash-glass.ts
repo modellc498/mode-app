@@ -32,6 +32,9 @@ export type GlassInput = {
   bgScale?: number;
   /** Build 29: SG3 singularity hold-to-enter (lengths in glass radii). Omit when idle. */
   sg?: SingularityInput;
+  /** Wind32: GH5-B wind envelope (0..1, already scaled by the wind strength) at four points from the upwind to the
+   *  downwind edge of the screen (0.4 s apart end to end, centred on the playback position), so each surge sweeps across. Omit = still water. */
+  wind?: [number, number, number, number];
 };
 
 /**
@@ -348,15 +351,27 @@ function d2Particles() {
 }
 
 const RIPPLE_MAX = 10;
+/** Wind32: wind direction in screen space (height units, y up): from the upper left toward the lower right. */
+const WIND_DIR = [0.8192, -0.5736] as const;
+/** Wind32: peak refraction offset of the wind wavelets (uv of the screen height; touch ripples peak at 0.012). */
+const WIND_AMP = 0.0055;
+const WIND_ENC = 100.0; // Wind32: wind field offset encoding (uv * 100 around 0.5 in RGBA8)
 const POST_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv; out vec4 frag;
 uniform sampler2D uTex; uniform vec2 uRes; uniform vec3 uRip[${RIPPLE_MAX}]; uniform sampler2D uShard; uniform float uShardOn; uniform vec3 uLensP;
+uniform sampler2D uWind; uniform float uWindOn;
 const float LIFE = 1.7;
 void main(){
   float asp = uRes.x / uRes.y;
   vec2 off = vec2(0.0);
   float crest = 0.0;
+  float sheen = 0.0;
+  if (uWindOn > 0.5) { // Wind32: the half-res wind field (refraction offset + wavelet sheen), under the touch ripples
+    vec4 wf = texture(uWind, vUv);
+    off = (wf.rg - 0.5) * (1.0 / ${WIND_ENC.toFixed(1)});
+    sheen = wf.b;
+  }
   for (int i = 0; i < ${RIPPLE_MAX}; i++) {
     float age = uRip[i].z;
     if (age < 0.0 || age > LIFE) continue;
@@ -385,7 +400,52 @@ void main(){
     col = col * (1.0 - sh.a) + sh.rgb;
   }
   col += vec3(0.85, 0.9, 1.0) * pow(clamp(crest, 0.0, 1.0), 2.0) * 0.09;
+  col += vec3(0.72, 0.82, 1.0) * sheen * (0.09 + 0.35 * col); // faint cool glint on the wavelet faces (lit by what is under them)
   frag = vec4(col, 1.0);
+}
+`;
+
+/**
+ * Wind32: wind gusts across the water, driven by the GH5-B wind envelope (splash-wind.ts). Rendered at half resolution
+ * into an RGBA8 field (rg = refraction offset in uv, b = sheen) that the ripple pass samples once.
+ * - Fine wavelets: two octaves of the tileable curl-noise texture (its rg channels are the gradient of a smooth
+ *   potential), squeezed along the wind so the crests lie across it (about 2.5:1), both drifting downwind at
+ *   different speeds so the pattern evolves instead of sliding.
+ * - Cat's paws: a large soft noise mask travelling downwind faster than the wavelets; ripples are strong inside a
+ *   patch and faint between patches.
+ * - Intensity = envelope, 0.2 s early at the upwind edge and 0.2 s late at the downwind edge (the gust sweeps across).
+ * - The glass sphere stays still: the field fades to zero just outside the lens rim.
+ * Cost: 3 noise fetches per half-res pixel.
+ */
+const WIND_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv; out vec4 frag;
+uniform sampler2D uNz; uniform vec2 uRes; uniform vec4 uWE; uniform vec2 uWD; uniform vec2 uWS;
+uniform vec4 uWO; uniform vec2 uWM; uniform vec3 uLensP; uniform float uWAmp;
+void main(){
+  float asp = uRes.x / uRes.y;
+  vec2 p = vec2(vUv.x * asp, vUv.y);
+  vec2 d = uWD, n = vec2(-uWD.y, uWD.x);
+  float a = dot(p, d), c = dot(p, n);
+  float s = clamp((a - uWS.x) * uWS.y, 0.0, 1.0) * 3.0;
+  float e = s < 1.0 ? mix(uWE.x, uWE.y, s) : s < 2.0 ? mix(uWE.y, uWE.z, s - 1.0) : mix(uWE.z, uWE.w, s - 2.0);
+  float m = texture(uNz, vec2(a * 0.42, c * 0.62) + uWM).a;
+  m = smoothstep(0.48, 0.70, m);
+  vec4 t1 = texture(uNz, vec2(a * 4.2, c * 2.5) + uWO.xy);
+  vec4 t2 = texture(uNz, vec2(a * 9.0, c * 6.0) + uWO.zw);
+  // gradient of the potential in texture space (r = d/dy, g = -d/dx), mapped back to screen space (chain rule)
+  vec2 g1 = vec2(-(t1.g - 0.5), t1.r - 0.5) * vec2(4.2, 2.5);
+  vec2 g2 = vec2(-(t2.g - 0.5), t2.r - 0.5) * vec2(9.0, 6.0);
+  vec2 g = g1 * 0.9 + g2 * 0.36; // ~1 at the 95th percentile -> peak offset ~WIND_AMP in a gust patch at full surge
+  vec2 G = d * g.x + n * g.y;
+  float lr = max(uLensP.z, 1.0);
+  float rl = length(vUv * uRes - uLensP.xy) / lr;
+  float calm = uLensP.z > 1.0 ? smoothstep(1.12, 1.6, rl) : 1.0;
+  float amp = e * (0.1 + 0.9 * m) * calm;
+  vec2 off = G * amp * uWAmp / vec2(asp, 1.0);
+  float lit = max(0.0, dot(G, normalize(vec2(-0.45, 0.89))));
+  float sh = clamp(pow(lit, 1.5) * amp * 1.4, 0.0, 1.0);
+  frag = vec4(clamp(0.5 + off * ${WIND_ENC.toFixed(1)}, 0.0, 1.0), sh, 1.0);
 }
 `;
 
@@ -639,6 +699,7 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
   const dustP = program(gl, DUST_VERT, DUST_FRAG);
   const partP = program(gl, PART_VERT, PART_FRAG);
   const sgP = program(gl, FS_VERT, SG_FRAG);
+  const windP = program(gl, FS_VERT, WIND_FRAG); // Wind32: optional; no program -> still water as before
   const gxOk = Boolean(nebP && dustP && partP);
 
   const tri = gl.createBuffer();
@@ -753,6 +814,8 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
   const shardTex = makeTex(); gl.bindTexture(gl.TEXTURE_2D, shardTex); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
   const rippled = makeTarget();
   const nebHalf = makeTarget(); // D2 low band (half resolution)
+  const windT = makeTarget(); // Wind32: half-res wind field
+  sizeTarget(windT, 1, 1); // complete from the start (the ripple pass binds it even when the wind is off)
   const composed = makeTarget(); // SG3: the finished frame, warped by the singularity pass
   const fgTex = makeTex(); gl.bindTexture(gl.TEXTURE_2D, fgTex); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
   let galAt = -1, galW = 0, galH = 0; // D2: the galaxy updates at ~30 fps (ripples, poke and the enter stay at 60)
@@ -768,6 +831,8 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
   const NU = nebP ? { neb: L(nebP, "uNeb"), nz: L(nebP, "uNz"), res: L(nebP, "uRes"), texA: L(nebP, "uTexAspect"), time: L(nebP, "uTime"), par: L(nebP, "uParallax"), nw: L(nebP, "uNW"), vp: L(nebP, "uVP") } : null;
   const DU = dustP ? { res: L(dustP, "uRes"), q: L(dustP, "uQ"), cell: L(dustP, "uCell"), dust: L(dustP, "uDust"), f: L(dustP, "uF"), tint: L(dustP, "uTint") } : null;
   const PU = partP ? { res: L(partP, "uRes"), vp: L(partP, "uVP"), time: L(partP, "uTime"), fade: L(partP, "uFade") } : null;
+  const WU = windP ? { nz: L(windP, "uNz"), res: L(windP, "uRes"), we: L(windP, "uWE"), wd: L(windP, "uWD"), ws: L(windP, "uWS"), wo: L(windP, "uWO"), wm: L(windP, "uWM"), lens: L(windP, "uLensP"), amp: L(windP, "uWAmp") } : null;
+  const pWind = L(post, "uWind"), pWindOn = L(post, "uWindOn");
   const SU = sgP ? { tex: L(sgP, "uTex"), fg: L(sgP, "uFg"), fgOn: L(sgP, "uFgOn"), res: L(sgP, "uRes"), c: L(sgP, "uC"), sg: L(sgP, "uSG"), gal: L(sgP, "uGal"), fgw: L(sgP, "uFgW"), blk: L(sgP, "uBlk"), time: L(sgP, "uTime") } : null;
 
   const ripples: { x: number; y: number; t0: number }[] = [];
@@ -897,9 +962,38 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
       }
     }
 
+    // 2a. Wind32: wind gusts (half res). Scroll offsets are wrapped to the 1.0 texture tile, so no precision drift.
+    const we = input.wind;
+    const windOn = Boolean(gx && windP && WU && we && Math.max(we[0], we[1], we[2], we[3]) > 0.004);
+    if (windOn && windP && WU && we) {
+      const hw = Math.max(1, Math.ceil(W / 2)), hh = Math.max(1, Math.ceil(H / 2));
+      sizeTarget(windT, hw, hh);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, windT.fbo);
+      gl.viewport(0, 0, hw, hh);
+      gl.useProgram(windP);
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, nzTex); gl.uniform1i(WU.nz, 6); gl.activeTexture(gl.TEXTURE0);
+      gl.uniform2f(WU.res, W, H);
+      gl.uniform4f(WU.we, we[0], we[1], we[2], we[3]);
+      gl.uniform2f(WU.wd, WIND_DIR[0], WIND_DIR[1]);
+      { // along-wind extent of the screen (height units) for the upwind -> downwind sweep
+        const cs = [[0, 0], [aspect, 0], [0, 1], [aspect, 1]].map(([x, y]) => x * WIND_DIR[0] + y * WIND_DIR[1]);
+        const a0 = Math.min(...cs), a1 = Math.max(...cs);
+        gl.uniform2f(WU.ws, a0, 1 / Math.max(1e-3, a1 - a0));
+      }
+      const wrap = (v: number) => v - Math.floor(v);
+      // texture-space offset = -speed (height units/s) * frequency * t -> the pattern travels downwind
+      gl.uniform4f(WU.wo, wrap(-t * 0.05 * 4.2), wrap(t * 0.011), wrap(-t * 0.085 * 9.0), wrap(-t * 0.017));
+      gl.uniform2f(WU.wm, wrap(-t * 0.12 * 0.42), wrap(t * 0.006));
+      gl.uniform3f(WU.lens, lx, ly, lon > 0.5 ? lr : 0);
+      gl.uniform1f(WU.amp, WIND_AMP);
+      drawFs();
+      gl.viewport(0, 0, W, H);
+    }
+
     // 2. liquid-glass ripples
     gl.bindFramebuffer(gl.FRAMEBUFFER, rippled.fbo);
     gl.useProgram(post);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, windT.tex); gl.uniform1i(pWind, 3); gl.uniform1f(pWindOn, windOn ? 1 : 0);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, scene.tex);
     gl.uniform1i(U.pTex, 0); gl.uniform2f(U.pRes, W, H); gl.uniform3fv(U.pRip, ripData);
     let shOn = 0;
@@ -911,7 +1005,7 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
       gl.activeTexture(gl.TEXTURE0);
     }
     gl.uniform1i(U.pSh, 2); gl.uniform1f(U.pShOn, shOn); gl.uniform3f(U.pLens, lx, ly, lr);
-    const ripAlive = ripples.some((r) => t - r.t0 < 1.75); // Pass 48: no live ripple -> skip this full-screen pass
+    const ripAlive = ripples.some((r) => t - r.t0 < 1.75) || windOn; // Pass 48: no live ripple (and Wind32: no wind) -> skip this full-screen pass
     if (ripAlive) drawFs();
 
     const sg = input.sg && sgP && SU ? input.sg : null;
@@ -962,6 +1056,7 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
     drawFs(); gl.uniform1f(U.lPokeOn, 0); gl.uniform4f(U.lPoke, 0, 0, 0, 0); gl.useProgram(post); gl.uniform2f(U.pRes, 8, 8); drawFs();
     // Build 29: compile/link-warm the D2 + SG3 programs too (never mid-animation)
     if (nebP && NU) { gl.useProgram(nebP); gl.uniform2f(NU.res, 8, 8); drawFs(); }
+    if (windP && WU) { gl.useProgram(windP); gl.uniform2f(WU.res, 8, 8); gl.uniform4f(WU.we, 0.5, 0.5, 0.5, 0.5); drawFs(); }
     if (sgP && SU) { gl.useProgram(sgP); gl.uniform2f(SU.res, 8, 8); gl.uniform3f(SU.c, 4, 4, 3); gl.uniform4f(SU.sg, 1.2, 1, 0.05, 0.2); gl.uniform3f(SU.gal, 0.5, 6, 0.3); gl.uniform3f(SU.fgw, 0.4, 8, 0); gl.uniform1f(SU.fgOn, 1); drawFs(); }
     if (partP && PU) { gl.useProgram(partP); gl.uniform2f(PU.res, 8, 8); gl.uniform1f(PU.fade, 0); gl.bindVertexArray(partVao); gl.drawArrays(gl.POINTS, 0, 1); gl.bindVertexArray(vao); }
     const px = new Uint8Array(4); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); gl.bindFramebuffer(gl.FRAMEBUFFER, null); };
