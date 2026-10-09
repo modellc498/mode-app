@@ -20,6 +20,11 @@
       "env": {
         "EXPO_PUBLIC_MODE_SOURCE": "bundle"
       }
+    },
+    "compile-check": {
+      "extends": "production",
+      "autoIncrement": false,
+      "distribution": "store"
     }
   },
   "submit": {
