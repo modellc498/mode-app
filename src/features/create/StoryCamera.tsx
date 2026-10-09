@@ -275,12 +275,41 @@ export function ModeCamera({
     postCamera("flash", { value: flashMode === "off" ? 0 : flashMode === "on" ? 1 : 2 });
   }, [native, nativeStatus?.phase, flashMode]);
 
+  // Build 29: the native lens opens once per camera screen. Flipping sends "facing" (the same CameraView switches
+  // device) instead of closing and re-opening it: build 28 tore the capture session down and started a second one
+  // on every flip, racing the old session's teardown and resetting the audio session twice.
+  const facingRef = useRef(facing);
+  facingRef.current = facing;
+  const openedFacing = useRef<typeof facing | null>(null);
+  useEffect(() => {
+    if (!native || openedFacing.current == null || openedFacing.current === facing) return;
+    openedFacing.current = facing;
+    postCamera("facing", { facing });
+  }, [native, facing]);
+
+  // Build 29: a capture that never comes back (bridge or file hand-off lost) must not leave "Developing" forever.
+  useEffect(() => {
+    if (!native || !developing) return;
+    const timer = window.setTimeout(() => {
+      setDeveloping(false);
+      setNativeStatus((prev) => ({
+        permission: prev?.permission ?? "granted",
+        canAskAgain: prev?.canAskAgain ?? true,
+        mic: prev?.mic ?? "granted",
+        phase: "error",
+        message: "The capture did not come back from the camera within 30 seconds.",
+      }));
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [native, developing]);
+
   useEffect(() => {
     if (!native) return;
     document.documentElement.dataset.nativeLens = "1";
     setLens("native");
     setZoomKind("hardware");
-    postCamera("open", { facing });
+    openedFacing.current = facingRef.current;
+    postCamera("open", { facing: facingRef.current });
     const unbind = bindNativeCamera(
       (info) => {
         if (info.stops.length) {
@@ -328,10 +357,11 @@ export function ModeCamera({
     );
     return () => {
       unbind();
+      openedFacing.current = null;
       postCamera("close");
       delete document.documentElement.dataset.nativeLens;
     };
-  }, [native, facing]);
+  }, [native]);
 
   useEffect(() => {
     if (draft || preview === "camera-denied" || native) return;
@@ -1045,8 +1075,10 @@ export function ModeCamera({
                 <button
                   type="button"
                   onClick={() => {
+                    // Build 29: give the old capture session time to stop before the new one starts.
+                    setNativeStatus(null);
                     postCamera("close");
-                    window.setTimeout(() => postCamera("open", { facing }), 120);
+                    window.setTimeout(() => postCamera("open", { facing }), 450);
                   }}
                 >
                   Restart camera

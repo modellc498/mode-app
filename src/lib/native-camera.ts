@@ -115,6 +115,37 @@ export function bindNativeCamera(
       });
       return;
     }
+    if (detail.action === "file" && typeof detail.url === "string") {
+      // Build 29: the app serves the capture from its cache on the same local origin; fetch it into a Blob.
+      const meta = detail as unknown as Omit<Chunk, "action" | "seq" | "data" | "done">;
+      void fetch(detail.url)
+        .then((res) => {
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          return res.blob();
+        })
+        .then((raw) => {
+          if (raw.size < 1) throw new Error("empty file");
+          const blob = raw.type === meta.mime ? raw : new Blob([raw], { type: meta.mime || raw.type || "video/mp4" });
+          onCapture({
+            url: URL.createObjectURL(blob),
+            type: meta.mediaType === "image" ? "image" : "video",
+            width: meta.width,
+            height: meta.height,
+            quality: meta.quality,
+            zoomKind: meta.zoomKind === "lens" ? "lens" : "hardware",
+          });
+        })
+        .catch((err: unknown) => {
+          onStatus?.({
+            permission: "granted",
+            canAskAgain: true,
+            mic: "granted",
+            phase: "error",
+            message: `The capture did not reach the app (${err instanceof Error ? err.message : "load failed"}).`,
+          });
+        });
+      return;
+    }
     if (detail.action !== "chunk") return;
     const chunk = detail as unknown as Chunk;
     const parts = chunks.get(chunk.id) ?? [];

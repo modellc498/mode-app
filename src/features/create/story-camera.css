@@ -570,3 +570,9 @@
   inset: auto;
   transform: none;
 }
+
+/* Build 29: the Photo/Video tablist is retired (tap = photo, hold = video). `hidden` alone lost to the
+   `.story-cam-modes { display: flex }` rule in globals.css, so builds 27-28 still showed it (dimmed, inert). */
+.story-cam .story-cam-modes[hidden] {
+  display: none;
+}

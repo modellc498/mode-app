@@ -1,6 +1,4 @@
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
-import { setAudioModeAsync } from "expo-audio";
-import * as FileSystem from "expo-file-system/legacy";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
 
@@ -33,11 +31,22 @@ const START_TIMEOUT_MS = 6000;
 const MIN_CLIP_MS = 700;
 /** Build 28: pause before the one automatic retry (lets the session finish its 1080p / audio reconfiguration). */
 const RETRY_MS = 600;
-/** Build 28: playAndRecord for the clip's microphone, on the loudspeaker (never the earpiece). */
-const RECORDING_AUDIO = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: true, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
+/**
+ * Build 29: after the device, lens, facing or quality changes, the capture session is rebuilt on its own queue
+ * (input swap, preset change). A clip or photo started inside that window fails, so captures wait it out.
+ */
+const SETTLE_MS = 450;
+/** Build 29: the longest a capture waits for the session to settle before trying anyway. */
+const SETTLE_MAX_WAIT_MS = 1500;
+// Build 29: NO audio-session calls from JS while the lens is open. Build 28 called expo-audio's setAudioModeAsync
+// (playAndRecord + mixWithOthers) right before every clip and on open, while WebKit and the capture session each
+// set their own configuration: every rewrite of the shared AVAudioSession mid-capture re-plumbs the microphone and
+// AVCaptureMovieFileOutput aborts the clip. The patched expo-camera now owns the audio session while it records
+// (patches/expo-camera+57.0.6.patch: ensureCaptureAudioSession / prepareForRecording).
 
 export type LensCapture = {
-  b64: string;
+  /** file:// URI of the capture in the app cache (App.tsx serves it to the WebView, then deletes it). */
+  uri: string;
   mime: string;
   width: number;
   height: number;
@@ -181,6 +190,9 @@ export function NativeLens({
   flashRef.current = flash;
   const [torch, setTorch] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
+  // Build 29: when the capture session last changed shape (device / lens / facing / quality), and a photo in flight.
+  const settledAt = useRef(0);
+  const photoBusy = useRef(false);
   const statusRef = useRef(onStatus);
   statusRef.current = onStatus;
   const rig = pickRig(lenses, facing);
@@ -200,6 +212,25 @@ export function NativeLens({
     setLenses([]);
     setDisplay(1);
   }, [facing]);
+
+  // Build 29: every change that rebuilds the capture session pushes the "settled" time out.
+  useEffect(() => {
+    settledAt.current = Date.now() + SETTLE_MS;
+  }, [facing, rig.lens, quality, phase]);
+
+  /** Resolves once the session has had SETTLE_MS since its last rebuild (bounded by SETTLE_MAX_WAIT_MS). */
+  function whenSettled(): Promise<void> {
+    const wait = Math.min(SETTLE_MAX_WAIT_MS, Math.max(0, settledAt.current - Date.now()));
+    return wait > 0 ? new Promise((resolve) => setTimeout(resolve, wait)) : Promise.resolve();
+  }
+
+  /** Build 29: the exact native error plus the lens state, shown in the web "Camera paused" card. */
+  function describe(err: unknown, fallback: string) {
+    const code = err && typeof err === "object" && "code" in err ? String((err as { code?: unknown }).code ?? "") : "";
+    const text = err instanceof Error ? err.message : typeof err === "string" ? err : fallback;
+    const where = `[${facing} ${rigRef.current.lens ?? "default"} ${quality} mic:${micPerm?.granted ? "on" : micPerm?.status ?? "?"}]`;
+    return `${code && !text.includes(code) ? `${code}: ` : ""}${text} ${where}`;
+  }
 
   // Build 23 asked for camera and microphone at the same moment and rendered nothing (no
   // message, no retry) when the camera grant was missing. Ask for the camera first, the
@@ -281,21 +312,25 @@ export function NativeLens({
       return;
     }
     if (command.action === "photo") {
-      const cam = camera.current;
-      if (!cam) {
+      if (!camera.current) {
         fail("The camera is not ready yet.");
         return;
       }
+      if (photoBusy.current || rec.current.active) return; // one capture at a time (expo-camera rejects overlaps)
+      photoBusy.current = true;
       // The session stays in video mode (4K preset), so a photo is the 3840x2160 sensor frame:
       // full Story resolution, a few MB instead of a 12-48 MP file pushed through the bridge.
-      cam
-        .takePictureAsync({ quality: 0.9, exif: false })
-        .then(async (pic) => {
+      void whenSettled()
+        .then(() => {
+          const cam = camera.current;
+          if (!cam) throw new Error("The camera closed before the photo.");
+          return cam.takePictureAsync({ quality: 0.9, exif: false });
+        })
+        .then((pic) => {
           if (!pic?.uri) throw new Error("No photo came back from the camera.");
           statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "image" });
-          const b64 = await FileSystem.readAsStringAsync(pic.uri, { encoding: FileSystem.EncodingType.Base64 });
           captureRef.current({
-            b64,
+            uri: pic.uri,
             mime: "image/jpeg",
             width: pic.width ?? qualitySize(quality).height,
             height: pic.height ?? qualitySize(quality).width,
@@ -303,10 +338,12 @@ export function NativeLens({
             zoomKind: zoomKindRef.current,
             mediaType: "image",
           });
-          void FileSystem.deleteAsync(pic.uri, { idempotent: true }).catch(() => undefined);
           setPhase("ready");
         })
-        .catch((err: unknown) => fail(err instanceof Error ? err.message : "The photo did not save."));
+        .catch((err: unknown) => fail(`${describe(err, "The photo did not save.")} Nothing was captured.`))
+        .finally(() => {
+          photoBusy.current = false;
+        });
       return;
     }
     if (command.action === "start") {
@@ -314,7 +351,20 @@ export function NativeLens({
         fail("The camera is not ready yet.");
         return;
       }
-      void startClip(0);
+      if (rec.current.active || photoBusy.current) return; // a clip (or photo) is already in flight
+      rec.current.active = true;
+      rec.current.stopWanted = false;
+      rec.current.at = Date.now();
+      void whenSettled().then(() => {
+        // released while we waited for the session: nothing to record
+        if (rec.current.stopWanted) {
+          rec.current.active = false;
+          setPhase("ready");
+          statusRef.current?.({ ...lastStatus(), phase: "ready" });
+          return;
+        }
+        void startClip(0);
+      });
       return;
     }
     if (command.action === "stop") {
@@ -334,14 +384,11 @@ export function NativeLens({
     const cam = camera.current;
     if (!cam) return;
     rec.current.at = Date.now();
-    rec.current.stopWanted = false;
+    if (attempt > 0) rec.current.stopWanted = false;
     rec.current.active = true;
-    if (flashRef.current === "on") setTorch(true); // flash on + video = the torch lights the clip while it records
-    try {
-      await setAudioModeAsync(RECORDING_AUDIO);
-    } catch {
-      /* the capture session can still configure it */
-    }
+    // Flash on + video = the torch lights the clip. The torch is a device setting (lockForConfiguration), not a
+    // session reconfiguration, so it is safe while recording; it goes on just before the clip starts.
+    if (flashRef.current === "on") setTorch(true);
     const size = qualitySize(quality);
     cam
       .recordAsync({ maxDuration: 60 })
@@ -350,9 +397,8 @@ export function NativeLens({
         setTorch(false);
         if (!clip?.uri) throw new Error("No clip came back from the camera.");
         statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "video" });
-        const b64 = await FileSystem.readAsStringAsync(clip.uri, { encoding: FileSystem.EncodingType.Base64 });
         captureRef.current({
-          b64,
+          uri: clip.uri,
           mime: "video/mp4",
           width: size.height,
           height: size.width,
@@ -360,13 +406,12 @@ export function NativeLens({
           zoomKind: zoomKindRef.current,
           mediaType: "video",
         });
-        void FileSystem.deleteAsync(clip.uri, { idempotent: true }).catch(() => undefined);
         setPhase("ready");
       })
       .catch((err: unknown) => {
         rec.current.active = false;
         setTorch(false);
-        const message = err instanceof Error ? err.message : "The clip did not record.";
+        const message = describe(err, "The clip did not record.");
         const early = Date.now() - rec.current.at < 2500;
         if (quality === "4K") setQuality("1080p"); // the next try (and every later clip) records at 1080p
         if (attempt === 0 && early && !rec.current.stopWanted) {
@@ -382,6 +427,7 @@ export function NativeLens({
   }
 
   function stopClip() {
+    if (!rec.current.active) return;
     rec.current.stopWanted = true;
     if (rec.current.stopTimer) clearTimeout(rec.current.stopTimer);
     const wait = Math.max(0, rec.current.at + MIN_CLIP_MS - Date.now());
