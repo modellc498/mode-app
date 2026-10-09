@@ -7562,3 +7562,20 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   letter-spacing: 0.2em;
   text-transform: uppercase;
 }
+
+/* Genesis UI off (src/lib/feature-flags.ts): Fashion Sense's plain empty stage, as before the live face. */
+.sense-empty.is-plain {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  text-align: center;
+  color: rgba(244, 241, 234, 0.55);
+}
+.sense-shutter-idle {
+  display: block;
+  width: 54px;
+  height: 54px;
+  margin-bottom: 10px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 2px rgba(244, 241, 234, 0.35);
+}

@@ -1,5 +1,6 @@
 "use client";
 
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { Compass, House, Inbox, Orbit, Plus, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
@@ -9,7 +10,7 @@ import { playShiftWhoosh, shiftHaptic, warmShiftWhoosh } from "@/lib/haptics";
 import { PAGE_TURN_EASE, PAGE_TURN_MS, armLiveCurl, clearLiveCurl, liveCurl, pageTurnEase, startPageShot, writeLiveCurl } from "@/lib/page-curl";
 import { cn } from "@/lib/utils";
 
-const TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
+const ALL_TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
   { id: "feed", label: "Feed", Icon: House },
   { id: "explore", label: "Explore", Icon: Compass },
   { id: "create", label: "Create", Icon: Plus },
@@ -18,7 +19,9 @@ const TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
   { id: "profile", label: "Profile", Icon: User },
 ];
 
-const ORDER: TabId[] = ["feed", "explore", "create", "inbox", "genesis", "profile"];
+// Genesis UI off (src/lib/feature-flags.ts): the previous five-slot dial, no empty seat.
+const TABS = GENESIS_UI_ENABLED ? ALL_TABS : ALL_TABS.filter((t) => t.id !== "genesis");
+const ORDER: TabId[] = TABS.map((t) => t.id);
 const DETENT = 36;
 /** Same notch for the whoosh, the haptic, and the commit. Below this, the page springs home. */
 const COMMIT_RATIO = 0.52;
@@ -26,7 +29,7 @@ const COMMIT_RATIO = 0.52;
 /** One gear per slot, so a detent lands the next icon on the previous notch.
  *  0° is straight up from the corner hub; positive runs clockwise. About three
  *  seats sit in the on-screen quarter. The others are past the left and bottom edges. */
-const ARC = [12, 48, 84, 120, 156, -24];
+const ARC = GENESIS_UI_ENABLED ? [12, 48, 84, 120, 156, -24] : [12, 48, 84, 120, -24];
 const HUB_SIZE = 52;
 const HUB_EDGE = 8;
 const PILL_W = HUB_SIZE;

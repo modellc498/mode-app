@@ -9,12 +9,15 @@
  * separate, explicit opt-in that does not exist yet.
  */
 
-export const GENESIS_NAME = "Genesis";
+import { GENESIS_UI_ENABLED } from "../feature-flags";
+
+/** With the Genesis UI off (src/lib/feature-flags.ts) the copy says plain "Fashion Sense". */
+export const GENESIS_NAME = GENESIS_UI_ENABLED ? "Genesis" : "Fashion Sense";
 export const FASHION_SENSE = "Fashion Sense";
 /** Header lockup, e.g. above Digitize / Scan. */
-export const GENESIS_LOCKUP = `${GENESIS_NAME} · ${FASHION_SENSE}`;
+export const GENESIS_LOCKUP = GENESIS_UI_ENABLED ? `${GENESIS_NAME} · ${FASHION_SENSE}` : FASHION_SENSE;
 export const GENESIS_PRIVACY_LINE = "On-device · photos stay on your phone";
-export const GENESIS_GUESS_LINE = "Genesis guess — tap to fix";
+export const GENESIS_GUESS_LINE = GENESIS_UI_ENABLED ? "Genesis guess — tap to fix" : "Best guess — tap to fix";
 
 /** Provider tag returned by every on-device answer. */
 export const GENESIS_PROVIDER = "genesis-local" as const;

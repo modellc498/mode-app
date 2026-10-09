@@ -1,5 +1,7 @@
 "use client";
 
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
+import { GENESIS_NAME } from "@/lib/genesis/persona";
 import { apiFetch, lensSearchUrl } from "@/lib/api-local";
 import { scanImageColors } from "@/lib/color-scan";
 import { colorName, dominantOf } from "@/lib/genesis/palette";
@@ -335,7 +337,7 @@ export function DigitizeFlow() {
       <div className="px-5 pb-8">
         <GenesisBadge />
         <p className="mt-2 text-sm text-[var(--text-muted)]">
-          Isolate one garment on a plain backdrop. Genesis reads the colour from the photo, guesses the cloth and
+          Isolate one garment on a plain backdrop. {GENESIS_NAME} reads the colour from the photo, guesses the cloth and
           category — tap to fix anything before it files.
         </p>
         <div className="mt-4 grid grid-cols-2 gap-2">
@@ -376,10 +378,14 @@ export function DigitizeFlow() {
         <div className="digitize-frame mt-5 flex aspect-[3/4] items-center justify-center overflow-hidden rounded-[28px] border border-dashed border-[var(--line)] bg-[var(--bg-elevated)]">
           {preview ? (
             <img src={preview} alt="" className="h-full w-full object-cover" />
-          ) : (
+          ) : GENESIS_UI_ENABLED ? (
             <GenesisFace state={presence} />
+          ) : (
+            <span className="px-8 text-center text-sm text-[var(--text-muted)]">
+              {busy ? "Reading the cloth…" : "No frame yet"}
+            </span>
           )}
-          {preview && (
+          {preview && GENESIS_UI_ENABLED && (
             <div className="digitize-genesis-chip">
               <GenesisFace state={presence} size="badge" />
             </div>

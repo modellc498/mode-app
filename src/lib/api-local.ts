@@ -16,7 +16,7 @@ import {
   withLookColor,
 } from "@/lib/fashion-engine";
 import { genesisDigitize } from "@/lib/genesis/digitize";
-import { GENESIS_ON_DEVICE, GENESIS_PROVIDER, isGenesisRoute } from "@/lib/genesis/persona";
+import { GENESIS_NAME, GENESIS_ON_DEVICE, GENESIS_PROVIDER, isGenesisRoute } from "@/lib/genesis/persona";
 import { STATIC_BUILD } from "@/lib/genesis/privacy";
 import { shopSearchUrl } from "@/lib/genesis/shop";
 import type { ClimateEstimate, ClosetItem, Post, SonicVibeId } from "@/lib/types";
@@ -100,7 +100,7 @@ export async function localApi(path: string, body: Body): Promise<Out> {
         return { status: 404, json: { error: `No on-device handler for ${route}` } };
     }
   } catch (err) {
-    return { status: 500, json: { error: err instanceof Error ? err.message : "Genesis could not finish on-device" } };
+    return { status: 500, json: { error: err instanceof Error ? err.message : `${GENESIS_NAME} could not finish on-device` } };
   }
 }
 

@@ -1,3 +1,4 @@
+import { GENESIS_NAME } from "./genesis/persona";
 import { relate, explainRelation } from "./genesis/explain";
 import { hexToLab } from "./genesis/color";
 import type { ClosetItem, OutfitMatchResult } from "./types";
@@ -34,7 +35,7 @@ export function localOutfitMatch(
   const picked = ranked.slice(0, 3).map((r) => r.item);
   const look = prompt.trim() || "editorial everyday";
   return {
-    description: `Genesis builds this ${look.toLowerCase()} around the ${selected.name.toLowerCase()} (${selected.materialComposition.toLowerCase()}). ${picked.map((p) => p.name.toLowerCase()).join(" and ") || "Clean neutrals from the rest of the closet"} keep hue, contrast and hand-feel in conversation — let the ${selected.itemCategory.toLowerCase()} lead.`,
+    description: `${GENESIS_NAME} builds this ${look.toLowerCase()} around the ${selected.name.toLowerCase()} (${selected.materialComposition.toLowerCase()}). ${picked.map((p) => p.name.toLowerCase()).join(" and ") || "Clean neutrals from the rest of the closet"} keep hue, contrast and hand-feel in conversation — let the ${selected.itemCategory.toLowerCase()} lead.`,
     items: [selected, ...picked].map((item, idx) => ({
       id: item.id,
       role: idx === 0 ? "Anchor" : idx === 1 ? "Support" : "Accent",

@@ -1,5 +1,6 @@
 "use client";
 
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { useEffect, useRef, useState } from "react";
 import { GENESIS_FACE_SRC } from "@/components/genesis/lockup";
 import { GENESIS_NAME } from "@/lib/genesis/persona";
@@ -344,7 +345,12 @@ export function useGenesisQueryOverride(): GenesisFaceState | null {
   return override;
 }
 
-export function GenesisFace({
+/** Genesis UI off (src/lib/feature-flags.ts): no face anywhere. */
+export function GenesisFace(props: Parameters<typeof GenesisFaceLive>[0]) {
+  return GENESIS_UI_ENABLED ? <GenesisFaceLive {...props} /> : null;
+}
+
+function GenesisFaceLive({
   state = "idle",
   size = "stage",
   className,

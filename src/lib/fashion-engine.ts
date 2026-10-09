@@ -1,3 +1,4 @@
+import { GENESIS_NAME } from "./genesis/persona";
 import { scorePair } from "./color-theory";
 import { scanImageColors } from "./color-scan";
 import { hexToLab, hueGap, lch } from "./genesis/color";
@@ -467,7 +468,7 @@ export function localOutfitMatchAdvanced(
     ? `${sonic.label} (${sonic.accessoryDensity} accessories). Accents ${sonic.accentHexes.join(" · ")}.`
     : undefined;
   return {
-    description: `For a ${look.toLowerCase()}, Genesis keeps ${anchors.map((a) => a.name.toLowerCase()).join(" + ")} as the sentence. ${best.description} ${weave.note}`,
+    description: `For a ${look.toLowerCase()}, ${GENESIS_NAME} keeps ${anchors.map((a) => a.name.toLowerCase()).join(" + ")} as the sentence. ${best.description} ${weave.note}`,
     items: best.items,
     alternatives: alts,
     score: best.score,

@@ -1,5 +1,6 @@
 "use client";
 
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { apiFetch, lensSearchUrl } from "@/lib/api-local";
 
 import { useEffect, useRef, useState } from "react";
@@ -157,7 +158,7 @@ export function FashionSense() {
       };
       setReading(next);
       await refreshHits(next, palette);
-      setStatus("Reading complete · tap to fix anything Genesis got wrong");
+      setStatus(`Reading complete · tap to fix anything ${GENESIS_UI_ENABLED ? "Genesis" : "it"} got wrong`);
     } catch {
       setStatus("Could not read this frame");
     } finally {
@@ -232,17 +233,21 @@ export function FashionSense() {
 
   return (
     <div className="sense-shell" data-genesis-state={presence}>
-      <header className={live || frame ? "sense-top has-genesis" : "sense-top"}>
-        <button type="button" className="sense-close" onClick={pop} aria-label="Close Genesis Fashion Sense">
+      <header className={GENESIS_UI_ENABLED && (live || frame) ? "sense-top has-genesis" : "sense-top"}>
+        <button type="button" className="sense-close" onClick={pop} aria-label={GENESIS_UI_ENABLED ? "Close Genesis Fashion Sense" : "Close Fashion Sense"}>
           <X className="h-5 w-5" />
         </button>
         <div className="sense-brand">
           <ModeWordmark size="lg" variant="type" />
           <p>{GENESIS_LOCKUP}</p>
         </div>
-        <div className="sense-genesis-slot">
-          {(live || frame) && <GenesisFace state={presence} size="badge" />}
-        </div>
+        {GENESIS_UI_ENABLED ? (
+          <div className="sense-genesis-slot">
+            {(live || frame) && <GenesisFace state={presence} size="badge" />}
+          </div>
+        ) : (
+          <span />
+        )}
       </header>
 
       <div className={presence === "thinking" ? "sense-stage is-thinking" : "sense-stage"}>
@@ -255,10 +260,17 @@ export function FashionSense() {
         ) : frame ? (
           <img src={frame} alt="" className="sense-frame" />
         ) : (
-          <div className="sense-empty">
-            <GenesisFace state={presence} />
-            <p className="sense-empty-copy">Engage the iris. Photograph a garment.</p>
-          </div>
+          GENESIS_UI_ENABLED ? (
+            <div className="sense-empty">
+              <GenesisFace state={presence} />
+              <p className="sense-empty-copy">Engage the iris. Photograph a garment.</p>
+            </div>
+          ) : (
+            <div className="sense-empty is-plain">
+              <span className="sense-shutter-idle" aria-hidden />
+              <p>Engage the iris. Photograph a garment.</p>
+            </div>
+          )
         )}
         {hexes.map((c, i) => {
           // Pin each colour where Genesis found it; preset slots only for fallbacks.

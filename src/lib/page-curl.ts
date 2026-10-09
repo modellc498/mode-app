@@ -1,3 +1,4 @@
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import type { TabId } from "@/contexts/app-nav-context";
 
 export type CurlDir = "next" | "prev";
@@ -199,7 +200,7 @@ function markShell(active: boolean, from?: string) {
   document.documentElement.classList.toggle("is-curling", active);
 }
 
-const FACE_ORDER: TabId[] = ["feed", "explore", "create", "inbox", "genesis", "profile"];
+const FACE_ORDER: TabId[] = (["feed", "explore", "create", "inbox", "genesis", "profile"] as TabId[]).filter((t) => GENESIS_UI_ENABLED || t !== "genesis");
 
 export function revealCurlFace(tab: TabId) {
   const main = document.querySelector<HTMLElement>(".mode-scroll");

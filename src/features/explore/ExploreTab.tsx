@@ -1,5 +1,6 @@
 "use client";
 
+import { GENESIS_LOCKUP } from "@/lib/genesis/persona";
 import { ChevronRight, ScanLine, Search, SlidersHorizontal, Sparkles, Wand2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
@@ -206,9 +207,9 @@ export function ExploreTab() {
         </div>
       ) : (
         <>
-          <section className="ai-atelier" aria-label="Genesis Fashion Sense">
+          <section className="ai-atelier" aria-label={GENESIS_LOCKUP}>
             <header>
-              <p>Genesis · Fashion Sense</p>
+              <p>{GENESIS_LOCKUP}</p>
               <span>On-device. Photos stay on your phone.</span>
             </header>
             <button type="button" onClick={() => push({ type: "create", view: "digitize" })}>

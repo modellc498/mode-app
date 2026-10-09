@@ -1,5 +1,6 @@
 "use client";
 
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { apiFetch } from "@/lib/api-local";
 
 import { Check, X } from "lucide-react";
@@ -10,7 +11,7 @@ import { MagSpinner } from "@/components/Avatar";
 import { useAuth } from "@/contexts/auth-context";
 import { useLiveCollection } from "@/hooks/use-collection";
 import { closetAlchemyLook, localAlchemy } from "@/lib/fashion-engine";
-import { GENESIS_LOCKUP, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
+import { GENESIS_LOCKUP, GENESIS_NAME, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
 import { paths } from "@/lib/paths";
 import type { AlchemyResult, ClosetItem, Post } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -145,8 +146,8 @@ export function AlchemySheet({
       </div>
       <p className="px-5 pt-2 text-sm text-white/60">
         {post
-          ? "Genesis maps their look onto pieces you already own."
-          : "Pick garments — Genesis reads fabric, silhouette, occasion and season to build the look."}
+          ? `${GENESIS_NAME} maps their look onto pieces you already own.`
+          : `Pick garments — ${GENESIS_NAME} reads fabric, silhouette, occasion and season to build the look.`}
       </p>
       <p className="px-5 pt-1 text-[10px] uppercase tracking-[0.2em] text-white/40">{GENESIS_PRIVACY_LINE}</p>
 
@@ -253,7 +254,7 @@ export function AlchemySheet({
             <div className="alchemy-engine">
               <span className="alchemy-pulse" aria-hidden />
               <div className="alchemy-engine-core">
-                {phase === "running" ? "Match" : "Genesis"}
+                {phase === "running" ? "Match" : GENESIS_UI_ENABLED ? "Genesis" : "Build"}
               </div>
               <p className="alchemy-engine-label">Fashion Sense</p>
             </div>

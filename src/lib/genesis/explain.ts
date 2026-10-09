@@ -3,6 +3,7 @@
  * from real colour relationships (CIE Lab / LCh), so every line is grounded
  * in the garments' actual hexes rather than canned copy.
  */
+import { GENESIS_NAME } from "./persona";
 import { deltaE2000, hexToLab, hueGap, isNeutralLab, lch } from "./color";
 import { colorName } from "./palette";
 
@@ -113,7 +114,7 @@ export function suggestGapHex(chosenHexes: string[]): string {
 }
 
 export function genesisAuraReasons(opts: { lookHex: string; lookMaterial: string; score: number; best?: { name: string; hex: string } }): string[] {
-  const lines = [`Genesis reads their look as ${lower(colorName(opts.lookHex))} ${lower(opts.lookMaterial)}.`];
+  const lines = [`${GENESIS_NAME} reads their look as ${lower(colorName(opts.lookHex))} ${lower(opts.lookMaterial)}.`];
   if (opts.best) {
     lines.push(`Your ${lower(opts.best.name)} is the strongest harmony (${opts.score}). ${explainRelation(opts.best.hex, opts.lookHex)}`);
   } else {

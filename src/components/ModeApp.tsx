@@ -1,5 +1,6 @@
 "use client";
 
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { LabsOrb, loadLabsPrefs, useLabsPrefs } from "@/components/LabsOrb";
@@ -129,7 +130,7 @@ function Gate({
       setTab(next);
     }
     if (preview === "create") setTab("create");
-    if (preview === "genesis") setTab("genesis");
+    if (preview === "genesis" && GENESIS_UI_ENABLED) setTab("genesis");
     if (preview === "camera" || preview === "camera-video" || preview === "camera-roll" || preview === "camera-denied") {
       setTab("feed");
       push({ type: "create", view: "story" });
@@ -253,9 +254,11 @@ function Gate({
         <div data-panel="inbox" className={face === "inbox" ? "mode-face is-on" : "mode-face"} inert={face === "inbox" ? undefined : true} aria-hidden={face === "inbox" ? undefined : true}>
           <InboxTab />
         </div>
+        {GENESIS_UI_ENABLED && (
         <div data-panel="genesis" className={face === "genesis" ? "mode-face is-on" : "mode-face"} inert={face === "genesis" ? undefined : true} aria-hidden={face === "genesis" ? undefined : true}>
           <GenesisTab />
         </div>
+        )}
         <div data-panel="profile" className={face === "profile" ? "mode-face is-on" : "mode-face"} inert={face === "profile" ? undefined : true} aria-hidden={face === "profile" ? undefined : true}>
           <ProfileTab />
         </div>
