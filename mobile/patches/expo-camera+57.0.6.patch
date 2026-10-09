@@ -1,5 +1,5 @@
 diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
-index 7a6568c..17bbc8b 100644
+index 7a6568c..81db388 100644
 --- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 @@ -217,8 +217,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
@@ -18,3 +18,22 @@ index 7a6568c..17bbc8b 100644
      } catch {
        log.info("\(#function): \(error.localizedDescription)")
      }
+@@ -235,9 +240,17 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
+ 
+     // Lens ordering can be varied which causes problems if you keep the result in react state.
+     // We sort them to provide a stable ordering
+-    return availableLenses.map { $0.localizedName }.sorted {
++    var names = availableLenses.map { $0.localizedName }.sorted {
+       $0 < $1
+     }
++    // MODE: report the active device's lens switch-over zoom factors (e.g. "2,6" on a triple camera:
++    // wide at 2x of ultra wide, telephoto at 6x) and its format max, as one extra entry that JS
++    // strips out. JS maps the on-screen 0.5x / 1x / 2x / 3x stops from these exact numbers.
++    if let device = captureDeviceInput?.device {
++      let factors = device.virtualDeviceSwitchOverVideoZoomFactors.map { "\($0.doubleValue)" }.joined(separator: ",")
++      names.append("MODE-zoom:\(device.localizedName)|\(factors)|\(Double(device.activeFormat.videoMaxZoomFactor))")
++    }
++    return names
+   }
+ 
+   func setupMovieFileCapture(withSessionConfiguration: Bool = true) {

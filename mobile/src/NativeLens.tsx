@@ -24,6 +24,31 @@ export type LensCapture = {
 const ZOOM_CEILING = 16;
 const MAX_DISPLAY = 10;
 
+/**
+ * The patched expo-camera appends one "MODE-zoom:<device>|<switch-over factors>|<format max>" entry to the
+ * lens list for the device that is running, e.g. "MODE-zoom:Back Triple Camera|2.0,6.0|123.75".
+ * Those are AVCaptureDevice.virtualDeviceSwitchOverVideoZoomFactors: on a triple camera the ultra wide is
+ * videoZoomFactor 1, the wide lens takes over at the first factor (2) and the telephoto at the last (6 on a
+ * 3x telephoto, 10 on a 5x, 4 on a 2x). That is exactly how the stock Camera app labels 0.5x / 1x / 3x.
+ */
+type ZoomInfo = { device: string; switchOver: number[]; formatMax: number };
+const ZOOM_TAG = "MODE-zoom:";
+
+function parseZoomInfo(raw: string[]): ZoomInfo | null {
+  const entry = raw.find((name) => name.startsWith(ZOOM_TAG));
+  if (!entry) return null;
+  const [device, factors, max] = entry.slice(ZOOM_TAG.length).split("|");
+  const switchOver = (factors ?? "")
+    .split(",")
+    .map(Number)
+    .filter((n) => Number.isFinite(n) && n > 1)
+    .sort((a, b) => a - b);
+  const formatMax = Number(max);
+  return { device: device ?? "", switchOver, formatMax: Number.isFinite(formatMax) && formatMax > 1 ? formatMax : ZOOM_CEILING };
+}
+
+const round1 = (n: number) => Math.round(n * 10) / 10;
+
 type Rig = {
   /** Device to hand to `selectedLens`, by its iOS localizedName. undefined = expo default. */
   lens: string | undefined;
@@ -33,6 +58,8 @@ type Rig = {
   maxDisplay: number;
   stops: number[];
   kind: "virtual" | "single";
+  /** Native zoom ceiling: videoZoomFactor = ceiling ^ zoom (patched expo-camera: min(format max, 16)). */
+  ceiling: number;
 };
 
 /**
@@ -41,25 +68,46 @@ type Rig = {
  * Names are AVCaptureDevice.localizedName: "Back Triple Camera", "Back Dual Wide Camera",
  * "Back Dual Camera", "Back Camera", "Back Ultra Wide Camera", "Back Telephoto Camera", "Front Camera".
  */
-function pickRig(lenses: string[], facing: "back" | "front"): Rig {
+function pickRig(raw: string[], facing: "back" | "front"): Rig {
+  const rig = pickRigByName(raw.filter((name) => !name.startsWith(ZOOM_TAG)), facing);
+  const info = parseZoomInfo(raw);
+  // Only trust the measured factors once the chosen device is the one actually running.
+  if (!info || !rig.lens || info.device !== rig.lens) return rig;
+  const ceiling = Math.min(ZOOM_CEILING, info.formatMax);
+  if (rig.kind !== "virtual") return { ...rig, ceiling, maxDisplay: Math.min(rig.maxDisplay, ceiling / rig.base) };
+  const sw = info.switchOver;
+  const ultraFirst = /triple|dual wide/i.test(rig.lens);
+  // Ultra wide first (triple / dual wide): 1x = the first switch-over. Dual (wide + tele): 1x = factor 1.
+  const base = ultraFirst ? sw[0] ?? rig.base : 1;
+  const teleFactor = ultraFirst ? (sw.length > 1 ? sw[sw.length - 1] : 0) : sw[0] ?? 0;
+  const tele = teleFactor > 0 ? round1(teleFactor / base) : 0;
+  const stops = ultraFirst ? [round1(1 / base), 1] : [1];
+  // Stock app: a 2x stop on phones whose telephoto is longer than 2x, then the telephoto itself.
+  if (tele >= 2.9 || (!tele && ultraFirst)) stops.push(2);
+  if (tele > 1) stops.push(tele);
+  const maxDisplay = Math.max(stops[stops.length - 1], Math.min(MAX_DISPLAY, round1(ceiling / base)));
+  return { ...rig, base, ceiling, minDisplay: stops[0], maxDisplay, stops };
+}
+
+function pickRigByName(lenses: string[], facing: "back" | "front"): Rig {
   const find = (re: RegExp) => lenses.find((name) => re.test(name));
   if (facing === "back") {
     const triple = find(/triple/i);
-    if (triple) return { lens: triple, base: 2, minDisplay: 0.5, maxDisplay: MAX_DISPLAY, stops: [0.5, 1, 2, 3], kind: "virtual" };
+    if (triple) return { lens: triple, base: 2, minDisplay: 0.5, maxDisplay: 8, stops: [0.5, 1, 2, 3], kind: "virtual", ceiling: ZOOM_CEILING };
     const dualWide = find(/dual wide/i);
-    if (dualWide) return { lens: dualWide, base: 2, minDisplay: 0.5, maxDisplay: 8, stops: [0.5, 1, 2], kind: "virtual" };
+    if (dualWide) return { lens: dualWide, base: 2, minDisplay: 0.5, maxDisplay: 8, stops: [0.5, 1, 2], kind: "virtual", ceiling: ZOOM_CEILING };
     const dual = find(/dual/i);
-    if (dual) return { lens: dual, base: 1, minDisplay: 1, maxDisplay: MAX_DISPLAY, stops: [1, 2, 3], kind: "virtual" };
+    if (dual) return { lens: dual, base: 1, minDisplay: 1, maxDisplay: MAX_DISPLAY, stops: [1, 2, 3], kind: "virtual", ceiling: ZOOM_CEILING };
   }
   const plain = lenses.find((name) => !/ultra|tele|dual|triple|truedepth|lidar/i.test(name));
-  return { lens: plain, base: 1, minDisplay: 1, maxDisplay: 8, stops: [1, 2], kind: "single" };
+  return { lens: plain, base: 1, minDisplay: 1, maxDisplay: 8, stops: [1, 2], kind: "single", ceiling: ZOOM_CEILING };
 }
 
 /** "2×" on screen → expo-camera's 0-1 zoom on the chosen device. */
 function zoomFor(rig: Rig, display: number) {
   const clamped = Math.max(rig.minDisplay, Math.min(rig.maxDisplay, display));
   const factor = Math.max(1, clamped * rig.base);
-  return Math.max(0, Math.min(1, Math.log(factor) / Math.log(ZOOM_CEILING)));
+  return Math.max(0, Math.min(1, Math.log(factor) / Math.log(rig.ceiling)));
 }
 
 export type LensReady = {
@@ -122,7 +170,7 @@ export function NativeLens({
 
   useEffect(() => {
     readyRef.current({
-      lenses,
+      lenses: lenses.filter((name) => !name.startsWith(ZOOM_TAG)),
       zoomKind,
       maxVideo: quality,
       stops: rig.stops,
@@ -131,7 +179,7 @@ export function NativeLens({
       device: rig.lens ?? "",
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lenses, quality, rig.lens]);
+  }, [lenses, quality, rig.lens, rig.stops.join(",")]);
 
   useEffect(() => {
     if (!command || command.id === seen.current) return;
