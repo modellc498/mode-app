@@ -1,6 +1,6 @@
 "use client";
 
-import { Image as ImageIcon, SwitchCamera, X, Zap } from "lucide-react";
+import { Image as ImageIcon, SwitchCamera, X, Zap, ZapOff } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { GenesisFace, type GenesisFaceState } from "@/components/genesis/GenesisFace";
@@ -40,6 +40,7 @@ type Media = {
 };
 type RollItem = Media & { id: string };
 type Sheet = "ask" | "denied" | "grid" | null;
+const SHUTTER_HOLD_MS = 250;
 type CamMode = "photo" | "video";
 
 const HOUSE_ROLL: RollItem[] = [
@@ -220,7 +221,9 @@ export function ModeCamera({
   const recordingRef = useRef(false);
   const [facing, setFacing] = useState<"user" | "environment">(cfg.facing);
   const [mode, setMode] = useState<CamMode>(preview === "camera-video" && cfg.video ? "video" : "photo");
-  const [flash, setFlash] = useState(false);
+  // Build 28: real device flash - off / on / auto (photo); with flash on, video lights the torch while recording.
+  const [flashMode, setFlashMode] = useState<"off" | "on" | "auto">("off");
+  const flash = flashMode === "on";
   const [burst, setBurst] = useState(false);
   const [recording, setRecording] = useState(false);
   const [camError, setCamError] = useState<string | null>(preview === "camera-denied" ? "denied" : null);
@@ -265,6 +268,12 @@ export function ModeCamera({
   /** Genesis's read of the captured frame (on-device Fashion Sense), keyed by the draft URL. */
   const [reading, setReading] = useState<{ url: string; comment: GenesisComment | null } | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(true);
+
+  // Build 28: the native lens starts with the flash off on every open; keep it in step with the button.
+  useEffect(() => {
+    if (!native || nativeStatus?.phase !== "ready") return;
+    postCamera("flash", { value: flashMode === "off" ? 0 : flashMode === "on" ? 1 : 2 });
+  }, [native, nativeStatus?.phase, flashMode]);
 
   useEffect(() => {
     if (!native) return;
@@ -782,13 +791,14 @@ export function ModeCamera({
     }
   }
 
+  // Build 28 shutter, one gesture everywhere: TAP = photo, PRESS AND HOLD (250 ms) = video that records while
+  // held and stops on release (or cancel / lost capture), then review. No Photo/Video toggle needed.
+  const shutterDown = useRef(false);
   function onShutterDown() {
     if (draft || lensRef.current === "denied" || developing) return;
     if (native && nativeStatus && nativeStatus.phase !== "ready") return;
-    if (mode === "video") {
-      startRecord();
-      return;
-    }
+    shutterDown.current = true;
+    stopHold();
     if (!cfg.video) {
       holdRef.current = window.setTimeout(() => {
         holdRef.current = null;
@@ -797,15 +807,13 @@ export function ModeCamera({
     }
     holdRef.current = window.setTimeout(() => {
       holdRef.current = null;
-      startRecord();
-    }, 280);
+      if (shutterDown.current) startRecord();
+    }, SHUTTER_HOLD_MS);
   }
 
   function onShutterUp() {
-    if (mode === "video") {
-      if (recordingRef.current) stopRecord();
-      return;
-    }
+    if (!shutterDown.current) return;
+    shutterDown.current = false;
     if (holdRef.current != null) {
       stopHold();
       void takePhoto();
@@ -813,6 +821,36 @@ export function ModeCamera({
     }
     if (recordingRef.current) stopRecord();
   }
+
+  function onShutterCancel() {
+    if (!shutterDown.current) return;
+    shutterDown.current = false;
+    if (holdRef.current != null) {
+      // cancelled before the hold threshold: nothing captured
+      stopHold();
+      return;
+    }
+    if (recordingRef.current) stopRecord();
+  }
+
+  // iOS long-press: no text selection, magnifier, callout or synthesized click on the shutter. React's touch
+  // listeners are passive, so preventDefault needs a native non-passive listener.
+  const shutterRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    const el = shutterRef.current;
+    if (!el) return;
+    const block = (event: Event) => {
+      if (event.cancelable) event.preventDefault();
+    };
+    el.addEventListener("touchstart", block, { passive: false });
+    el.addEventListener("contextmenu", block);
+    el.addEventListener("selectstart", block);
+    return () => {
+      el.removeEventListener("touchstart", block);
+      el.removeEventListener("contextmenu", block);
+      el.removeEventListener("selectstart", block);
+    };
+  });
 
   function openRoll() {
     const grant = readRollGrant();
@@ -1081,16 +1119,19 @@ export function ModeCamera({
             <button
               type="button"
               className="story-cam-icon story-cam-flash-toggle"
-              aria-label={flash ? "Flash on" : "Flash off"}
-              aria-pressed={flash}
-              data-on={flash ? "yes" : "no"}
+              aria-label={facing === "user" ? "Flash (not on the front camera)" : `Flash ${flashMode}`}
+              aria-pressed={flashMode !== "off"}
+              data-on={flashMode !== "off" && facing !== "user" ? "yes" : "no"}
+              data-flash={flashMode}
+              disabled={facing === "user"}
               onClick={() => {
-                const next = !flash;
-                setFlash(next);
-                if (native) postCamera("flash", { value: next ? 1 : 0 });
+                const next = flashMode === "off" ? "on" : flashMode === "on" ? "auto" : "off";
+                setFlashMode(next);
+                if (native) postCamera("flash", { value: next === "off" ? 0 : next === "on" ? 1 : 2 });
               }}
             >
-              <Zap strokeWidth={1.3} />
+              {flashMode === "off" || facing === "user" ? <ZapOff strokeWidth={1.3} /> : <Zap strokeWidth={1.3} />}
+              {flashMode === "auto" && facing !== "user" ? <b className="story-cam-flash-auto">A</b> : null}
             </button>
           )}
         </div>
@@ -1218,7 +1259,7 @@ export function ModeCamera({
           </div>
         ) : (
           <>
-            <div className="story-cam-modes" role="tablist" aria-label="Capture mode" hidden={!cfg.video}>
+            <div className="story-cam-modes" role="tablist" aria-label="Capture mode" hidden>
               <button
                 type="button"
                 role="tab"
@@ -1250,17 +1291,22 @@ export function ModeCamera({
               <button
                 type="button"
                 className="story-cam-shutter"
+                ref={shutterRef}
                 data-recording={recording ? "yes" : "no"}
-                aria-label={mode === "video" ? "Record video" : "Take photo"}
+                aria-label={cfg.video ? "Take photo, hold to record video" : "Take photo"}
                 onPointerDown={(e) => {
-                  e.currentTarget.setPointerCapture(e.pointerId);
+                  e.preventDefault();
+                  try {
+                    e.currentTarget.setPointerCapture(e.pointerId);
+                  } catch {
+                    /* synthetic pointer */
+                  }
                   onShutterDown();
                 }}
                 onPointerUp={onShutterUp}
-                onPointerCancel={() => {
-                  stopHold();
-                  if (recordingRef.current) stopRecord();
-                }}
+                onPointerCancel={onShutterCancel}
+                onLostPointerCapture={onShutterUp}
+                onContextMenu={(e) => e.preventDefault()}
               >
                 <i />
               </button>
@@ -1272,7 +1318,7 @@ export function ModeCamera({
               >
                 <SwitchCamera strokeWidth={1.3} />
               </button>
-              <span className="story-cam-hint">{mode === "photo" ? "Tap photo · hold video" : "Hold to record"}</span>
+              <span className="story-cam-hint">{cfg.video ? "Tap photo · hold video" : "Tap for photo"}</span>
             </div>
           </>
         )}

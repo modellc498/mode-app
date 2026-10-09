@@ -51,7 +51,24 @@ export function isNativeShell() {
   return typeof window !== "undefined" && Boolean((window as Window & { __MODE_NATIVE__?: boolean }).__MODE_NATIVE__);
 }
 
+/**
+ * Build 28: while the native camera is open, WebKit's audio session must allow recording. The splash asks WebKit
+ * for "playback"; any Web Audio sound during a clip would then switch the app's shared AVAudioSession back to
+ * playback and cut the microphone out from under the AVCaptureSession (the clip fails). "play-and-record" while
+ * the camera is open, "playback" (loudspeaker) again when it closes.
+ */
+function setWebAudioSession(type: "playback" | "play-and-record") {
+  try {
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (session && session.type !== type) session.type = type;
+  } catch {
+    /* older WebKit */
+  }
+}
+
 export function postCamera(action: string, extra: Record<string, unknown> = {}) {
+  if (action === "open") setWebAudioSession("play-and-record");
+  else if (action === "close") setWebAudioSession("playback");
   const rn = (window as Window & { ReactNativeWebView?: { postMessage: (body: string) => void } }).ReactNativeWebView;
   rn?.postMessage(JSON.stringify({ source: "mode", kind: "camera", action, ...extra }));
 }

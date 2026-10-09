@@ -6,6 +6,7 @@ import { fadeSplashHum, playLensEnter, resetSplashHum, splashCuePhase, startSpla
 import { mountGlass, type GlassField } from "@/components/splash-glass";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
 import { playWaterTouch, warmWaterTouch } from "@/lib/water-touch";
+import { haltPokeSound, pokeDrag, pokeRelease, pokeTouch, warmPokeSound } from "@/lib/bubble-poke-sound";
 import { driveWaterSwish, haltWaterSwish, releaseWaterSwish, resetWaterSwish, stopWaterSwish, warmWaterSwish } from "@/lib/water-swish";
 
 declare global {
@@ -34,6 +35,7 @@ type SplashRead = {
   heats: number[];
   rings: number[];
   press: number;
+  poke: number[];
   webgl: boolean;
   frameMs: number;
   fps: number;
@@ -51,6 +53,29 @@ const SUCK_MS = 1050; // Pass 49: suck-in length; the iris opens at 86% -> ~1.7 
 const LETTERS = ["M", "O", "D", "E"] as const;
 const LENS_S = 3.2; // Pass 52: approved enter E2 "lens" (enter-concepts/videos/E2-lens.mp4), seconds from the enter to the login
 const GOLD_RGB = "236, 208, 150";
+// Bubble poke P1 (enter-concepts/videos/P1-poke.mp4, pokehold/poke.py): dent depth in sphere radii and its springs
+const POKE_DMAX = 0.11;
+const TAU = Math.PI * 2;
+// Build 28: the gold ring system always stays on screen. Its farthest point (arc ends, brackets, node glows)
+// is 1.007 medallion half-widths from the centre (REF_ARCS), the same at every rotation; 1.02 covers the
+// soft node glow. The rigs also breathe (x1.024) and sway with tilt (up to 22 px x 0.48).
+const RING_EXTENT = 1.02;
+const RING_BREATHE = 1.024;
+const RING_SWAY = 11;
+const RING_MARGIN = 16;
+
+type Spring1 = { x: number; v: number };
+/** damped spring toward target (semi-implicit Euler, sub-stepped so long frames stay stable) */
+function springStep(s: Spring1, target: number, freq: number, zeta: number, dt: number) {
+  const w = TAU * freq;
+  const n = Math.max(1, Math.ceil(dt / (1 / 240)));
+  const h = dt / n;
+  for (let i = 0; i < n; i += 1) {
+    s.v += (w * w * (target - s.x) - 2 * zeta * w * s.v) * h;
+    s.x += s.v * h;
+  }
+  return s.x;
+}
 
 export function markSplashDone() {
   if (typeof window === "undefined") return;
@@ -310,11 +335,35 @@ export function SplashScreen({
     let dragSpeed = 0; // Pass 53: px/ms (wall clock), drives the water swish while a finger drags
     const swish = { x: 0, y: 0, t: 0 };
     resetWaterSwish();
+    // Bubble poke P1: finger on the glass -> soft elastic dent that follows a drag and springs back with a wobble
+    const poke = { down: false, tx: 0, ty: 0, px: { x: 0, v: 0 }, py: { x: 0, v: 0 }, d: { x: 0, v: 0 }, w: { x: 0, v: 0 } };
+    const pokeVec: [number, number, number, number] = [0, 0, 0, 0];
+    const spherePoint = (x: number, y: number) => {
+      const sph = sphereRef.current;
+      if (!sph) return null;
+      const sb = sph.getBoundingClientRect();
+      const fb = frame.getBoundingClientRect();
+      const half = Math.min(sb.width, sb.height) / 2;
+      if (half < 2) return null;
+      let nx = (x - (sb.left - fb.left + sb.width / 2)) / half;
+      let ny = -(y - (sb.top - fb.top + sb.height / 2)) / half;
+      const r = Math.hypot(nx, ny);
+      if (r > 0.97) { nx *= 0.97 / r; ny *= 0.97 / r; }
+      return { nx, ny };
+    };
+    const pokeLift = () => {
+      if (!poke.down) return;
+      poke.down = false;
+      try { pokeRelease(poke.d.x / POKE_DMAX); } catch { /* sound never throws */ }
+    };
     let px = 0;
     let py = 0;
     const gyro = { x: 0, y: 0 };
     let gyroAsked = false;
     let frameMs = 0;
+    let medPx = 0;
+    let bgScale = 1; // medallion size / painted (height-fitted) size: the glass pulls the nebula in by this
+    let ringFit = 9; // largest rig scale that still keeps every arc on screen
     const ripples: Array<{ el: HTMLElement; born: number }> = [];
     const pointer = {
       x: 0,
@@ -346,7 +395,8 @@ export function SplashScreen({
     const beginPortal = () => { // Pass 49: hold the centre (or swipe up) -> sucked into the sphere, then dark into the login
       if (entered || triggered) return;
       triggered = true; holding = false;
-      haltWaterSwish(); // Pass 53: the drag swish stops when the enter starts
+      haltWaterSwish();
+      pokeLift(); haltPokeSound(); // Pass 53: the drag swish stops when the enter starts
       if (reduced) { startIris(); return; }
       // Pass 52: approved enter E2 "lens" replaces the Pass 49 suck-in. Sound + hum fade + hand-off start now;
       // the login mounts under the splash while the camera moves into the lens.
@@ -367,6 +417,7 @@ export function SplashScreen({
       entered = true;
       holding = false;
       haltWaterSwish();
+      pokeLift(); haltPokeSound();
       frame.dataset.phase = "portal";
       shockStart = sim;
       try {
@@ -399,7 +450,9 @@ export function SplashScreen({
       const cy = box.top - frameBox.top + box.height / 2;
       const half = box.width / 2;
       const dist = Math.hypot(x - cx, y - cy);
-      if (dist < half * 0.62) return { zone: "sphere" as const, ring: -1, cx, cy, dist, core: dist < half * 0.42 };
+      // Bubble poke: the hold-to-enter core is the inner 45% of the glass (sphere radius = 0.6258 half), so a long
+      // poke on the rest of the bubble dents it without entering (was half * 0.42 = 67% of the glass).
+      if (dist < half * 0.62) return { zone: "sphere" as const, ring: -1, cx, cy, dist, core: dist < half * 0.6258 * 0.45 };
       const radii = [half * (248.4 / 265.3), half * (224.1 / 265.3), half * (231.1 / 265.3)];
       let best = -1;
       let bestGap = 22;
@@ -497,6 +550,14 @@ export function SplashScreen({
       swish.t = performance.now();
       rippleAmp = 1;
       pointer.core = where.zone === "sphere" && "core" in where && !!where.core;
+      if (where.zone === "sphere" && !reduced) { // Bubble poke P1: any touch on the glass dents it (the centre still holds to enter)
+        const sp = spherePoint(point.x, point.y);
+        if (sp) {
+          if (!poke.down) { poke.px.x = sp.nx; poke.py.x = sp.ny; poke.px.v = 0; poke.py.v = 0; }
+          poke.tx = sp.nx; poke.ty = sp.ny; poke.down = true;
+          try { pokeTouch(point.u); } catch { /* sound never throws */ }
+        }
+      }
       if (where.zone === "sphere" && pointer.core) { // Pass 49: only the centre of the bubble pulls you in
         holding = true;
         holdStart = sim;
@@ -550,6 +611,7 @@ export function SplashScreen({
         swish.y = point.y;
         swish.t = tn;
       }
+      if (poke.down) { const sp = spherePoint(point.x, point.y); if (sp) { poke.tx = sp.nx; poke.ty = sp.ny; } }
       pointer.moved = Math.max(pointer.moved, Math.hypot(point.x - pointer.startX, point.y - pointer.startY));
       if (pointer.moved > 16) holding = false;
       if (pointer.zone === "ring" && pointer.ring >= 0) {
@@ -584,6 +646,7 @@ export function SplashScreen({
       pointer.down = false;
       holding = false;
       dragSpeed = 0;
+      pokeLift();
       releaseWaterSwish(); // Pass 53: 150 ms fade on release
       const swipe = dy > 74 && Math.abs(dx) < 90 && dt < 700 && !pointer.spun;
       if (swipe) {
@@ -631,6 +694,17 @@ export function SplashScreen({
         charge = Math.max(0, charge - dt / 160);
       }
 
+      { // Bubble poke P1 springs (pokehold/poke.py): press 2.5 Hz / zeta 0.62, release 1.7 Hz / zeta 0.2 (slow wobbly spring-back)
+        const ds = dt / 1000;
+        if (ds > 0 && (poke.down || Math.abs(poke.d.x) > 1e-5 || Math.abs(poke.d.v) > 1e-4 || Math.abs(poke.w.x) > 1e-5 || Math.abs(poke.w.v) > 1e-4)) {
+          springStep(poke.px, poke.tx, 7, 0.85, ds);
+          springStep(poke.py, poke.ty, 7, 0.85, ds);
+          springStep(poke.d, poke.down ? POKE_DMAX : 0, poke.down ? 2.5 : 1.7, poke.down ? 0.62 : 0.2, ds);
+          springStep(poke.w, poke.down ? (0.03 * poke.d.x) / POKE_DMAX : 0, 2.1, 0.14, ds);
+          if (poke.down) { try { pokeDrag(poke.d.x / POKE_DMAX, Math.hypot(poke.px.v, poke.py.v), pointer.u); } catch { /* sound never throws */ } }
+        } else { poke.d.x = 0; poke.d.v = 0; poke.w.x = 0; poke.w.v = 0; }
+        pokeVec[0] = poke.px.x; pokeVec[1] = poke.py.x; pokeVec[2] = poke.d.x; pokeVec[3] = poke.w.x;
+      }
       if (pointer.down && !entered && !triggered && lensAt < 0) {
         // Pass 53: no move events while the finger is still, so the level decays to silence here
         // (held for 50 ms between move events, then gone within ~150 ms).
@@ -659,7 +733,7 @@ export function SplashScreen({
       tiltS.y += (clamp(srcY, -0.8, 0.8) - tiltS.y) * Math.min(1, dt / 220);
       px += (tiltS.x * 0.6 - px) * Math.min(1, dt / 80);
       py += (tiltS.y * 0.6 - py) * Math.min(1, dt / 80);
-      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmWaterSwish(); warmLensEnter(); glass.warm?.(); } catch { /* ignore */ } }
+      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmWaterSwish(); warmLensEnter(); warmPokeSound(); glass.warm?.(); } catch { /* ignore */ } }
       // Pass 49: suck-in timeline (real time): dolly zoom accelerates into the sphere, radial stretch peaks mid-way, fades to dark
       const su = suckAt > 0 ? clamp((performance.now() - suckAt) / (SUCK_MS * XS), 0, 1) : 0;
       const suE = Math.pow(su, 1.9);
@@ -694,6 +768,8 @@ export function SplashScreen({
         suck: [suZoom, suBlur, suDark],
         lensE: lensOn ? [lG, lCam, lDim, lGlass, lSpec] : undefined,
         clean: lensOn ? smr(lu, 0, 0.5) : 0,
+        poke: pokeVec,
+        bgScale: bgScale,
       });
       if (modeWordRef.current) { // Pass 49: MODE gently expands and fades as we pass through the glass (enter only)
         const m = smooth(clamp((su - 0.22) / 0.45, 0, 1));
@@ -703,7 +779,20 @@ export function SplashScreen({
       }
       if (chargeRef.current?.parentElement) (chargeRef.current.parentElement as unknown as HTMLElement).style.visibility = su > 0.08 || lensOn ? "hidden" : "";
       if (medalRef.current) medalRef.current.style.visibility = entered && portal > 0.2 ? "hidden" : "";
-      { const fh = frame.clientHeight; if (fh && frame.dataset.fh !== String(fh)) { frame.dataset.fh = String(fh); frame.style.setProperty("--med", `${(fh * 0.5625 * 0.86).toFixed(2)}px`); } }
+      { // Pass 44 sized the medallion from the frame height only, so on tall phones (e.g. 430x932) the rings ran
+        // past the screen edges. Build 28: also fit the width - the whole ring system (any rotation, breathing,
+        // tilt sway) keeps RING_MARGIN px from both edges. The sphere and MODE scale with it (same look).
+        const fh = frame.clientHeight, fw = frame.clientWidth;
+        const key = `${fw}x${fh}`;
+        if (fh && fw && frame.dataset.fh !== key) {
+          frame.dataset.fh = key;
+          const room = fw - 2 * (RING_MARGIN + RING_SWAY);
+          medPx = Math.min(fh * 0.5625 * 0.86, Math.max(120, room / (RING_EXTENT * RING_BREATHE)));
+          ringFit = room / (RING_EXTENT * medPx);
+          bgScale = medPx / (fh * 0.5625 * 0.86);
+          frame.style.setProperty("--med", `${medPx.toFixed(2)}px`);
+        }
+      }
       frame.style.setProperty("--px", px.toFixed(3));
       frame.style.setProperty("--py", py.toFixed(3));
 
@@ -738,7 +827,7 @@ export function SplashScreen({
           if (lensOn) rig.style.opacity = String(fly.opacity * lArcs);
           rig.style.visibility = su > 0.74 || (lensOn && lArcs <= 0.001) ? "hidden" : "";
           rig.style.filter = fly.blur > 0.35 ? `blur(${fly.blur.toFixed(2)}px)` : "none";
-          rig.style.transform = `translate3d(${(px * depth).toFixed(2)}px, ${(py * depth).toFixed(2)}px, 0) perspective(900px) rotateX(${fly.rx.toFixed(2)}deg) rotateY(${fly.ry.toFixed(2)}deg) scale(${(fly.scale * (entered ? portalScale : 1) * breathe * (su > 0 ? ringIn / suZoom : 1) * lArcScale).toFixed(4)})`;
+          rig.style.transform = `translate3d(${(px * depth).toFixed(2)}px, ${(py * depth).toFixed(2)}px, 0) perspective(900px) rotateX(${fly.rx.toFixed(2)}deg) rotateY(${fly.ry.toFixed(2)}deg) scale(${(Math.min(fly.scale * breathe, ringFit) * (entered ? portalScale : 1) * (su > 0 ? ringIn / suZoom : 1) * lArcScale).toFixed(4)})`; // Build 28: the intro fly-in never pushes the arcs off screen
         }
         if (spin) {
           // Pass 33: gyroscope orbits - own tilt axis (precessing), own spin speed/direction
@@ -1058,6 +1147,7 @@ export function SplashScreen({
           heats: [...heats],
           rings: [0, 1, 2].map((i) => orbitAngle(i, sim) + userAng[i]),
           press: sim < pressUntil ? 1 : 0,
+          poke: [...pokeVec],
           webgl: glass.webgl,
           frameMs,
           fps: frameMs > 0 ? 1000 / frameMs : 0,
@@ -1144,6 +1234,7 @@ export function SplashScreen({
       if (window.__splash === api) delete window.__splash;
       glass.dispose();
       haltWaterSwish();
+      haltPokeSound();
       resetSplashHum();
     };
   }, [lab]);

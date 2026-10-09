@@ -451,3 +451,122 @@
   color: #f3eee3;
   font-size: 13px;
 }
+
+/* Build 28: a long press on the camera never selects, highlights, magnifies or opens a callout (iOS). */
+.story-cam,
+.story-cam *:not(input):not(textarea):not([contenteditable="true"]) {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.story-cam .story-cam-shutter {
+  touch-action: none;
+  -webkit-user-drag: none;
+}
+
+/* Build 28 alignment grid (all ModeCamera contexts): one 44pt row height and hit target, a symmetric 16pt
+   inset, the title centred on the screen and on the top row, the bottom row on one centre line with equal
+   side columns, inside the safe areas (Dynamic Island / home indicator). */
+.story-cam {
+  --cam-inset: 16px;
+  --cam-row: 44px;
+  --cam-top: max(12px, env(safe-area-inset-top), var(--mode-safe-top, 0px));
+  --cam-bottom: max(16px, env(safe-area-inset-bottom));
+}
+.story-cam .story-cam-top {
+  top: var(--cam-top);
+  left: var(--cam-inset);
+  right: var(--cam-inset);
+  height: var(--cam-row);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.story-cam .story-cam-top-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 96px;
+  height: var(--cam-row);
+}
+.story-cam .story-cam-top-slot {
+  min-width: 96px;
+}
+.story-cam .story-cam-icon {
+  width: var(--cam-row);
+  height: var(--cam-row);
+  flex: none;
+  position: relative;
+}
+.story-cam .story-cam-icon svg {
+  width: 18px;
+  height: 18px;
+}
+.story-cam .story-cam-brand {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  margin: 0;
+  line-height: 1;
+  white-space: nowrap;
+}
+.story-cam .story-cam-flash-toggle:disabled {
+  opacity: 0.38;
+}
+.story-cam .story-cam-flash-auto {
+  position: absolute;
+  right: 7px;
+  bottom: 6px;
+  font-size: 8.5px;
+  font-weight: 600;
+  line-height: 1;
+  color: currentColor;
+}
+.story-cam .story-cam-genesis {
+  top: var(--cam-top);
+  right: var(--cam-inset);
+}
+.story-cam .story-cam-genesis-face,
+.story-cam .story-cam-genesis-face .genesis-face.is-badge {
+  width: var(--cam-row);
+  height: var(--cam-row);
+}
+.story-cam .story-cam-genesis-ring {
+  inset: -3px;
+}
+.story-cam .story-cam-genesis-name {
+  width: var(--cam-row);
+  margin-top: 7px;
+}
+.story-cam .story-cam-dock {
+  left: 0;
+  right: 0;
+  bottom: var(--cam-bottom);
+}
+.story-cam .story-cam-controls {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0 var(--cam-inset);
+  grid-template-columns: 1fr 80px 1fr;
+  justify-items: center;
+  align-items: center;
+  gap: 0;
+}
+.story-cam .story-cam-roll,
+.story-cam .story-cam-flip {
+  width: var(--cam-row);
+  height: var(--cam-row);
+}
+.story-cam .story-cam-shutter {
+  width: 76px;
+  height: 76px;
+}
+.story-cam .story-cam-zoom {
+  bottom: calc(var(--cam-bottom) + 76px + 28px);
+}
+.story-cam .story-cam-top-left .story-cam-flash-toggle {
+  inset: auto;
+  transform: none;
+}

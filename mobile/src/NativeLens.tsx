@@ -1,4 +1,5 @@
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
+import { setAudioModeAsync } from "expo-audio";
 import * as FileSystem from "expo-file-system/legacy";
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View } from "react-native";
@@ -28,6 +29,12 @@ export type LensStatus = {
 
 /** If the capture session has not reported ready by then, tell the web it failed. */
 const START_TIMEOUT_MS = 6000;
+/** Build 28: a clip is never stopped before this (a stop before the first frames fails with "no data captured"). */
+const MIN_CLIP_MS = 700;
+/** Build 28: pause before the one automatic retry (lets the session finish its 1080p / audio reconfiguration). */
+const RETRY_MS = 600;
+/** Build 28: playAndRecord for the clip's microphone, on the loudspeaker (never the earpiece). */
+const RECORDING_AUDIO = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: true, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
 
 export type LensCapture = {
   b64: string;
@@ -160,13 +167,19 @@ export function NativeLens({
   onStatus?: (status: LensStatus) => void;
 }) {
   const camera = useRef<CameraView>(null);
+  // Build 28 recording state: when the clip started, whether the user already let go, and the one retry.
+  const rec = useRef({ at: 0, stopWanted: false, stopTimer: null as ReturnType<typeof setTimeout> | null, active: false });
   const [camPerm, requestCam] = useCameraPermissions();
   const [micPerm, requestMic] = useMicrophonePermissions();
   const [lenses, setLenses] = useState<string[]>([]);
   const [display, setDisplay] = useState(1);
   const [quality, setQuality] = useState<LensCapture["quality"]>("4K");
   const [phase, setPhase] = useState<LensStatus["phase"]>("waiting");
-  const [flash, setFlash] = useState(false);
+  // Build 28: the real device flash. value 0 = off, 1 = on, 2 = auto (photo); video uses the torch while recording.
+  const [flash, setFlash] = useState<"off" | "on" | "auto">("off");
+  const flashRef = useRef(flash);
+  flashRef.current = flash;
+  const [torch, setTorch] = useState(false);
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const statusRef = useRef(onStatus);
   statusRef.current = onStatus;
@@ -258,7 +271,7 @@ export function NativeLens({
       return;
     }
     if (command.action === "flash") {
-      setFlash(Boolean(command.value));
+      setFlash(command.value === 2 ? "auto" : command.value ? "on" : "off");
       return;
     }
     if (command.action === "permission") {
@@ -297,41 +310,86 @@ export function NativeLens({
       return;
     }
     if (command.action === "start") {
-      const cam = camera.current;
-      if (!cam) {
+      if (!camera.current) {
         fail("The camera is not ready yet.");
         return;
       }
-      const size = qualitySize(quality);
-      // Build 23 flipped the CameraView from picture to video mode in this same tick, so
-      // recordAsync ran before the movie output existed and failed silently. The session now
-      // lives in video mode, so recording starts on the press.
-      void cam
-        .recordAsync({ maxDuration: 60 })
-        .then(async (clip) => {
-          if (!clip?.uri) throw new Error("No clip came back from the camera.");
-          statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "video" });
-          const b64 = await FileSystem.readAsStringAsync(clip.uri, { encoding: FileSystem.EncodingType.Base64 });
-          captureRef.current({
-            b64,
-            mime: "video/mp4",
-            width: size.height,
-            height: size.width,
-            quality,
-            zoomKind: zoomKindRef.current,
-            mediaType: "video",
-          });
-          void FileSystem.deleteAsync(clip.uri, { idempotent: true }).catch(() => undefined);
-          setPhase("ready");
-        })
-        .catch((err: unknown) => fail(err instanceof Error ? err.message : "The clip did not record."));
+      void startClip(0);
       return;
     }
     if (command.action === "stop") {
-      camera.current?.stopRecording();
+      stopClip();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command, quality]);
+
+  // Build 28 video. Build 27 failed with CameraRecordingFailedException (AVCaptureMovieFileOutput reported an
+  // error, swallowed by expo-camera). Causes covered here: (1) the app's audio session left in "playback" (the
+  // splash's category) - the mic input of the capture session needs playAndRecord, so it is set before every clip
+  // (defaultToSpeaker, so nothing moves to the earpiece); (2) a release before the movie output wrote its first
+  // frames (AVErrorNoDataCaptured) - a stop is held until the clip is at least MIN_CLIP_MS long; (3) a 4K preset
+  // the device cannot encode - drop to 1080p for good and retry once automatically; (4) a session hiccup right
+  // at the start - re-assert the audio session, reconfigure and retry once while the finger is still down.
+  async function startClip(attempt: number) {
+    const cam = camera.current;
+    if (!cam) return;
+    rec.current.at = Date.now();
+    rec.current.stopWanted = false;
+    rec.current.active = true;
+    if (flashRef.current === "on") setTorch(true); // flash on + video = the torch lights the clip while it records
+    try {
+      await setAudioModeAsync(RECORDING_AUDIO);
+    } catch {
+      /* the capture session can still configure it */
+    }
+    const size = qualitySize(quality);
+    cam
+      .recordAsync({ maxDuration: 60 })
+      .then(async (clip) => {
+        rec.current.active = false;
+        setTorch(false);
+        if (!clip?.uri) throw new Error("No clip came back from the camera.");
+        statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "video" });
+        const b64 = await FileSystem.readAsStringAsync(clip.uri, { encoding: FileSystem.EncodingType.Base64 });
+        captureRef.current({
+          b64,
+          mime: "video/mp4",
+          width: size.height,
+          height: size.width,
+          quality,
+          zoomKind: zoomKindRef.current,
+          mediaType: "video",
+        });
+        void FileSystem.deleteAsync(clip.uri, { idempotent: true }).catch(() => undefined);
+        setPhase("ready");
+      })
+      .catch((err: unknown) => {
+        rec.current.active = false;
+        setTorch(false);
+        const message = err instanceof Error ? err.message : "The clip did not record.";
+        const early = Date.now() - rec.current.at < 2500;
+        if (quality === "4K") setQuality("1080p"); // the next try (and every later clip) records at 1080p
+        if (attempt === 0 && early && !rec.current.stopWanted) {
+          // still held: reconfigure and record again once, quietly
+          setTimeout(() => {
+            if (!rec.current.stopWanted) void startClip(1);
+            else fail(`${message} Nothing was captured. Try again.`);
+          }, RETRY_MS);
+          return;
+        }
+        fail(`${message} Nothing was captured. Try again.`);
+      });
+  }
+
+  function stopClip() {
+    rec.current.stopWanted = true;
+    if (rec.current.stopTimer) clearTimeout(rec.current.stopTimer);
+    const wait = Math.max(0, rec.current.at + MIN_CLIP_MS - Date.now());
+    rec.current.stopTimer = setTimeout(() => {
+      rec.current.stopTimer = null;
+      camera.current?.stopRecording();
+    }, wait);
+  }
 
   function lastStatus(): LensStatus {
     return {
@@ -350,7 +408,8 @@ export function NativeLens({
       style={styles.fill}
       facing={facing}
       mode="video"
-      flash={flash ? "on" : "off"}
+      flash={facing === "back" ? flash : "off"}
+      enableTorch={torch && facing === "back"}
       zoom={zoomFor(rig, display)}
       selectedLens={rig.lens}
       videoQuality={quality === "4K" ? "2160p" : "1080p"}

@@ -1,5 +1,24 @@
+diff --git a/node_modules/expo-camera/ios/Common/CameraExceptions.swift b/node_modules/expo-camera/ios/Common/CameraExceptions.swift
+index 424294b..65b9215 100644
+--- a/node_modules/expo-camera/ios/Common/CameraExceptions.swift
++++ b/node_modules/expo-camera/ios/Common/CameraExceptions.swift
+@@ -42,6 +42,14 @@ internal final class CameraRecordingFailedException: Exception {
+   }
+ }
+ 
++// MODE: the AVFoundation error behind a failed recording (domain, code, description, underlying error),
++// so the app can react (retry at 1080p, reconfigure) and the message says what actually went wrong.
++internal final class CameraRecordingFailedDetailException: GenericException<String> {
++  override var reason: String {
++    "An error occurred while recording a video [\(param)]"
++  }
++}
++
+ internal final class CameraMetadataDecodingException: Exception {
+   override var reason: String {
+     "Could not decode image metadata"
 diff --git a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
-index 7a6568c..81db388 100644
+index 7a6568c..17bbc8b 100644
 --- a/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 +++ b/node_modules/expo-camera/ios/Current/CameraSessionManager.swift
 @@ -217,8 +217,13 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
@@ -18,22 +37,28 @@ index 7a6568c..81db388 100644
      } catch {
        log.info("\(#function): \(error.localizedDescription)")
      }
-@@ -235,9 +240,17 @@ class CameraSessionManager: NSObject, DeviceDiscoveryDelegate {
- 
-     // Lens ordering can be varied which causes problems if you keep the result in react state.
-     // We sort them to provide a stable ordering
--    return availableLenses.map { $0.localizedName }.sorted {
-+    var names = availableLenses.map { $0.localizedName }.sorted {
-       $0 < $1
+diff --git a/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift b/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
+index 4db86b1..3a0adce 100644
+--- a/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
++++ b/node_modules/expo-camera/ios/Current/CameraVideoRecording.swift
+@@ -123,7 +123,19 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
+     if success {
+       videoRecordedPromise?.resolve(["uri": outputFileURL.absoluteString])
+     } else {
+-      videoRecordedPromise?.reject(CameraRecordingFailedException())
++      // MODE: surface the underlying AVFoundation error instead of a bare "An error occurred".
++      let ns = error.map { $0 as NSError }
++      var detail = ns.map { "\($0.domain) \($0.code): \($0.localizedDescription)" } ?? "unknown"
++      if let under = ns?.userInfo[NSUnderlyingErrorKey] as? NSError {
++        detail += " (underlying \(under.domain) \(under.code): \(under.localizedDescription))"
++      }
++      // A clip that has frames on disk is still usable (e.g. interrupted near the end): keep it.
++      let finished = (ns?.userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool) ?? false
++      if finished {
++        videoRecordedPromise?.resolve(["uri": outputFileURL.absoluteString])
++      } else {
++        videoRecordedPromise?.reject(CameraRecordingFailedDetailException(detail))
++      }
      }
-+    // MODE: report the active device's lens switch-over zoom factors (e.g. "2,6" on a triple camera:
-+    // wide at 2x of ultra wide, telephoto at 6x) and its format max, as one extra entry that JS
-+    // strips out. JS maps the on-screen 0.5x / 1x / 2x / 3x stops from these exact numbers.
-+    if let device = captureDeviceInput?.device {
-+      let factors = device.virtualDeviceSwitchOverVideoZoomFactors.map { "\($0.doubleValue)" }.joined(separator: ",")
-+      names.append("MODE-zoom:\(device.localizedName)|\(factors)|\(Double(device.activeFormat.videoMaxZoomFactor))")
-+    }
-+    return names
    }
  
-   func setupMovieFileCapture(withSessionConfiguration: Bool = true) {

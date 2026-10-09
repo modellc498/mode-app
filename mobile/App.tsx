@@ -27,7 +27,17 @@ void SplashScreen.preventAutoHideAsync();
 // Build 23 silence: WKWebView Web Audio follows the app's AVAudioSession, whose default category
 // (soloAmbient) is muted by the Ring/Silent switch. Use playback so the splash hum, water tap, drag
 // swish and lens enter are heard with the switch on silent; mix with whatever else is playing.
-void setAudioModeAsync({ playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: false, shouldPlayInBackground: false }).catch(() => undefined);
+// Build 28 loudspeaker: the camera (expo-camera video mode with the microphone) runs an AVCaptureSession, which
+// by default reconfigures the app's shared AVAudioSession to playAndRecord WITHOUT defaultToSpeaker; that
+// category stays after the camera closes, so iOS routes every later sound (the WKWebView's Web Audio included)
+// to the quiet earpiece receiver. While the camera is open we hold playAndRecord + defaultToSpeaker ourselves,
+// and we put the playback category (always the loudspeaker) back when it closes and whenever the app returns.
+const PLAYBACK_MODE = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: false, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
+const RECORDING_MODE = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: true, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
+function speakerPlayback() {
+  void setAudioModeAsync(PLAYBACK_MODE).catch(() => undefined);
+}
+speakerPlayback();
 
 // Launch: the native launch screen (app.json expo-splash-screen), this cover and the web splash's
 // first intro frame (measured: pure #000000, the dark before the ignition point) are the same colour, so the
@@ -105,11 +115,31 @@ export default function App() {
     };
   }, [hideNativeSplash]);
 
+  // Build 28 loudspeaker: camera open -> playAndRecord with defaultToSpeaker; camera closed -> playback.
+  const lensWasOn = useRef(false);
+  useEffect(() => {
+    if (lensOn) {
+      lensWasOn.current = true;
+      void setAudioModeAsync(RECORDING_MODE).catch(() => undefined);
+      return;
+    }
+    if (!lensWasOn.current) return;
+    speakerPlayback();
+    // AVCaptureSession tears down asynchronously and can re-apply its own session config; assert again.
+    const t1 = setTimeout(speakerPlayback, 400);
+    const t2 = setTimeout(speakerPlayback, 1500);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+    };
+  }, [lensOn]);
+
   // iOS can tear down the listening socket while the app is suspended.
   useEffect(() => {
     let wasBackground = false;
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "background") wasBackground = true;
+      if (state === "active") speakerPlayback(); // Build 28: never come back on the earpiece
       if (state === "active" && wasBackground) {
         wasBackground = false;
         void serverRef.current?.restart();

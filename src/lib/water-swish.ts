@@ -1,8 +1,9 @@
 /**
  * Pass 53: continuous water swish while a finger drags on the splash.
  *
- * /splash-swish.wav is S2 "cosmic", Alexander's pick: deeper cosmic water with a resonant swell, an 8 s
- * seamless loop (original numpy synthesis at 192 kHz, decimated to 48 kHz/24-bit TPDF, -15 LUFS).
+ * Build 28: /splash-swish.wav is HQ-W2 "galaxy water", Alexander's pick for rubbing a hand through the water
+ * (thick deep slosh): its body flattened and crossfaded into a 2.15 s seamless loop, 48 kHz/24-bit TPDF,
+ * about -13 LUFS short-term while looping, no limiter. (Was S2 "cosmic".)
  * One looping voice runs per drag, from a random point in the loop so consecutive drags never start
  * the same way. Finger speed drives the level and a lowpass: still finger = silent, slow drag = soft and
  * dark, fast drag = fuller and a little brighter (never above ~2.6 kHz). Playback stays at rate 1.0 (a
@@ -10,7 +11,8 @@
  *
  * Release: lifting the finger no longer cuts the water off. The loop fades
  * with an 80 ms time constant (gone in ~0.3 s) while one of four 2.4 s release tails
- * (/splash-swish-tails.wav, a sprite) starts at the drag's recent level, through the same lowpass and pan,
+ * (/splash-swish-tails.wav, a sprite cut from HQ-W2's own natural ring-out, so the release resonates)
+ * starts at the drag's recent level, through the same lowpass and pan,
  * so the water keeps moving and rings out for 1-2 s. When the enter starts, haltWaterSwish() still stops
  * quickly with no tail.
  */

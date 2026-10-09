@@ -7581,3 +7581,9 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px rgba(244, 241, 234, 0.35);
 }
+
+/* Build 28: no iOS long-press callout / link preview / grey tap flash on app chrome (text fields keep theirs). */
+html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
