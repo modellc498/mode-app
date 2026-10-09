@@ -155,7 +155,7 @@ export function getAuthLayer(): AuthLayer {
           uid: `user_${Math.random().toString(36).slice(2, 10)}`,
           email,
           displayName: name,
-          photoURL: "/mode-logo.png",
+          photoURL: "",
           emailVerified: false,
           provider: "password",
           password,
@@ -249,7 +249,7 @@ export function getAuthLayer(): AuthLayer {
     },
     async signUpEmail(email, password, name) {
       const cred = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(cred.user, { displayName: name, photoURL: "/mode-logo.png" });
+      await updateProfile(cred.user, { displayName: name, });
       await sendEmailVerification(cred.user);
       return mapUser(cred.user, "password");
     },

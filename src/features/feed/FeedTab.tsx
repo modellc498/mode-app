@@ -876,7 +876,7 @@ export function CommentsSheet({ postId, onClose }: { postId: string; onClose: ()
       id: uid("c"),
       userId: user.uid,
       userName: profile?.displayName || "You",
-      userPhoto: profile?.photoURL || "/mode-logo.png",
+      userPhoto: profile?.photoURL || "",
       text: text.trim(),
       createdAt: Date.now(),
     };

@@ -704,7 +704,7 @@ export function StoryViewer({
       type: "story_reaction",
       fromUserId: user.uid,
       fromName: profile?.displayName || "Someone",
-      fromPhoto: profile?.photoURL || "/mode-mark.png",
+      fromPhoto: profile?.photoURL || "",
       text: "liked your story",
       storyId: current.id,
       createdAt: Date.now(),

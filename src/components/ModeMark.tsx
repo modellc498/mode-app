@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Lens + plume only — transparent plate, no opaque box. */
+/** In-app mark: gold MODE typography only. App-icon art (old or C-101112-c) is home screen / App Store only. */
 export function ModeMark({
   className,
   size = 40,
@@ -11,14 +11,13 @@ export function ModeMark({
   alt?: string;
 }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src="/mode-mark.png"
-      alt={alt}
-      width={size}
-      height={size}
-      className={cn("bg-transparent object-contain", className)}
-      style={{ background: "transparent" }}
-    />
+    <span
+      role="img"
+      aria-label={alt}
+      className={cn("inline-flex items-center justify-center font-serif text-[#d4af37]", className)}
+      style={{ height: size, fontSize: size * 0.32, letterSpacing: "0.28em", lineHeight: 1 }}
+    >
+      MODE
+    </span>
   );
 }

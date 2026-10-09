@@ -17,7 +17,7 @@ export async function likePost(
       type: "like",
       fromUserId: me.uid,
       fromName: profile?.displayName || me.displayName || "Someone",
-      fromPhoto: profile?.photoURL || me.photoURL || "/mode-logo.png",
+      fromPhoto: profile?.photoURL || me.photoURL || "",
       text: "liked your editorial",
       postId: post.id,
       createdAt: Date.now(),
