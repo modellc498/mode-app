@@ -30,6 +30,16 @@ const COMMIT_RATIO = 0.52;
  *  0° is straight up from the corner hub; positive runs clockwise. About three
  *  seats sit in the on-screen quarter. The others are past the left and bottom edges. */
 const ARC = GENESIS_UI_ENABLED ? [12, 48, 84, 120, 156, -24] : [12, 48, 84, 120, -24];
+/** Resting seat for the current tab: the middle of the three on-screen seats (12°, 48°, 84°),
+ *  so the tabs on both sides of it are always visible and one tap away. */
+const HOME_SEAT = 48;
+/** Spin that puts tab `index` on HOME_SEAT, nearest to `from`. Seat i sits at 12° + i·DETENT. */
+function homeSpin(index: number, from: number, count: number) {
+  const period = DETENT * count;
+  const want = HOME_SEAT - (12 + DETENT * index);
+  const d = (((want - from) % period) + period) % period;
+  return from + (d > period / 2 ? d - period : d);
+}
 const HUB_SIZE = 52;
 const HUB_EDGE = 8;
 const PILL_W = HUB_SIZE;
@@ -88,6 +98,8 @@ type Gesture = {
   downLabel: string | null;
   /** Direction switch: icons stay in the circle and the active end flips. */
   reverse: boolean;
+  /** Icon tap: land on this tab, however many seats away it is. */
+  jump?: TabId;
   curl: number;
   curlVel: number;
   curlFrom: number;
@@ -208,6 +220,19 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     }
   }, [rotaryDial]);
 
+  // Whatever changed the tab (dial, tap, deep link, push), rest it on the middle seat so it and
+  // both neighbours stay on screen. Drags/turns in flight are left alone; this runs after they settle.
+  useEffect(() => {
+    if (gesture.current) return;
+    const index = ORDER.indexOf(currentId);
+    if (index < 0) return;
+    const spin = homeSpin(index, spinRef.current, ORDER.length);
+    if (Math.abs(spin - spinRef.current) < 0.01) return;
+    spinRef.current = spin;
+    orbitRef.current = spin;
+    setOrbit(spin);
+  }, [currentId, open]);
+
   if (fullscreen) return null;
 
   function publishOrbit(absolute: number, curlDelta: number | null) {
@@ -311,7 +336,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     const nextFacing = g.sign > 0 ? "left" : "right";
     facingRef.current = nextFacing;
     setFacing(nextFacing);
-    const next = shiftTab(g.origin, g.sign);
+    const next = g.jump ?? shiftTab(g.origin, g.sign);
     tabRef.current = next;
     turnsRef.current += 1;
     const stage = stageRef.current;
@@ -339,7 +364,8 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     pendingSign.current = null;
     if (label) {
       const next = signForLabel(label);
-      if (next) turnOne(next);
+      const target = TABS.find((entry) => entry.label === label)?.id;
+      if (next) turnOne(next, target);
       return;
     }
     if (sign) turnOne(sign);
@@ -357,7 +383,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   }
 
   /** Icon tap and drag share this: shot, curl, snap, then the tab changes. One notch only. */
-  function turnOne(sign: 1 | -1) {
+  function turnOne(sign: 1 | -1, jump?: TabId) {
     if (gesture.current) {
       if (pendingSign.current == null && !pendingLabel.current) pendingSign.current = sign;
       return;
@@ -384,6 +410,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
         didWhoosh: true,
         downLabel: null,
         reverse: plan.reverse,
+        jump,
         curl: 0,
         curlVel: 0,
         curlFrom: 0,
@@ -417,6 +444,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
       didWhoosh: true,
       downLabel: null,
       reverse: plan.reverse,
+      jump,
       curl: 0,
       curlVel: 0,
       curlFrom: 0,
@@ -526,7 +554,8 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
         const to = ORDER.indexOf(item.id);
         const forward = (to - from + ORDER.length) % ORDER.length;
         const backward = (from - to + ORDER.length) % ORDER.length;
-        turnOne(forward <= backward ? 1 : -1);
+        // A tap goes straight to the tapped tab (one page turn), not one seat toward it.
+        turnOne(forward <= backward ? 1 : -1, item.id);
       }
       return;
     }

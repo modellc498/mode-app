@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, Bookmark, Heart, Maximize2, Menu, MessageCircle, Plus, Send, X } from "lucide-react";
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
+import { Bell, Bookmark, Heart, Maximize2, Menu, MessageCircle, Orbit, Plus, Send, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
@@ -528,6 +529,11 @@ export function FeedTab() {
           <p className="desk-kicker">Fashion. Culture. Moment.</p>
         </div>
         <div className="desk-masthead-tools">
+          {GENESIS_UI_ENABLED && (
+            <button type="button" className="desk-tool" onClick={() => setTab("genesis")} aria-label="Talk to Genesis">
+              <Orbit strokeWidth={1.5} />
+            </button>
+          )}
           <button
             type="button"
             className="desk-tool"

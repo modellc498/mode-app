@@ -334,7 +334,7 @@ function Gate({
         o.type === "editProfile" ||
         o.type === "verification" ||
         o.type === "fashionSense",
-    ) && <LabsOrb />}
+    ) && tab !== "genesis" && <LabsOrb />}
     </>
   );
 }
