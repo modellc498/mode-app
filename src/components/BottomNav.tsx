@@ -4,7 +4,7 @@ import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { Compass, House, Inbox, Orbit, Plus, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { useLabsPrefs } from "@/components/LabsOrb";
+import { loadLabsPrefs, useLabsPrefs } from "@/components/LabsOrb";
 import { useAppNav, type TabId } from "@/contexts/app-nav-context";
 import { playShiftWhoosh, shiftHaptic, warmShiftWhoosh } from "@/lib/haptics";
 import { PAGE_TURN_EASE, PAGE_TURN_MS, armLiveCurl, clearLiveCurl, liveCurl, pageTurnEase, startPageShot, writeLiveCurl } from "@/lib/page-curl";
@@ -224,11 +224,14 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     };
   }, []);
 
+  // diag30: open the dial only when it is switched on in Labs (to show it), not on every launch - an
+  // open dial's scrim swallowed the first tap on any button of the screen behind it.
+  const dialWas = useRef<boolean | null>(null);
   useEffect(() => {
-    if (rotaryDial) {
-      setOpen(true);
-      warmShiftWhoosh();
-    }
+    if (dialWas.current === null) dialWas.current = loadLabsPrefs().rotaryDial; // the stored value at launch
+    if (rotaryDial) warmShiftWhoosh();
+    if (rotaryDial && dialWas.current === false) setOpen(true);
+    dialWas.current = rotaryDial;
   }, [rotaryDial]);
 
   // Whatever changed the tab (dial, tap, deep link, push), rest it on the middle seat so it and

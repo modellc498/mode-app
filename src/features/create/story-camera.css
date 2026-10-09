@@ -582,3 +582,12 @@
   opacity: 0.35;
   pointer-events: none;
 }
+
+/* diag30: on video review the REVIEW pill (safe-top + 64px) sits where the Genesis bubble opened, so the
+   bubble overlapped it. Drop the bubble below the pill. */
+.story-cam[data-review="playback"] .story-cam-genesis-bubble {
+  margin-top: 58px;
+}
+.story-cam[data-review="playback"] .story-cam-genesis-bubble::before {
+  display: none;
+}

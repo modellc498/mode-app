@@ -4211,7 +4211,7 @@ html[data-native-lens="1"] .corner-nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: max(14px, env(safe-area-inset-top)) 16px 8px;
+  padding: max(14px, var(--safe-top)) 16px 8px;
 }
 .verify-bar p {
   margin: 0;
@@ -7013,7 +7013,7 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
 .story-cam-flash[data-on="yes"] { opacity: 0.85; }
 .story-cam-top {
   position: absolute;
-  top: max(14px, env(safe-area-inset-top));
+  top: max(14px, var(--safe-top));
   left: 14px;
   right: 14px;
   display: flex;
@@ -7054,7 +7054,7 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
 .story-cam-icon:disabled { opacity: 0.35; }
 .story-cam-flash-toggle {
   position: absolute;
-  top: max(64px, calc(env(safe-area-inset-top) + 50px));
+  top: max(64px, calc(var(--safe-top) + 50px));
   left: 50%;
   transform: translateX(-50%);
   display: inline-flex;
@@ -7638,3 +7638,50 @@ html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
 /* Keyframe without a `to`, so the inline seat opacity (edge fade) wins once the pop ends. */
 .corner-nav.is-open[data-dial] .corner-tab { animation-name: cornerPopSeat; }
 @keyframes cornerPopSeat { from { opacity: 0; } }
+
+/* diag30: full-screen sheets sit inside .mode-shell but are position:absolute inset:0, so the shell's
+   safe-area padding never reached them and their close buttons sat under the status bar / Dynamic Island.
+   (.verify-bar and the camera top bar used env() alone, which misses the native --mode-safe-top; now --safe-top.) */
+.sense-shell {
+  padding-top: calc(var(--safe-top) + 12px);
+}
+.edit-profile-screen {
+  padding-top: var(--safe-top);
+}
+
+/* diag30 button audit: these controls drew smaller than a fingertip (14-26 px). Grow the touch target with an
+   invisible pad; nothing moves visually. */
+.post-theater-meta > button,
+.post-metrics > button,
+.explore-mast-tools > button[aria-label="Spark"],
+.explore-curated,
+.explore-search > button[aria-label="Filters"],
+.story-cam-zoom > button,
+.look-top-tools > button,
+.look-save,
+.profile-swatch,
+.profile-mini-pick,
+.sense-close,
+.sense-sample {
+  position: relative;
+}
+.post-theater-meta > button::after,
+.post-metrics > button::after,
+.explore-mast-tools > button[aria-label="Spark"]::after,
+.explore-curated::after,
+.explore-search > button[aria-label="Filters"]::after,
+.story-cam-zoom > button::after,
+.look-top-tools > button::after,
+.look-save::after,
+.profile-swatch::after,
+.profile-mini-pick::after,
+.sense-close::after,
+.sense-sample::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+.profile-swatch::after,
+.look-top-tools > button::after {
+  inset: -6px -4px;
+}

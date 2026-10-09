@@ -686,7 +686,7 @@ export function NewStoryFlow() {
 
 function Full({ children }: { children: React.ReactNode }) {
   return (
-    <div className="absolute inset-0 z-[60] overflow-y-auto bg-[var(--bg)] pb-28 pt-4">
+    <div className="absolute inset-0 z-[60] overflow-y-auto bg-[var(--bg)] pb-28 pt-[calc(var(--safe-top)+1rem)]">
       {children}
     </div>
   );
