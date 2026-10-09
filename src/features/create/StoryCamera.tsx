@@ -268,6 +268,8 @@ export function ModeCamera({
   /** Native lens state; null until the app reports (older binaries never do). */
   const [nativeStatus, setNativeStatus] = useState<NativeCameraStatus | null>(null);
   const [developing, setDeveloping] = useState(false);
+  /** Build 32: the app's "ready" (lens list + zoom stops) arrived for this open. */
+  const readySeen = useRef(false);
   /** Genesis's read of the captured frame (on-device Fashion Sense), keyed by the draft URL. */
   const [reading, setReading] = useState<{ url: string; comment: GenesisComment | null } | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(true);
@@ -313,8 +315,10 @@ export function ModeCamera({
     setZoomKind("hardware");
     openedFacing.current = facingRef.current;
     postCamera("open", { facing: facingRef.current });
+    readySeen.current = false;
     const unbind = bindNativeCamera(
       (info) => {
+        readySeen.current = true;
         if (info.stops.length) {
           setStops(info.stops);
         } else {
@@ -365,6 +369,31 @@ export function ModeCamera({
       delete document.documentElement.dataset.nativeLens;
     };
   }, [native]);
+
+  // Build 32: tell the app when the camera is in video mode (the mic joins at once) and what we last heard from it
+  // (shown in the app's on-screen camera check, so a screenshot shows a broken hand-off).
+  useEffect(() => {
+    if (!native) return;
+    postCamera("mode", { value: mode === "video" ? 1 : 0 });
+  }, [native, mode]);
+  useEffect(() => {
+    if (!native) return;
+    postCamera("seen", { phase: nativeStatus?.phase ?? "none", ready: readySeen.current, lens });
+  }, [native, nativeStatus?.phase, stops, lens]);
+  // Build 32: the app must answer an open within NATIVE_ANSWER_MS; silence is a card, not a black screen.
+  useEffect(() => {
+    if (!native || nativeStatus) return;
+    const timer = window.setTimeout(() => {
+      setNativeStatus({
+        permission: "granted",
+        canAskAgain: true,
+        mic: "undetermined",
+        phase: "error",
+        message: `The camera did not answer within ${NATIVE_ANSWER_MS / 1000} seconds (no status from the app).`,
+      });
+    }, NATIVE_ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, [native, nativeStatus]);
 
   useEffect(() => {
     if (draft || preview === "camera-denied" || native) return;
@@ -1647,6 +1676,8 @@ function blobToDataUrl(blob: Blob) {
     reader.readAsDataURL(blob);
   });
 }
+
+const NATIVE_ANSWER_MS = 6000;
 
 function nativeBlocked(status: NativeCameraStatus | null) {
   if (!status) return false;

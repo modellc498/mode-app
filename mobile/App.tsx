@@ -20,6 +20,8 @@ import { WebView } from "react-native-webview";
 
 import { getModeUrl, getWebSource, isLoopbackModeUrl } from "./src/modeUrl";
 import { LocalWebServer, bundledWebRoot } from "./src/server/localServer";
+import { LensDiagOverlay } from "./src/LensDiagOverlay";
+import { lensDiag } from "./src/lensDiag";
 import { NativeLens, type LensCapture, type LensCommand } from "./src/NativeLens";
 import { runVerificationIap, startVerificationIap } from "./src/verificationIap";
 
@@ -47,6 +49,12 @@ speakerPlayback();
 const LAUNCH_DARK = "#000000";
 const LAUNCH_FADE_MS = 280;
 const LAUNCH_SAFETY_MS = 4000;
+/**
+ * Build 32: closing the camera stops the capture session first (isActive false) and unmounts it this much later.
+ * Tearing the preview layer and session down while they still run is the VisionCamera 5 teardown race
+ * (margelo/react-native-vision-camera#4026: AVCaptureSession dealloc inside a CA commit).
+ */
+const LENS_CLOSE_MS = 350;
 
 export default function App() {
   const [modeUrl, setModeUrl] = useState<string | null>(null);
@@ -55,10 +63,69 @@ export default function App() {
   const [, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  // lensOn: the web wants the camera (WebView goes transparent). lensMounted/lensActive: the native lens view and
+  // its running session; on close the session stops first and the view goes LENS_CLOSE_MS later.
   const [lensOn, setLensOn] = useState(false);
+  const [lensMounted, setLensMounted] = useState(false);
+  const [lensActive, setLensActive] = useState(false);
+  const [lensKey, setLensKey] = useState(0);
+  const [lensVideo, setLensVideo] = useState(false);
+  const lensClose = useRef<{ timer: ReturnType<typeof setTimeout> | null; reopen: boolean }>({ timer: null, reopen: false });
   const [lensFacing, setLensFacing] = useState<"back" | "front">("back");
   const [lensCommand, setLensCommand] = useState<LensCommand | null>(null);
   const lensSeq = useRef(0);
+
+  const lensLive = useRef(false);
+  const openLens = useCallback(() => {
+    setLensOn(true);
+    const c = lensClose.current;
+    if (lensLive.current && !c.timer) return; // already open (a repeated "open" must not restart the session)
+    if (c.timer) {
+      // Still closing the previous one: open a fresh session as soon as it is gone.
+      c.reopen = true;
+      lensDiag.stage("open-queued");
+      return;
+    }
+    lensDiag.reset();
+    lensDiag.stage("open");
+    lensLive.current = true;
+    setLensKey((k) => k + 1);
+    setLensMounted(true);
+    setLensActive(true);
+  }, []);
+  const closeLens = useCallback(() => {
+    setLensOn(false);
+    setLensVideo(false);
+    setLensActive(false);
+    const c = lensClose.current;
+    c.reopen = false;
+    if (c.timer) return;
+    lensDiag.stage("close");
+    c.timer = setTimeout(() => {
+      c.timer = null;
+      lensLive.current = false;
+      setLensMounted(false);
+      if (c.reopen) {
+        c.reopen = false;
+        // a fresh mount (new key) in the next frame, after the old view is gone
+        setTimeout(() => {
+          lensDiag.reset();
+          lensDiag.stage("open", "after close");
+          lensLive.current = true;
+          setLensOn(true);
+          setLensKey((k) => k + 1);
+          setLensMounted(true);
+          setLensActive(true);
+        }, 16);
+      }
+    }, LENS_CLOSE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (lensClose.current.timer) clearTimeout(lensClose.current.timer);
+    },
+    [],
+  );
 
   const hideNativeSplash = useCallback(() => {
     void SplashScreen.hideAsync().catch(() => undefined);
@@ -119,10 +186,11 @@ export default function App() {
 
   // Build 28 loudspeaker: camera closed -> playback. Camera open -> hands off (the capture session owns it).
   const lensWasOn = useRef(false);
-  const lensOnRef = useRef(lensOn);
-  lensOnRef.current = lensOn;
+  const lensOnRef = useRef(lensOn || lensMounted);
+  lensOnRef.current = lensOn || lensMounted;
+  const lensBusy = lensOn || lensMounted;
   useEffect(() => {
-    if (lensOn) {
+    if (lensBusy) {
       lensWasOn.current = true;
       return;
     }
@@ -135,7 +203,7 @@ export default function App() {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [lensOn]);
+  }, [lensBusy]);
 
   // iOS can tear down the listening socket while the app is suspended.
   useEffect(() => {
@@ -200,11 +268,22 @@ export default function App() {
       const action = (parsed as { action?: string }).action;
       if (action === "open") {
         setLensFacing((parsed as { facing?: string }).facing === "user" ? "front" : "back");
-        setLensOn(true);
+        openLens();
         return;
       }
       if (action === "close") {
-        setLensOn(false);
+        closeLens();
+        return;
+      }
+      if (action === "mode") {
+        // Build 32: the web camera is in video mode (profile "Story video"): the mic joins right away.
+        setLensVideo((parsed as { value?: number }).value === 1);
+        return;
+      }
+      if (action === "seen") {
+        // Build 32: what the web camera last received from us (handshake check for the diagnostic overlay).
+        const seen = parsed as { phase?: string; ready?: boolean; lens?: string };
+        lensDiag.set("web", `phase ${seen.phase ?? "none"} · ready ${seen.ready ? "yes" : "no"} · ${seen.lens ?? ""}`);
         return;
       }
       if (action === "facing") {
@@ -217,6 +296,7 @@ export default function App() {
         return;
       }
       if (action === "zoom" || action === "zoomBy" || action === "photo" || action === "start" || action === "stop" || action === "permission" || action === "flash") {
+        if (action !== "zoom" && action !== "zoomBy") lensDiag.set("last", `${action} @${Date.now() - lensDiag.snapshot().openedAt}`);
         lensSeq.current += 1;
         setLensCommand({
           id: lensSeq.current,
@@ -235,7 +315,7 @@ export default function App() {
         `window.dispatchEvent(new CustomEvent("mode-verification-result",{detail:${payload}})); true;`,
       );
     });
-  }, [reveal]);
+  }, [reveal, openLens, closeLens]);
 
   const onError = useCallback(() => {
     setLoading(false);
@@ -292,11 +372,14 @@ export default function App() {
       />
       ) : null}
 
-      {lensOn ? (
+      {lensMounted ? (
         <View style={styles.lens} pointerEvents="none">
           <NativeLens
+            key={lensKey}
             facing={lensFacing}
             command={lensCommand}
+            active={lensActive}
+            videoMode={lensVideo}
             onReady={(info) => {
               const detail = JSON.stringify({ action: "ready", ...info, zoomMin: info.minDisplay, zoomMax: info.maxDisplay });
               webViewRef.current?.injectJavaScript(
@@ -313,6 +396,8 @@ export default function App() {
           />
         </View>
       ) : null}
+
+      {lensMounted && lensOn ? <LensDiagOverlay top={Math.round(Constants.statusBarHeight || 44) + 58} /> : null}
 
       {covered && !error ? (
         <Animated.View

@@ -1,9 +1,11 @@
 import { File } from "expo-file-system";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState, StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View, type LayoutChangeEvent } from "react-native";
 import {
   Camera,
   CommonResolutions,
+  type CameraDevice,
+  type CameraSessionConfig,
   useCameraDevice,
   useCameraPermission,
   useMicrophonePermission,
@@ -14,6 +16,7 @@ import {
   type Recorder,
 } from "react-native-vision-camera";
 
+import { lensDiag } from "./lensDiag";
 import { rigFor, zoomFactorFor } from "./lensRig";
 
 /**
@@ -90,6 +93,20 @@ export type LensReady = {
 
 /** If the session has not started by then, tell the web it failed (with whatever the session reported). */
 const START_TIMEOUT_MS = 8000;
+/**
+ * Build 32: the preview view must be in the window (its AVCaptureVideoPreviewLayer added as a sublayer) BEFORE the
+ * session gets the device and attaches that layer. VisionCamera 5 adds the layer from a main-queue block
+ * (HybridPreviewView.updatePreviewLayer); when the session is configured first, that addSublayer runs on a
+ * session-connected layer and can deadlock the main thread against AVFoundation's KVO thread
+ * (margelo/react-native-vision-camera#4098, #3356: a permanent freeze on camera open). So: mount the preview with no
+ * device, wait for its first layout plus ARM_DELAY_MS, then hand it the device. If layout never reports, arm anyway.
+ */
+const ARM_DELAY_MS = 260;
+const ARM_FALLBACK_MS = 1500;
+/** Started but no preview frame by then: shown in the overlay (the preview layer is not receiving frames). */
+const PREVIEW_STALL_MS = 3500;
+/** The microphone joins this long after the first preview frame (see audioWanted). */
+const MIC_AFTER_PREVIEW_MS = 1200;
 /** A clip is never stopped before this (a stop before the first frames fails with "no data captured"). */
 const MIN_CLIP_MS = 700;
 /** Story clips are capped like before. */
@@ -97,6 +114,8 @@ const MAX_CLIP_S = 60;
 /** Clips are 1080p: every iPhone records it on every lens, with photos from the same format. */
 const VIDEO_QUALITY: LensCapture["quality"] = "1080p";
 const VIDEO_BITRATE = 10_000_000;
+
+type Phase = LensStatus["phase"];
 
 function errorText(err: unknown, fallback: string) {
   if (err instanceof Error && err.message) return err.message.replace(/^Error:\s*/, "");
@@ -126,12 +145,18 @@ function permissionOf(status: string): LensStatus["permission"] {
 export function NativeLens({
   facing,
   command,
+  active = true,
+  videoMode = false,
   onReady,
   onCapture,
   onStatus,
 }: {
   facing: "back" | "front";
   command: LensCommand | null;
+  /** false while the lens is closing (App keeps it mounted a moment so the session stops before teardown). */
+  active?: boolean;
+  /** The web camera is in video mode: attach the microphone now so the first hold records at once. */
+  videoMode?: boolean;
   onReady: (info: LensReady) => void;
   onCapture: (shot: LensCapture) => void;
   onStatus?: (status: LensStatus) => void;
@@ -147,8 +172,21 @@ export function NativeLens({
   const front = useCameraDevice("front");
   const device = facing === "front" ? front ?? back : back ?? front;
 
+  // Build 32: the microphone joins the session only after the preview is live (MIC_AFTER_PREVIEW_MS), or at once in
+  // video mode, or at the first hold. Opening the camera then never touches the app's shared AVAudioSession (which
+  // the WKWebView's Web Audio and expo-audio also use) while the capture session is starting; a category fight
+  // there interrupts the session and the preview stops on its first frame. If adding the mic interrupts the
+  // session ("audio-device-in-use-by-another-client"), the mic is dropped for this open so the camera keeps working
+  // (clips record silent) and the overlay says so.
+  const [audioWanted, setAudioWanted] = useState(videoMode);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  useEffect(() => {
+    if (videoMode) setAudioWanted(true);
+  }, [videoMode]);
+  const audioOn = micGranted && audioWanted && !audioBlocked;
+
   // Outputs. Photo: JPEG (the WebView shows it as is), 16:9 full sensor width. Video: 1080p H.264 .mp4, with the
-  // microphone only when it is granted (a new output = one session reconfiguration, once, after the grant).
+  // microphone only when it is granted and wanted (a new output = one session reconfiguration).
   const photoOutput = usePhotoOutput({
     targetResolution: CommonResolutions.UHD_16_9,
     containerFormat: "jpeg",
@@ -157,7 +195,7 @@ export function NativeLens({
   });
   const videoOutput = useVideoOutput({
     targetResolution: CommonResolutions.FHD_16_9,
-    enableAudio: micGranted,
+    enableAudio: audioOn,
     fileType: "mp4",
     targetBitRate: VIDEO_BITRATE,
   });
@@ -188,16 +226,77 @@ export function NativeLens({
 
   const [display, setDisplay] = useState(1);
   const [flash, setFlash] = useState<"off" | "on" | "auto">("off");
-  const [phase, setPhase] = useState<LensStatus["phase"]>("waiting");
   const [failure, setFailure] = useState<string | undefined>(undefined);
   const [appActive, setAppActive] = useState(AppState.currentState !== "background");
 
+  // Phase lives in a ref too: native callbacks (onConfigured, recorder callbacks) read it before React re-renders.
+  const phaseRef = useRef<Phase>("waiting");
+  const [phase, setPhaseState] = useState<Phase>("waiting");
+  const setPhase = useCallback((next: Phase | ((p: Phase) => Phase)) => {
+    const value = typeof next === "function" ? next(phaseRef.current) : next;
+    if (value !== phaseRef.current) lensDiag.stage(`phase:${value}`);
+    phaseRef.current = value;
+    lensDiag.set("phase", value);
+    setPhaseState(value);
+  }, []);
+
+  // Build 32 arming (see ARM_DELAY_MS): the preview view mounts first, the device comes after its first layout.
+  const [armed, setArmed] = useState(false);
+  const laidOut = useRef(false);
+  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const granted = cam.hasPermission;
+  const canRender = granted && Boolean(device) && Boolean(rig);
+  const arm = useCallback((why: string) => {
+    if (armTimer.current) return;
+    armTimer.current = setTimeout(() => {
+      lensDiag.stage("armed", why);
+      setArmed(true);
+    }, why === "layout" ? ARM_DELAY_MS : 0);
+  }, []);
+  useEffect(() => {
+    if (!canRender || armed) return;
+    const fallback = setTimeout(() => {
+      if (!laidOut.current) lensDiag.error("the preview view never reported a layout; arming anyway");
+      arm("fallback");
+    }, ARM_FALLBACK_MS);
+    return () => clearTimeout(fallback);
+  }, [canRender, armed, arm]);
+  useEffect(
+    () => () => {
+      if (armTimer.current) clearTimeout(armTimer.current);
+    },
+    [],
+  );
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const { width, height } = e.nativeEvent.layout;
+      lensDiag.set("view", `${Math.round(width)}x${Math.round(height)}`);
+      if (width < 2 || height < 2) {
+        lensDiag.error(`the preview view is ${Math.round(width)}x${Math.round(height)} (zero size)`);
+        return;
+      }
+      if (!laidOut.current) {
+        laidOut.current = true;
+        lensDiag.stage("layout", `${Math.round(width)}x${Math.round(height)}`);
+      }
+      arm("layout");
+    },
+    [arm],
+  );
+
   // Session lifecycle: "started" once the AVCaptureSession runs; "configured" bumps after every (re)configuration.
   const started = useRef(false);
+  const previewLive = useRef(false);
+  const configuredAudio = useRef(false);
+  const audioOnRef = useRef(audioOn);
+  audioOnRef.current = audioOn;
   const busy = useRef({ photo: false });
+  const photoPending = useRef(false);
   const rec = useRef({
     recorder: null as Recorder | null,
     active: false,
+    /** A hold arrived before the microphone was in the session: record once the reconfiguration lands. */
+    pending: false,
     startedAt: 0,
     stopWanted: false,
     stopTimer: null as ReturnType<typeof setTimeout> | null,
@@ -225,48 +324,108 @@ export function NativeLens({
   const lastStatusRef = useRef(lastStatus);
   lastStatusRef.current = lastStatus;
 
-  /** The exact native error plus the lens state, shown in the web "Camera paused" card. */
+  /** The exact native error plus the lens state and the open stages, shown in the web "Camera paused" card. */
   const describeRef = useRef<(code: string, err: unknown, fallback: string) => string>(() => "");
   describeRef.current = (code, err, fallback) => {
-    const where = `[${facing} ${deviceName} ${VIDEO_QUALITY} mic:${micGranted ? "on" : permissionOf(mic.status) === "denied" ? "off" : "?"}]`;
-    return `${code}: ${errorText(err, fallback)} ${where}`;
+    const where = `[${facing} ${deviceName} ${VIDEO_QUALITY} mic:${audioOnRef.current ? "on" : micGranted ? "idle" : permissionOf(mic.status) === "denied" ? "off" : "?"}]`;
+    return `${code}: ${errorText(err, fallback)} ${where} ${lensDiag.summary()}`;
   };
 
-  const fail = useCallback((message: string) => {
-    setPhase("error");
-    setFailure(message);
-  }, []);
+  const fail = useCallback(
+    (message: string) => {
+      lensDiag.error(message);
+      lensDiag.healthy(false);
+      rec.current.pending = false;
+      photoPending.current = false;
+      setPhase("error");
+      setFailure(message);
+    },
+    [setPhase],
+  );
+
+  // Diagnostics that follow plain values.
+  useEffect(() => {
+    lensDiag.set("cam", cam.status);
+    lensDiag.stage("perm", cam.status);
+  }, [cam.status]);
+  useEffect(() => {
+    lensDiag.set("mic", mic.status);
+  }, [mic.status]);
+  useEffect(() => {
+    lensDiag.set("audio", audioBlocked ? "blocked" : audioOn ? "attached" : micGranted ? "waiting for preview" : "no grant");
+  }, [audioOn, micGranted, audioBlocked]);
+  useEffect(() => {
+    lensDiag.set("app", appActive ? "active" : "background");
+  }, [appActive]);
+  useEffect(() => {
+    if (!device) return;
+    lensDiag.set(
+      "device",
+      `${facing} ${device.localizedName}${device.isVirtualDevice ? ` (${device.physicalDevices.length} lenses)` : ""}`,
+    );
+    lensDiag.stage("device", device.localizedName);
+  }, [device, facing]);
 
   // Camera permission at the moment of use: the camera screen opened. The microphone waits for the first clip.
   useEffect(() => {
-    if (cam.status === "not-determined") void cam.requestPermission();
+    if (cam.status !== "not-determined") return;
+    lensDiag.stage("ask-camera");
+    void cam.requestPermission().then(
+      (ok) => lensDiag.stage("camera-answer", ok ? "granted" : "denied"),
+      (err: unknown) => lensDiag.error(`camera permission request failed: ${errorText(err, "unknown")}`),
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cam.status]);
 
-  const granted = cam.hasPermission;
   useEffect(() => {
     if (!granted) started.current = false;
     setPhase(granted ? (device ? "starting" : "error") : "waiting");
     setFailure(granted && !device ? "This iPhone reported no camera for this side." : undefined);
-  }, [granted, device]);
+  }, [granted, device, setPhase]);
 
-  // A new device or a new video output (mic granted) reconfigures the session: hold captures until it is back.
+  // A new device or a new video output (mic attached) reconfigures the session: hold captures until it is back.
   useEffect(() => {
     if (!granted || !device) return;
     setPhase((p) => (p === "error" ? p : "starting"));
-  }, [granted, device, videoOutput]);
-  // Zoom survives a flip like the web label does; both clamp it to the new device's range.
+  }, [granted, device, videoOutput, setPhase]);
+
+  const sessionOn = appActive && active && armed;
+  useEffect(() => {
+    lensDiag.set("active", sessionOn ? "yes" : `no (${!armed ? "arming" : !active ? "closing" : "app in background"})`);
+  }, [sessionOn, armed, active]);
 
   // Watchdog: a session that never starts is a failure the user must see.
   useEffect(() => {
-    if (phase !== "starting" || !appActive) return;
-    const timer = setTimeout(() => fail(describeRef.current("ERR_CAMERA_START", null, "The camera did not start.")), START_TIMEOUT_MS);
+    if (phase !== "starting" || !sessionOn) return;
+    const timer = setTimeout(
+      () => fail(describeRef.current("ERR_CAMERA_START", null, "The camera did not start.")),
+      START_TIMEOUT_MS,
+    );
     return () => clearTimeout(timer);
-  }, [phase, appActive, fail]);
+  }, [phase, sessionOn, fail]);
+
+  // Preview-frame watchdog (diagnostic only): running but no frame on screen.
+  useEffect(() => {
+    if (phase !== "ready" || previewLive.current) return;
+    const timer = setTimeout(() => {
+      if (!previewLive.current) lensDiag.error(`session running ${PREVIEW_STALL_MS} ms but no preview frame on screen`);
+    }, PREVIEW_STALL_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
 
   useEffect(() => {
     statusRef.current?.(lastStatus());
   }, [lastStatus]);
+
+  // The microphone joins once live frames are on screen and nothing is being captured.
+  const [previewOn, setPreviewOn] = useState(false);
+  useEffect(() => {
+    if (!previewOn || !micGranted || audioWanted || audioBlocked) return;
+    const timer = setTimeout(() => {
+      if (!rec.current.active && !busy.current.photo) setAudioWanted(true);
+    }, MIC_AFTER_PREVIEW_MS);
+    return () => clearTimeout(timer);
+  }, [previewOn, micGranted, audioWanted, audioBlocked]);
 
   // Zoom stops and range for the web controls.
   useEffect(() => {
@@ -280,6 +439,7 @@ export function NativeLens({
       maxDisplay: rig.maxDisplay,
       device: device.localizedName,
     });
+    lensDiag.stage("ready-sent", rig.stops.join("/"));
   }, [rig, device, zoomKind]);
 
   // App lifecycle: the session only runs while the app is in front. A clip in progress is finished (not dropped)
@@ -288,6 +448,7 @@ export function NativeLens({
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "background") {
         const r = rec.current;
+        r.pending = false;
         if (r.active) {
           r.backgrounded = true;
           r.stopWanted = true;
@@ -303,11 +464,6 @@ export function NativeLens({
     return () => sub.remove();
   }, []);
 
-  const markReady = useCallback(() => {
-    if (!started.current) return;
-    setPhase((p) => (p === "starting" ? "ready" : p));
-  }, []);
-
   async function torch(on: boolean) {
     const controller = camera.current?.controller;
     if (!controller || !hasTorch || facing !== "back") return;
@@ -320,7 +476,16 @@ export function NativeLens({
 
   async function takePhoto() {
     if (busy.current.photo || rec.current.active) return;
-    if (phase !== "ready") return;
+    if (phaseRef.current !== "ready") {
+      if (phaseRef.current === "starting" && started.current) {
+        // A reconfiguration (mic joining, flip) is landing: take it right after instead of dropping the tap.
+        photoPending.current = true;
+        lensDiag.stage("photo-queued");
+        return;
+      }
+      lensDiag.error(`photo ignored: phase ${phaseRef.current}`);
+      return;
+    }
     busy.current.photo = true;
     try {
       const flashMode = facing === "back" && hasFlash ? flash : "off";
@@ -337,6 +502,7 @@ export function NativeLens({
       }
       const uri = toFileUri(path);
       if (fileSize(uri) < 1) throw new Error("The photo file is empty.");
+      lensDiag.stage("photo", `${width}x${height}`);
       statusRef.current?.(lastStatusRef.current({ phase: "capturing", mediaType: "image" }));
       captureRef.current({
         uri,
@@ -357,13 +523,29 @@ export function NativeLens({
 
   async function startClip() {
     const r = rec.current;
-    if (r.active || busy.current.photo || phase !== "ready") return;
+    if (r.active || busy.current.photo) return;
+    if (phaseRef.current !== "ready" && !r.pending) {
+      lensDiag.error(`hold ignored: phase ${phaseRef.current}`);
+      return;
+    }
     // Microphone at the moment of use: the first hold asks. The system alert ends this touch, so nothing records
     // now; with the answer in, the session adds the mic (granted) or stays silent (denied) and the next hold records.
     if (mic.status === "not-determined") {
-      await mic.requestPermission().catch(() => false);
+      lensDiag.stage("ask-mic");
+      const ok = await mic.requestPermission().catch(() => false);
+      lensDiag.stage("mic-answer", ok ? "granted" : "denied");
+      if (ok) setAudioWanted(true);
       return;
     }
+    // Granted but not in the session yet (photo mode): add it, record as soon as the reconfiguration lands.
+    if (micGranted && !audioBlocked && !configuredAudio.current) {
+      r.pending = true;
+      r.stopWanted = false;
+      lensDiag.stage("attach-mic");
+      setAudioWanted(true);
+      return;
+    }
+    r.pending = false;
     r.active = true;
     r.stopWanted = false;
     r.backgrounded = false;
@@ -391,6 +573,7 @@ export function NativeLens({
             fail(describeRef.current("ERR_CLIP", null, "The clip file is empty."));
             return;
           }
+          lensDiag.stage("clip-done");
           deliverClip(uri);
         },
         (error) => {
@@ -406,6 +589,7 @@ export function NativeLens({
           fail(describeRef.current("ERR_CLIP", error, "The clip did not record."));
         },
       );
+      lensDiag.stage("recording");
       r.startedAt = Date.now();
       if (r.stopWanted) scheduleStop();
     } catch (err) {
@@ -446,6 +630,12 @@ export function NativeLens({
 
   function stopClip() {
     const r = rec.current;
+    if (r.pending) {
+      // Let go before the microphone joined: nothing was recorded; the mic stays attached for the next hold.
+      r.pending = false;
+      statusRef.current?.(lastStatusRef.current({ phase: phaseRef.current }));
+      return;
+    }
     if (!r.active) {
       statusRef.current?.(lastStatusRef.current());
       return;
@@ -454,6 +644,11 @@ export function NativeLens({
     if (r.recorder?.isRecording) scheduleStop();
     // else: startClip sees stopWanted once the recorder has started (or before it starts) and stops/cancels there.
   }
+
+  const startClipRef = useRef(startClip);
+  startClipRef.current = startClip;
+  const takePhotoRef = useRef(takePhoto);
+  takePhotoRef.current = takePhoto;
 
   const seen = useRef(0);
   useEffect(() => {
@@ -491,45 +686,92 @@ export function NativeLens({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command]);
 
-  if (!granted || !device || !rig) return <View style={styles.fill} />;
+  if (!canRender || !device || !rig) return <View style={styles.fill} />;
 
   return (
     <Camera
       ref={camera}
       style={styles.fill}
-      device={device}
-      isActive={appActive}
+      onLayout={onLayout}
+      // Build 32: no device until the preview view is laid out (see ARM_DELAY_MS). VisionCamera 5 accepts a missing
+      // device at runtime (it configures an empty session) even though the prop type requires one.
+      device={(armed ? device : undefined) as unknown as CameraDevice}
+      isActive={sessionOn}
       outputs={outputs}
       constraints={constraints}
       zoom={zoomFactorFor(rig, display)}
       resizeMode="cover"
       orientationSource="interface"
       allowHapticsAndSystemSoundsPlayback
-      onConfigured={markReady}
+      onSessionConfigSelected={(config: CameraSessionConfig) => {
+        try {
+          lensDiag.set("format", `${config.selectedFPS ?? "?"} fps ${String(config.nativePixelFormat)}`);
+        } catch {
+          // diagnostics only
+        }
+      }}
+      onConfigured={() => {
+        configuredAudio.current = audioOnRef.current;
+        lensDiag.stage("configured", audioOnRef.current ? "mic" : "no mic");
+        if (started.current) setPhase((p) => (p === "starting" ? "ready" : p));
+        const r = rec.current;
+        if (r.pending && configuredAudio.current && phaseRef.current === "ready") void startClipRef.current();
+        if (photoPending.current && phaseRef.current === "ready") {
+          photoPending.current = false;
+          void takePhotoRef.current();
+        }
+      }}
       onStarted={() => {
         started.current = true;
+        lensDiag.stage("started");
         setFailure(undefined);
         setPhase((p) => (p === "error" ? p : "ready"));
       }}
       onStopped={() => {
         started.current = false;
+        lensDiag.stage("stopped");
+        lensDiag.healthy(false);
+      }}
+      onPreviewStarted={() => {
+        previewLive.current = true;
+        setPreviewOn(true);
+        lensDiag.stage("preview");
+        lensDiag.healthy(true);
+      }}
+      onPreviewStopped={() => {
+        previewLive.current = false;
+        setPreviewOn(false);
+        lensDiag.stage("preview-stopped");
+        lensDiag.healthy(false);
       }}
       onError={(error) => {
         const message = errorText(error, "Camera error");
         // Zoom requests outside the momentary range (thermal limits) are clamped by iOS; not worth a card.
-        if (/`zoom`/.test(message)) return;
+        if (/`zoom`/.test(message)) {
+          lensDiag.error(message);
+          return;
+        }
         fail(describeRef.current("ERR_CAMERA_SESSION", error, "The camera stopped."));
       }}
       onInterruptionStarted={(reason) => {
+        lensDiag.stage("interrupted", String(reason));
+        lensDiag.healthy(false);
         const r = rec.current;
+        r.pending = false;
         if (r.active) {
           r.backgrounded = true;
           r.stopWanted = true;
           void r.recorder?.stopRecording().catch(() => undefined);
         }
+        if (reason === "audio-device-in-use-by-another-client" && configuredAudio.current) {
+          // The mic could not join (another audio client holds the session): keep the camera, drop the mic.
+          lensDiag.error("audio interruption with the mic attached: dropping the mic for this open (silent clips)");
+          setAudioBlocked(true);
+        }
         if (reason !== "video-device-not-available-in-background") setPhase((p) => (p === "error" ? p : "starting"));
       }}
       onInterruptionEnded={() => {
+        lensDiag.stage("interruption-ended");
         setPhase((p) => (p === "starting" && started.current ? "ready" : p));
       }}
     />
