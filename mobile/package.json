@@ -41,6 +41,13 @@
           "react-native-tcp-socket"
         ]
       }
+    },
+    "autolinking": {
+      "ios": {
+        "buildFromSource": [
+          "expo-camera"
+        ]
+      }
     }
   }
 }
