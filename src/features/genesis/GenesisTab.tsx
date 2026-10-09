@@ -206,7 +206,7 @@ export function GenesisTab() {
       inputRef.current?.focus();
       return;
     }
-    if (kind === "offline" || kind === "error" || kind === "not-configured") {
+    if (kind === "offline" || kind === "unreachable" || kind === "error" || kind === "not-configured") {
       dispatch({ type: "notice/clear" });
       const p = lastAttempt.current;
       if (p?.kind === "voice") startVoice();
@@ -314,7 +314,7 @@ export function GenesisTab() {
             <button type="button" className="genesis-chip" onClick={() => noticeAction(conv.notice!.kind)}>
               {conv.notice.kind === "mic-denied" || conv.notice.kind === "no-mic"
                 ? "Type instead"
-                : conv.notice.kind === "offline" || conv.notice.kind === "error" || conv.notice.kind === "not-configured"
+                : conv.notice.kind === "offline" || conv.notice.kind === "unreachable" || conv.notice.kind === "error" || conv.notice.kind === "not-configured"
                   ? "Try again"
                   : "OK"}
             </button>

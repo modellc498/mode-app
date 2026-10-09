@@ -10,7 +10,7 @@
 import type { GenesisFaceState } from "@/components/genesis/GenesisFace";
 
 export type Phase = "idle" | "connecting" | "listening" | "thinking" | "speaking" | "done";
-export type NoticeKind = "offline" | "not-configured" | "mic-denied" | "no-mic" | "rate-limited" | "blocked" | "error";
+export type NoticeKind = "offline" | "unreachable" | "not-configured" | "mic-denied" | "no-mic" | "rate-limited" | "blocked" | "error";
 export type Notice = { kind: NoticeKind; text: string };
 
 export type Message = {
@@ -59,7 +59,8 @@ export type ConvAction =
   | { type: "reset" };
 
 export const NOTICES: Record<NoticeKind, string> = {
-  offline: "Genesis can't reach the network. Check your connection and try again.",
+  offline: "You're offline. Check your connection and try again.",
+  unreachable: "Genesis can't reach her server right now. Try again soon.",
   "not-configured": "Genesis isn't connected to her mind yet. Try again soon.",
   "mic-denied": "Microphone is off for MODE. Turn it on in Settings › MODE › Microphone, or type to her.",
   "no-mic": "No microphone is available here. You can still type to Genesis.",

@@ -11,7 +11,7 @@ export class GenesisNetError extends Error {
 }
 
 export function noticeForStatus(status: number): Notice {
-  if (status === 503) return notice("not-configured");
+  if (status === 503 || status === 404) return notice("not-configured");
   if (status === 429) return notice("rate-limited");
   if (status === 400) return notice("blocked");
   if (status === 403) return notice("error");
@@ -30,7 +30,8 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
   } catch (err) {
     if (err instanceof PhotoPayloadError) throw new GenesisNetError(notice("blocked"));
     if ((err as { name?: string })?.name === "AbortError") throw err;
-    throw new GenesisNetError(notice("offline"));
+    // Online but the request failed (server down, CORS, DNS): not the user's connection.
+    throw new GenesisNetError(notice(offline() ? "offline" : "unreachable"));
   }
   if (!res.ok) throw new GenesisNetError(noticeForStatus(res.status));
   return res;

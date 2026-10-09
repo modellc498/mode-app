@@ -272,7 +272,7 @@ export class GenesisVoice {
     };
     ws.onerror = () => {
       if (!this.open && !this.ended) {
-        this.o.dispatch({ type: "voice/fail", notice: notice(navigator.onLine === false ? "offline" : "error") });
+        this.o.dispatch({ type: "voice/fail", notice: notice(navigator.onLine === false ? "offline" : "unreachable") });
         this.teardown();
       }
     };
