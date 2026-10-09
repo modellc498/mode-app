@@ -28,14 +28,13 @@ void SplashScreen.preventAutoHideAsync();
 // Build 23 silence: WKWebView Web Audio follows the app's AVAudioSession, whose default category
 // (soloAmbient) is muted by the Ring/Silent switch. Use playback so the splash hum, water tap, drag
 // swish and lens enter are heard with the switch on silent; mix with whatever else is playing.
-// Build 28 loudspeaker: the camera (expo-camera video mode with the microphone) runs an AVCaptureSession, which
-// by default reconfigures the app's shared AVAudioSession to playAndRecord WITHOUT defaultToSpeaker; that
-// category stays after the camera closes, so iOS routes every later sound (the WKWebView's Web Audio included)
-// to the quiet earpiece receiver. We put the playback category (always the loudspeaker) back when it closes and
-// whenever the app returns.
-// Build 29: while the camera is open JS never touches the audio session (no RECORDING_MODE on open, no playback on
-// foreground). The patched expo-camera owns it then (playAndRecord + defaultToSpeaker, identical to WebKit's
-// "play-and-record"), because every mid-capture rewrite of the shared AVAudioSession aborted the clip.
+// Build 28 loudspeaker: a capture session with the microphone attached reconfigures the app's shared AVAudioSession
+// to playAndRecord, and that category stays after the camera closes (later sounds would come out of the quiet
+// earpiece). We put the playback category (always the loudspeaker) back when the camera closes and whenever the
+// app returns.
+// Build 31 camera (react-native-vision-camera): while the camera is open JS never touches the audio session. The
+// AVCaptureSession configures it itself when the mic is attached (iOS default); any rewrite mid-capture would cut
+// the microphone out from under a clip.
 const PLAYBACK_MODE = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: false, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
 function speakerPlayback() {
   void setAudioModeAsync(PLAYBACK_MODE).catch(() => undefined);
@@ -118,7 +117,7 @@ export default function App() {
     };
   }, [hideNativeSplash]);
 
-  // Build 28 loudspeaker: camera closed -> playback. Build 29: camera open -> hands off (expo-camera owns it).
+  // Build 28 loudspeaker: camera closed -> playback. Camera open -> hands off (the capture session owns it).
   const lensWasOn = useRef(false);
   const lensOnRef = useRef(lensOn);
   lensOnRef.current = lensOn;
