@@ -254,8 +254,8 @@ export function NativeLens({
   useEffect(() => {
     if (!granted || !device) return;
     setPhase((p) => (p === "error" ? p : "starting"));
-    setDisplay(1);
   }, [granted, device, videoOutput]);
+  // Zoom survives a flip like the web label does; both clamp it to the new device's range.
 
   // Watchdog: a session that never starts is a failure the user must see.
   useEffect(() => {
