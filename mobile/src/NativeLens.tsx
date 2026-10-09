@@ -5,10 +5,29 @@ import { StyleSheet, View } from "react-native";
 
 export type LensCommand = {
   id: number;
-  action: "zoom" | "zoomBy" | "photo" | "start" | "stop" | "facing";
+  action: "zoom" | "zoomBy" | "photo" | "start" | "stop" | "facing" | "permission" | "flash";
   value?: number;
   facing?: "back" | "front";
 };
+
+/**
+ * What the native lens is doing, sent to the web camera so it never shows live
+ * controls over a black screen. permission: the iOS camera grant
+ * ("undetermined" until the user answers the system prompt). phase: "waiting" (no
+ * grant yet), "starting" (CameraView mounted, session not ready), "ready", "error",
+ * "capturing" (a shot is being handed to the web view).
+ */
+export type LensStatus = {
+  permission: "granted" | "denied" | "undetermined";
+  canAskAgain: boolean;
+  mic: "granted" | "denied" | "undetermined";
+  phase: "waiting" | "starting" | "ready" | "error" | "capturing";
+  message?: string;
+  mediaType?: "image" | "video";
+};
+
+/** If the capture session has not reported ready by then, tell the web it failed. */
+const START_TIMEOUT_MS = 6000;
 
 export type LensCapture = {
   b64: string;
@@ -132,11 +151,13 @@ export function NativeLens({
   command,
   onReady,
   onCapture,
+  onStatus,
 }: {
   facing: "back" | "front";
   command: LensCommand | null;
   onReady: (info: LensReady) => void;
   onCapture: (shot: LensCapture) => void;
+  onStatus?: (status: LensStatus) => void;
 }) {
   const camera = useRef<CameraView>(null);
   const [camPerm, requestCam] = useCameraPermissions();
@@ -144,7 +165,11 @@ export function NativeLens({
   const [lenses, setLenses] = useState<string[]>([]);
   const [display, setDisplay] = useState(1);
   const [quality, setQuality] = useState<LensCapture["quality"]>("4K");
-  const [mode, setMode] = useState<"picture" | "video">("picture");
+  const [phase, setPhase] = useState<LensStatus["phase"]>("waiting");
+  const [flash, setFlash] = useState(false);
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const statusRef = useRef(onStatus);
+  statusRef.current = onStatus;
   const rig = pickRig(lenses, facing);
   const rigRef = useRef(rig);
   rigRef.current = rig;
@@ -163,10 +188,48 @@ export function NativeLens({
     setDisplay(1);
   }, [facing]);
 
+  // Build 23 asked for camera and microphone at the same moment and rendered nothing (no
+  // message, no retry) when the camera grant was missing. Ask for the camera first, the
+  // microphone only once the camera is granted, and report every state to the web.
   useEffect(() => {
-    if (camPerm && !camPerm.granted) void requestCam();
-    if (micPerm && !micPerm.granted) void requestMic();
+    if (!camPerm) return;
+    if (!camPerm.granted) {
+      if (camPerm.canAskAgain && camPerm.status === "undetermined") void requestCam();
+      return;
+    }
+    if (micPerm && !micPerm.granted && micPerm.canAskAgain && micPerm.status === "undetermined") void requestMic();
   }, [camPerm, micPerm, requestCam, requestMic]);
+
+  const granted = Boolean(camPerm?.granted);
+  useEffect(() => {
+    setPhase(granted ? "starting" : "waiting");
+    setFailure(undefined);
+  }, [granted]);
+
+  // Watchdog: a mounted CameraView that never reports ready is a failure the user must see.
+  useEffect(() => {
+    if (phase !== "starting") return;
+    const timer = setTimeout(() => {
+      setPhase("error");
+      setFailure("The camera did not start.");
+    }, START_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [phase]);
+
+  useEffect(() => {
+    statusRef.current?.({
+      permission: camPerm?.granted ? "granted" : camPerm?.status === "denied" ? "denied" : "undetermined",
+      canAskAgain: camPerm?.canAskAgain ?? true,
+      mic: micPerm?.granted ? "granted" : micPerm?.status === "denied" ? "denied" : "undetermined",
+      phase,
+      message: failure,
+    });
+  }, [camPerm?.granted, camPerm?.status, camPerm?.canAskAgain, micPerm?.granted, micPerm?.status, phase, failure]);
+
+  const fail = (message: string) => {
+    setPhase("error");
+    setFailure(message);
+  };
 
   useEffect(() => {
     readyRef.current({
@@ -194,48 +257,90 @@ export function NativeLens({
       setDisplay((d) => Math.max(r.minDisplay, Math.min(r.maxDisplay, d * step)));
       return;
     }
-    if (command.action === "photo") {
-      setMode("picture");
-      void camera.current?.takePictureAsync({ quality: 1 }).then(async (pic) => {
-        if (!pic?.uri) return;
-        const b64 = await FileSystem.readAsStringAsync(pic.uri, { encoding: FileSystem.EncodingType.Base64 });
-        captureRef.current({
-          b64,
-          mime: "image/jpeg",
-          width: pic.width ?? qualitySize(quality).width,
-          height: pic.height ?? qualitySize(quality).height,
-          quality,
-          zoomKind: zoomKindRef.current,
-          mediaType: "image",
-        });
+    if (command.action === "flash") {
+      setFlash(Boolean(command.value));
+      return;
+    }
+    if (command.action === "permission") {
+      void requestCam().then((next) => {
+        if (next.granted) void requestMic();
       });
       return;
     }
+    if (command.action === "photo") {
+      const cam = camera.current;
+      if (!cam) {
+        fail("The camera is not ready yet.");
+        return;
+      }
+      // The session stays in video mode (4K preset), so a photo is the 3840x2160 sensor frame:
+      // full Story resolution, a few MB instead of a 12-48 MP file pushed through the bridge.
+      cam
+        .takePictureAsync({ quality: 0.9, exif: false })
+        .then(async (pic) => {
+          if (!pic?.uri) throw new Error("No photo came back from the camera.");
+          statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "image" });
+          const b64 = await FileSystem.readAsStringAsync(pic.uri, { encoding: FileSystem.EncodingType.Base64 });
+          captureRef.current({
+            b64,
+            mime: "image/jpeg",
+            width: pic.width ?? qualitySize(quality).height,
+            height: pic.height ?? qualitySize(quality).width,
+            quality,
+            zoomKind: zoomKindRef.current,
+            mediaType: "image",
+          });
+          void FileSystem.deleteAsync(pic.uri, { idempotent: true }).catch(() => undefined);
+          setPhase("ready");
+        })
+        .catch((err: unknown) => fail(err instanceof Error ? err.message : "The photo did not save."));
+      return;
+    }
     if (command.action === "start") {
-      setMode("video");
+      const cam = camera.current;
+      if (!cam) {
+        fail("The camera is not ready yet.");
+        return;
+      }
       const size = qualitySize(quality);
-      void camera.current
-        ?.recordAsync({ maxDuration: 60 })
+      // Build 23 flipped the CameraView from picture to video mode in this same tick, so
+      // recordAsync ran before the movie output existed and failed silently. The session now
+      // lives in video mode, so recording starts on the press.
+      void cam
+        .recordAsync({ maxDuration: 60 })
         .then(async (clip) => {
-          if (!clip?.uri) return;
+          if (!clip?.uri) throw new Error("No clip came back from the camera.");
+          statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "video" });
           const b64 = await FileSystem.readAsStringAsync(clip.uri, { encoding: FileSystem.EncodingType.Base64 });
           captureRef.current({
             b64,
             mime: "video/mp4",
-            width: size.width,
-            height: size.height,
+            width: size.height,
+            height: size.width,
             quality,
             zoomKind: zoomKindRef.current,
             mediaType: "video",
           });
+          void FileSystem.deleteAsync(clip.uri, { idempotent: true }).catch(() => undefined);
+          setPhase("ready");
         })
-        .catch(() => undefined);
+        .catch((err: unknown) => fail(err instanceof Error ? err.message : "The clip did not record."));
       return;
     }
     if (command.action === "stop") {
       camera.current?.stopRecording();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command, quality]);
+
+  function lastStatus(): LensStatus {
+    return {
+      permission: camPerm?.granted ? "granted" : camPerm?.status === "denied" ? "denied" : "undetermined",
+      canAskAgain: camPerm?.canAskAgain ?? true,
+      mic: micPerm?.granted ? "granted" : micPerm?.status === "denied" ? "denied" : "undetermined",
+      phase,
+    };
+  }
 
   if (!camPerm?.granted) return <View style={styles.fill} />;
 
@@ -244,24 +349,33 @@ export function NativeLens({
       ref={camera}
       style={styles.fill}
       facing={facing}
-      mode={mode}
+      mode="video"
+      flash={flash ? "on" : "off"}
       zoom={zoomFor(rig, display)}
       selectedLens={rig.lens}
       videoQuality={quality === "4K" ? "2160p" : "1080p"}
       videoBitrate={quality === "4K" ? 20_000_000 : 8_000_000}
-      mute={false}
       animateShutter={false}
+      mute={micPerm?.granted ? false : true}
       onCameraReady={() => {
+        setPhase("ready");
+        setFailure(undefined);
         void camera.current?.getAvailableLensesAsync().then((next) => setLenses(next)).catch(() => undefined);
       }}
       onAvailableLensesChanged={({ lenses: next }) => setLenses(next)}
-      onMountError={() => {
-        setQuality((current) => (current === "4K" ? "1080p" : current));
+      onMountError={({ message }) => {
+        // A 4K preset the device cannot run: fall back to 1080p once, otherwise surface the error.
+        if (quality === "4K") {
+          setQuality("1080p");
+          return;
+        }
+        fail(message || "The camera could not start.");
       }}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  fill: { flex: 1, backgroundColor: "transparent" },
+  // Edge to edge: the preview covers the whole screen, under the status bar and home indicator.
+  fill: { ...StyleSheet.absoluteFill, backgroundColor: "#000" },
 });

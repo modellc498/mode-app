@@ -16,7 +16,8 @@ import {
   withLookColor,
 } from "@/lib/fashion-engine";
 import { genesisDigitize } from "@/lib/genesis/digitize";
-import { GENESIS_NAME, GENESIS_ON_DEVICE, GENESIS_PROVIDER, isGenesisRoute } from "@/lib/genesis/persona";
+import { assertTextOnlyBody, genesisApiBase } from "@/lib/genesis/network";
+import { GENESIS_NAME, GENESIS_ON_DEVICE, GENESIS_PROVIDER, isGenesisNetworkRoute, isGenesisRoute } from "@/lib/genesis/persona";
 import { STATIC_BUILD } from "@/lib/genesis/privacy";
 import { shopSearchUrl } from "@/lib/genesis/shop";
 import type { ClimateEstimate, ClosetItem, Post, SonicVibeId } from "@/lib/types";
@@ -106,15 +107,33 @@ export async function localApi(path: string, body: Body): Promise<Out> {
 
 /** True when this path must be answered in the page (never over the network). */
 export function answersOnDevice(path: string): boolean {
+  if (isGenesisNetworkRoute(path)) return false;
   return STATIC_BUILD || (GENESIS_ON_DEVICE && isGenesisRoute(path));
 }
 
 /**
- * `fetch` for `/api/*`. Fashion Sense (Genesis) routes are always answered
- * on-device; in the bundled app build everything is. Only non-AI routes on
- * the web build reach the network.
+ * `fetch` for `/api/*`. Fashion Sense routes are always answered on-device; in
+ * the bundled app build everything is, except the opt-in Genesis conversation
+ * (`/api/genesis/chat`, `/api/genesis/token`), which goes to the hosted proxy
+ * as text after assertTextOnlyBody. Only those and non-AI web routes hit the network.
  */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  if (isGenesisNetworkRoute(path)) {
+    // The Genesis conversation (opt-in): text only, to the hosted proxy. Never photos.
+    if (init.body != null && typeof init.body !== "string") throw new Error("Genesis requests must be JSON text");
+    let parsed: unknown = {};
+    try {
+      parsed = init.body ? JSON.parse(init.body as string) : {};
+    } catch {
+      throw new Error("Genesis requests must be JSON text");
+    }
+    assertTextOnlyBody(parsed, path);
+    return fetch(genesisApiBase() + path, {
+      ...init,
+      method: init.method || "POST",
+      headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string> | undefined) },
+    });
+  }
   if (!answersOnDevice(path)) return fetch(path, init);
   let body: Body = {};
   try {
