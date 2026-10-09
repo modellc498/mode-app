@@ -21,7 +21,7 @@ const SOURCES: { id: HeaderSource; label: string; note: string }[] = [
 /** Edit Profile: choose a permanent looping header video, and whether the live story takes over. */
 export function HeaderReelPicker() {
   const { user } = useAuth();
-  const { profile } = useAppNav();
+  const { profile, push } = useAppNav();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [cam, setCam] = useState(false);
@@ -121,6 +121,9 @@ export function HeaderReelPicker() {
       </div>
       <p className="header-reel-note">{SOURCES.find((item) => item.id === source)?.note}</p>
       <div className="header-reel-actions">
+        <button type="button" className="is-gold" disabled={busy} onClick={() => push({ type: "create", view: "story" })}>
+          Post video to Your Story
+        </button>
         <button type="button" disabled={busy} onClick={() => setCam(true)}>
           Record header
         </button>

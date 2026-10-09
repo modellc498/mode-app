@@ -17,7 +17,7 @@ import { useAuth } from "./auth-context";
 export type TabId = "feed" | "explore" | "create" | "inbox" | "genesis" | "profile";
 
 export type Overlay =
-  | { type: "story"; userIds: string[]; index: number; mode?: "full" | "banner" }
+  | { type: "story"; userIds: string[]; index: number; mode?: "full" | "banner"; startLatest?: boolean }
   | { type: "user"; userId: string }
   | { type: "followers"; userId: string; mode: "followers" | "following" }
   | { type: "outfit"; itemId: string }

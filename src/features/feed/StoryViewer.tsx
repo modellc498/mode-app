@@ -221,9 +221,12 @@ export function StoryViewer({
   presentation = "full",
   onCollapse,
   onExpand,
+  startLatest = false,
 }: {
   userIds: string[];
   index: number;
+  /** Build 30: "Your story" opens on the newest clip (what the card and the profile header loop). */
+  startLatest?: boolean;
   onClose: () => void;
   presentation?: "full" | "banner";
   onCollapse?: () => void;
@@ -294,6 +297,15 @@ export function StoryViewer({
   const shownAt = useRef({ id: "", at: 0 });
   useEffect(() => {
     if (banner || !uidAt || joinedFor.current === uidAt || list.length === 0) return;
+    if (startLatest && uidAt === userIds[index]) {
+      joinedFor.current = uidAt;
+      const last = list.length - 1;
+      startAt.current = { id: list[last].id, ms: 0 };
+      if (last !== storyIndex) setStoryIndex(last);
+      else if (list[last].mediaType === "image") imageElapsed.current = 0;
+      else seekTo(list[last], 0);
+      return;
+    }
     if (shownAt.current.id !== uidAt) shownAt.current = { id: uidAt, at: Date.now() };
     if (!clock) return;
     joinedFor.current = uidAt;
@@ -309,6 +321,7 @@ export function StoryViewer({
     }
     if (list[i].mediaType === "image") imageElapsed.current = Math.min(ms, IMAGE_DWELL_MS - 120);
     else seekTo(list[i], ms);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [banner, uidAt, list, clock, storyIndex]);
   const author =
     creators.find((c) => c.userId === uidAt) ??

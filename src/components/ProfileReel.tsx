@@ -156,7 +156,20 @@ export function ProfileReel({
 }) {
   const { live } = useStoryClock(userId);
   const reel = resolveHeaderReel(person, live.length > 0);
-  if (reel.kind === "story") return <SyncedStoryMedia userId={userId} theater={theater} className={className} />;
+  if (reel.kind === "story") {
+    // Build 30: the profile header and the feed "Your story" card loop the NEWEST live story (muted, locked to
+    // wall time from its upload, so both copies show the same frame) until it expires after 24 h. Build 29 rode
+    // the shared playlist clock instead, so a just-posted clip was often hidden behind older (seeded) stories.
+    const newest = live[live.length - 1];
+    if (newest) {
+      return (
+        <span className="contents" data-story-id={newest.id} data-story-latest="1">
+          <HeaderLoop url={newest.mediaUrl} type={newest.mediaType} anchor={newest.createdAt} className={className} theater={theater} />
+        </span>
+      );
+    }
+    return <SyncedStoryMedia userId={userId} theater={theater} className={className} />;
+  }
   if (reel.kind === "header") {
     return <HeaderLoop url={reel.url} type={reel.type} anchor={reel.anchor} className={className} theater={theater} />;
   }

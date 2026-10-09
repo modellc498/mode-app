@@ -21,7 +21,8 @@ import {
   type ZoomKind,
 } from "@/lib/camera-device";
 import { STORY_TTL_MS } from "@/lib/constants";
-import { dataMode } from "@/lib/data-layer";
+import { dataMode, getDataLayer } from "@/lib/data-layer";
+import { paths } from "@/lib/paths";
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { genesisComment, genesisScanComment, type GenesisComment } from "@/lib/genesis/comment";
 import { dataUrlToBlob, saveMedia } from "@/lib/media-store";
@@ -208,7 +209,7 @@ export function ModeCamera({
   const libraryShot = useRef(false);
   const [note, setNote] = useState<string | null>(null);
   const { user } = useAuth();
-  const { pop: popNav, setTab } = useAppNav();
+  const { pop: popNav, setTab, profile: myProfile } = useAppNav();
   const pop = onClose ?? popNav;
   const { show } = useModal();
   const preview = bootPreview();
@@ -1013,6 +1014,14 @@ export function ModeCamera({
         media = { ...media, url: await saveMedia(dataUrlToBlob(media.url)) };
       }
       await publishStory(user.uid, { url: media.url, type: media.type }, STORY_TTL_MS);
+      // Build 30: a story video is also the profile header (same clip loops on the header and the "Your story"
+      // card until it expires). A header pinned to "Header video only" would hide it, so posting a clip puts the
+      // header back on "Both" (story while live, then the permanent header).
+      if (media.type === "video" && myProfile?.headerSource === "header") {
+        const layer = getDataLayer();
+        await layer.setDoc(paths.profile(user.uid), { headerSource: "both" });
+        await layer.setDoc(paths.creator(user.uid), { headerSource: "both" });
+      }
       setTab("feed");
     } catch {
       await show({
