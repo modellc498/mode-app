@@ -1,6 +1,6 @@
 import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AppState, StyleSheet, View } from "react-native";
 
 export type LensCommand = {
   id: number;
@@ -373,6 +373,20 @@ export function NativeLens({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [command, quality]);
 
+  // Build 29 audit: the app going to the background mid-clip. expo-camera stops the session (the movie output
+  // finalizes what it has); ask for the stop explicitly too, so a clip never waits for a release that the
+  // backgrounded WebView cannot send, and never auto-retries while the app is not active.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state !== "background" || !rec.current.active) return;
+      rec.current.stopWanted = true;
+      if (rec.current.stopTimer) clearTimeout(rec.current.stopTimer);
+      rec.current.stopTimer = null;
+      camera.current?.stopRecording();
+    });
+    return () => sub.remove();
+  }, []);
+
   // Build 28 video. Build 27 failed with CameraRecordingFailedException (AVCaptureMovieFileOutput reported an
   // error, swallowed by expo-camera). Causes covered here: (1) the app's audio session left in "playback" (the
   // splash's category) - the mic input of the capture session needs playAndRecord, so it is set before every clip
@@ -414,10 +428,10 @@ export function NativeLens({
         const message = describe(err, "The clip did not record.");
         const early = Date.now() - rec.current.at < 2500;
         if (quality === "4K") setQuality("1080p"); // the next try (and every later clip) records at 1080p
-        if (attempt === 0 && early && !rec.current.stopWanted) {
+        if (attempt === 0 && early && !rec.current.stopWanted && AppState.currentState === "active") {
           // still held: reconfigure and record again once, quietly
           setTimeout(() => {
-            if (!rec.current.stopWanted) void startClip(1);
+            if (!rec.current.stopWanted && AppState.currentState === "active") void startClip(1);
             else fail(`${message}`);
           }, RETRY_MS);
           return;

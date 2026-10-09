@@ -821,6 +821,19 @@ export function ModeCamera({
     }
   }
 
+  // Build 29 audit: leaving the app (home, lock, incoming call) mid-hold ends the clip like a release; the native
+  // side finalizes it too, so the review opens with what was recorded instead of a stuck shutter.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      shutterDown.current = false;
+      stopHold();
+      if (recordingRef.current) stopRecord();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  });
+
   // Build 28 shutter, one gesture everywhere: TAP = photo, PRESS AND HOLD (250 ms) = video that records while
   // held and stops on release (or cancel / lost capture), then review. No Photo/Video toggle needed.
   const shutterDown = useRef(false);
@@ -1346,7 +1359,12 @@ export function ModeCamera({
                 type="button"
                 className="story-cam-icon story-cam-flip"
                 aria-label="Flip camera"
-                onClick={() => setFacing((side) => (side === "user" ? "environment" : "user"))}
+                disabled={recording || developing}
+                onClick={() => {
+                  // Build 29 audit: switching the device mid-clip (second finger) aborts the recording.
+                  if (recordingRef.current || developing) return;
+                  setFacing((side) => (side === "user" ? "environment" : "user"));
+                }}
               >
                 <SwitchCamera strokeWidth={1.3} />
               </button>

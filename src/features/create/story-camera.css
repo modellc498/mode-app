@@ -576,3 +576,9 @@
 .story-cam .story-cam-modes[hidden] {
   display: none;
 }
+
+/* Build 29 audit: no flip while a clip records or a capture develops (switching device aborts the clip). */
+.story-cam .story-cam-flip:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
