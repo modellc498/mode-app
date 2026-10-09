@@ -24,7 +24,7 @@ export type Overlay =
   | { type: "earnings" }
   | { type: "settings" }
   | { type: "chat"; threadId: string; peerId: string }
-      | { type: "create"; view: "hub" | "post" | "story" | "digitize" | "atelier" }
+      | { type: "create"; view: "hub" | "post" | "story" | "digitize" | "atelier"; video?: boolean }
   | { type: "shop"; postId: string }
   | { type: "comments"; postId: string }
   | { type: "fashionSense" }

@@ -7685,3 +7685,39 @@ html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
 .look-top-tools > button::after {
   inset: -6px -4px;
 }
+
+/* diag30: Vision row carries "Create Post" and the gold "Story video" (posts to Your Story + header). */
+.tf-create-row {
+  flex-wrap: wrap;
+}
+.tf-create-row button.is-gold {
+  color: #17110a;
+  border-color: transparent;
+  background: linear-gradient(180deg, #f3dc98, #d8b45c);
+}
+.tf-create-row p {
+  flex-basis: 100%;
+}
+
+/* diag30 layout @320: "View Curated Picks" ran off the right edge and the Edit Profile actions
+   (Upload Story / Create Post / Premium) were cut on both sides. */
+.explore-title-row > :first-child {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.explore-curated {
+  flex: 0 0 auto;
+}
+@media (max-width: 360px) {
+  .profile-cta-row {
+    flex-wrap: wrap;
+  }
+}
+.genesis-icon-btn {
+  position: relative;
+}
+.genesis-icon-btn::after {
+  content: "";
+  position: absolute;
+  inset: -8px;
+}

@@ -209,7 +209,7 @@ export function ModeCamera({
   const libraryShot = useRef(false);
   const [note, setNote] = useState<string | null>(null);
   const { user } = useAuth();
-  const { pop: popNav, setTab, profile: myProfile } = useAppNav();
+  const { pop: popNav, setTab, profile: myProfile, overlays: navOverlays } = useAppNav();
   const pop = onClose ?? popNav;
   const { show } = useModal();
   const preview = bootPreview();
@@ -221,7 +221,9 @@ export function ModeCamera({
   const holdRef = useRef<number | null>(null);
   const recordingRef = useRef(false);
   const [facing, setFacing] = useState<"user" | "environment">(cfg.facing);
-  const [mode, setMode] = useState<CamMode>(preview === "camera-video" && cfg.video ? "video" : "photo");
+  // diag30: "Story video" (profile) opens the camera already in video mode.
+  const wantVideo = navOverlays.some((o) => o.type === "create" && o.view === "story" && o.video);
+  const [mode, setMode] = useState<CamMode>((preview === "camera-video" || wantVideo) && cfg.video ? "video" : "photo");
   // Build 28: real device flash - off / on / auto (photo); with flash on, video lights the torch while recording.
   const [flashMode, setFlashMode] = useState<"off" | "on" | "auto">("off");
   const flash = flashMode === "on";
@@ -1302,8 +1304,8 @@ export function ModeCamera({
               Retake
             </button>
             {isStory ? (
-              <button type="button" className="is-gold" disabled={busy} onClick={() => void publish()}>
-                {busy ? "Publishing" : "Post"}
+              <button type="button" className="is-gold" disabled={busy} aria-label="Post to Your Story" onClick={() => void publish()}>
+                {busy ? "Posting" : "Your Story"}
               </button>
             ) : (
               <button type="button" className="is-gold" disabled={busy} onClick={() => void finish()}>

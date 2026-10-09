@@ -31,14 +31,14 @@ export function PortraitPicker({
       <button type="button" aria-label="Take portrait" onClick={() => setCam(true)} className="rounded-full">
         <Avatar src={photo} name={name || "You"} size={size} />
       </button>
-      <div className="mt-3 flex items-center gap-4 text-[11px] uppercase tracking-[0.28em] text-[var(--accent-gold)]">
-        <button type="button" onClick={() => setCam(true)}>
+      <div className="mt-0 flex items-center gap-4 text-[11px] uppercase tracking-[0.28em] text-[var(--accent-gold)]">
+        <button type="button" className="py-3" onClick={() => setCam(true)}>
           Take portrait
         </button>
         <span aria-hidden className="text-[var(--text-muted)]">
           ·
         </span>
-        <button type="button" onClick={() => libRef.current?.click()}>
+        <button type="button" className="py-3" onClick={() => libRef.current?.click()}>
           Library
         </button>
       </div>

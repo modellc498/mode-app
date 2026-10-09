@@ -17,6 +17,7 @@ import {
   Plus,
   Upload,
   User,
+  Video,
 } from "lucide-react";
 import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
@@ -325,7 +326,16 @@ export function ProfileTab({ userId }: { userId?: string }) {
                 <ImagePlus strokeWidth={1.6} />
                 Create Post
               </button>
-              <p>Adds a photograph to this page.</p>
+              <button
+                type="button"
+                className="is-gold"
+                aria-label="Post a video to Your Story"
+                onClick={() => push({ type: "create", view: "story", video: true })}
+              >
+                <Video strokeWidth={1.6} />
+                Story video
+              </button>
+              <p>Photos land on this page. A story video also plays as your header for 24 hours.</p>
             </div>
           )}
           <ProfileGallery
