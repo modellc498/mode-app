@@ -340,7 +340,7 @@ export function NativeLens({
           });
           setPhase("ready");
         })
-        .catch((err: unknown) => fail(`${describe(err, "The photo did not save.")} Nothing was captured.`))
+        .catch((err: unknown) => fail(describe(err, "The photo did not save.")))
         .finally(() => {
           photoBusy.current = false;
         });
@@ -418,11 +418,11 @@ export function NativeLens({
           // still held: reconfigure and record again once, quietly
           setTimeout(() => {
             if (!rec.current.stopWanted) void startClip(1);
-            else fail(`${message} Nothing was captured. Try again.`);
+            else fail(`${message}`);
           }, RETRY_MS);
           return;
         }
-        fail(`${message} Nothing was captured. Try again.`);
+        fail(`${message}`);
       });
   }
 
