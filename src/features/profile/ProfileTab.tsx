@@ -48,7 +48,7 @@ import { HeaderReelPicker } from "@/features/profile/HeaderReelPicker";
 import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
-import { GENESIS_LOCKUP, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
+import { GENESIS_LOCKUP, GENESIS_NAME, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
 import type {
   BannerStyle,
   ClimateEstimate,
@@ -877,7 +877,7 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
           {busy ? "Fashion Sense is reading your rack…" : "Generate scored looks"}
         </Button>
         <p className="mt-2 text-[11px] text-[var(--text-muted)]">
-          {stub ? "Genesis is using basic colour rules for this one." : GENESIS_PRIVACY_LINE}
+          {stub ? `${GENESIS_NAME} is using basic colour rules for this one.` : GENESIS_PRIVACY_LINE}
         </p>
         {result && (
           <div className="mt-6 space-y-4">
