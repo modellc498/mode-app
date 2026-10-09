@@ -37,6 +37,23 @@ export function splashBusInfo() {
   return busInfo;
 }
 
+/** Swish32: hold the ambience at `gain` (a gentler dip than one-shots) for holdSec, then let it come back.
+ *  Never raises a deeper duck already in progress. Call repeatedly while a drag continues. */
+export function duckAmbienceTo(gain: number, holdSec = 0.25) {
+  try {
+    if (!ctx || !duck) return;
+    const g = duck.gain;
+    const now = ctx.currentTime;
+    const cur = g.value;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(cur, now);
+    g.setTargetAtTime(Math.min(cur, gain), now, 0.03);
+    g.setTargetAtTime(1, now + holdSec, 0.2);
+  } catch {
+    /* audio never throws */
+  }
+}
+
 /**
  * Build 31: the ambience dips ~6 dB under every one-shot (water tap, bubble poke, hold-to-enter), so a touch
  * never clashes with the bed, then comes back over ~0.6 s.
@@ -232,6 +249,8 @@ const HUM_FADE_IN = 0.6;
 let humBuffer: AudioBuffer | null = null;
 let humLoading: Promise<AudioBuffer | null> | null = null;
 let humSource: AudioBufferSourceNode | null = null;
+/** Wind32: AudioContext time the hum loop started (position 0 of the file). */
+let humStartAt = 0;
 
 function loadHum(context: AudioContext) {
   if (humBuffer) return Promise.resolve(humBuffer);
@@ -269,6 +288,25 @@ function startHumLoop(context: AudioContext, out: GainNode, buffer: AudioBuffer)
   out.gain.linearRampToValueAtTime(HUM_LEVEL, now + HUM_FADE_IN);
   src.start(now);
   humSource = src;
+  humStartAt = now;
+}
+
+/**
+ * Wind32: where the GH5-B loop is right now (seconds into the 6.98 s file, as heard, after the output latency),
+ * so the wind ripples on the water follow the surges. null when the hum is not playing (muted, not started yet,
+ * suspended, or faded) - the caller then runs its own clock.
+ */
+export function splashHumPosition(): number | null {
+  try {
+    if (!ctx || !humSource || !humBuffer || phase !== "playing" || ctx.state !== "running") return null;
+    const len = humBuffer.duration;
+    if (!(len > 0)) return null;
+    const lat = (ctx as AudioContext & { outputLatency?: number }).outputLatency || ctx.baseLatency || 0;
+    const p = ctx.currentTime - humStartAt - lat;
+    return ((p % len) + len) % len;
+  } catch {
+    return null;
+  }
 }
 
 /** Pass 48: create the (suspended) audio graph context before the first press so the press never stalls. */

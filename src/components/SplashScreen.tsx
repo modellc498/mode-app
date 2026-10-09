@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { splashHaptic } from "@/lib/haptics";
+import { createSplashWind } from "@/lib/splash-wind";
 import { cancelEnterSound, commitEnterSound, fadeSplashHum, resetSplashHum, splashCuePhase, startEnterSound, startSplashHum, warmEnterSound, warmSplashAudio } from "@/lib/splash-audio";
 import { mountGlass, type GlassField, type SingularityInput } from "@/components/splash-glass";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
@@ -404,6 +405,7 @@ export function SplashScreen({
     const heatTarget = [0, 0, 0, 0];
     const trail = new Float32Array(24);
     let rippleAmp = 0;
+    const splashWind = createSplashWind(); // Wind32
     let pointerOn = 0;
     let dragSpeed = 0; // Pass 53: px/ms (wall clock), drives the water swish while a finger drags
     const swish = { x: 0, y: 0, t: 0 };
@@ -840,6 +842,7 @@ export function SplashScreen({
         poke: pokeVec,
         bgScale: bgScale,
         sg: sgIn,
+        wind: reduced ? undefined : splashWind.step(performance.now()), // Wind32: gusts across the water with the GH5-B wind
       });
       if (modeWordRef.current) { // Pass 49: MODE gently expands and fades as we pass through the glass (enter only)
         const m = smooth(clamp((su - 0.22) / 0.45, 0, 1));
