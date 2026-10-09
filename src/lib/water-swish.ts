@@ -17,7 +17,7 @@
  * quickly with no tail.
  */
 import { loadControls } from "@/lib/controls";
-import { splashAudioContext, splashOutput } from "@/lib/splash-audio";
+import { duckAmbienceTo, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
 const SWISH_URL = "/splash-swish.wav";
 const TAILS_URL = "/splash-swish-tails.wav";
@@ -33,7 +33,30 @@ const LOOP_RELEASE_TAU = 0.08;
  * Gain at full drag speed. Build 27: full level (was 0.3). The file is -16 LUFS / -1.3 dBTP (gain only);
  * a slow drag is still quieter and darker because speed drives the level and the lowpass.
  */
-const SWISH_MAX = 1.0;
+const SWISH_MAX = 0.85;
+/**
+ * Swish32 ("rubbing in the water is way too low"). Offline render of the real chain (scripts/splash-swish-sim.py,
+ * hum + swish -> splash bus, phone sim = 300 Hz HPF): a normal circling drag (0.2-0.5 px/ms) was -22.4 LUFS
+ * short-term swish-only (-19.7 with the hum) - the fix31 -15.6 was a full-speed drag. Why:
+ *  1. HQ-W2 itself has ~0% energy above 1.4 kHz and 36% below 300 Hz (inaudible on a phone), so a phone heard
+ *     only its 300-700 Hz band;
+ *  2. the build 30 sweep lowpass (380 + 1000*s Hz) then cut into that band (~700 Hz at a normal drag);
+ *  3. speed mapping (speed - 0.02) / 0.9 left a normal drag at -5 dB and a slow one at -12 dB, 45 ms attack;
+ *  4. the hum was not ducked under the drag.
+ * Fix: the files now carry presence (scripts/splash-swish-presence.py: 220 Hz high-pass, the slosh's own
+ * harmonics 0.9-3.2 kHz at -6 dB following its envelope, gentle peak leveling, 4.5 kHz top, -1.5 dBTP), the
+ * sweep opens 1.8 -> 3.2 kHz, faster attack, lower threshold, the hum dips ~4 dB while dragging.
+ * Result: normal drag -14.5 phone LUFS swish-only / -14.3 mix, summed TP -1.32 dBTP, no clipping;
+ * slow drag -18.4 (was -31.1); half level reached in ~10 ms (was 30).
+ */
+const SPEED_THRESHOLD = 0.005; // px/ms (was 0.02)
+const SPEED_SPAN = 0.4; // px/ms to full level (was 0.9)
+const SPEED_CURVE = 0.4; // (was 0.6) - slow drags come up sooner
+const ATTACK_TAU = 0.015; // s (was 0.045)
+const SWEEP_LO = 1800; // Hz lowpass at the slowest drag (was 380)
+const SWEEP_SPAN = 1400; // -> 3.2 kHz at full speed (was +1000 -> 1.38 kHz)
+/** Hum level while dragging (-4 dB), so the water sits on top instead of fighting the bed. */
+const DRAG_DUCK = 0.63;
 /** Quick stop when the enter starts (no tail). */
 const RELEASE_S = 0.15;
 
@@ -109,8 +132,8 @@ function startVoice(ctx: AudioContext, x: number) {
   src.loop = true;
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
-  tone.frequency.value = 500;
-  tone.Q.value = 0.5;
+  tone.frequency.value = SWEEP_LO;
+  tone.Q.value = 0.6;
   const gain = ctx.createGain();
   gain.gain.value = 0;
   src.connect(tone);
@@ -142,8 +165,8 @@ export function driveWaterSwish(speed: number, x = 0.5) {
       return;
     }
     // speed -> 0..1 (a slow drag is ~0.1-0.2 px/ms, a quick sweep ~1 px/ms and up)
-    const s = Math.max(0, Math.min(1, (speed - 0.02) / 0.9));
-    const target = s <= 0 ? 0 : Math.pow(s, 0.6);
+    const s = Math.max(0, Math.min(1, (speed - SPEED_THRESHOLD) / SPEED_SPAN));
+    const target = s <= 0 ? 0 : Math.pow(s, SPEED_CURVE);
     if (!voice) {
       if (target <= 0) return;
       if (ctx.state !== "running") void ctx.resume().catch(() => undefined);
@@ -155,12 +178,14 @@ export function driveWaterSwish(speed: number, x = 0.5) {
     recentAt = now;
     if (now - lastDrive < 0.012 && Math.abs(target - level) < 0.02) return;
     lastDrive = now;
+    const prev = level;
     level = target;
     // Short time constants: follows the finger, but never clicks.
-    voice.gain.gain.setTargetAtTime(SWISH_MAX * target, now, target > 0 ? 0.045 : 0.06);
-    // Build 29: the top of the sweep was 2.4 kHz - on a phone speaker (little below ~400 Hz) the opened noise band
-    // was all that was left of the water and read as a hiss. Darker sweep, body kept.
-    voice.tone.frequency.setTargetAtTime(380 + 1000 * s, now, 0.06);
+    voice.gain.gain.setTargetAtTime(SWISH_MAX * target, now, target > prev ? ATTACK_TAU : 0.06);
+    if (target > 0.15) duckAmbienceTo(DRAG_DUCK, 0.25);
+    // Swish32: the sweep opens 1.8 -> 3.2 kHz again. Build 29 darkened it because the old file had nothing up there
+    // but noise (read as hiss); the presence files now carry the slosh's own harmonics there and stop at 4.5 kHz.
+    voice.tone.frequency.setTargetAtTime(SWEEP_LO + SWEEP_SPAN * s, now, 0.06);
     if (voice.pan) voice.pan.pan.setTargetAtTime(Math.max(-0.3, Math.min(0.3, (x - 0.5) * 0.6)), now, 0.08);
   } catch {
     /* audio is optional */
@@ -178,8 +203,8 @@ function playTail(ctx: AudioContext, from: number, toneHz: number, panValue: num
   src.buffer = tails;
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
-  tone.frequency.value = Math.max(500, Math.min(1400, toneHz));
-  tone.Q.value = 0.5;
+  tone.frequency.value = Math.max(SWEEP_LO, Math.min(SWEEP_LO + SWEEP_SPAN, toneHz));
+  tone.Q.value = 0.6;
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0, now);
   gain.gain.linearRampToValueAtTime(TAIL_LEVEL * from, now + 0.025);

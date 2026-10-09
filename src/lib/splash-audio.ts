@@ -37,6 +37,23 @@ export function splashBusInfo() {
   return busInfo;
 }
 
+/** Swish32: hold the ambience at `gain` (a gentler dip than one-shots) for holdSec, then let it come back.
+ *  Never raises a deeper duck already in progress. Call repeatedly while a drag continues. */
+export function duckAmbienceTo(gain: number, holdSec = 0.25) {
+  try {
+    if (!ctx || !duck) return;
+    const g = duck.gain;
+    const now = ctx.currentTime;
+    const cur = g.value;
+    g.cancelScheduledValues(now);
+    g.setValueAtTime(cur, now);
+    g.setTargetAtTime(Math.min(cur, gain), now, 0.03);
+    g.setTargetAtTime(1, now + holdSec, 0.2);
+  } catch {
+    /* audio never throws */
+  }
+}
+
 /**
  * Build 31: the ambience dips ~6 dB under every one-shot (water tap, bubble poke, hold-to-enter), so a touch
  * never clashes with the bed, then comes back over ~0.6 s.
