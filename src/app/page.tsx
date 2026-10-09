@@ -3,6 +3,7 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { SplashScreen, splashAlreadyDone } from "@/components/SplashScreen";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
+import { getAuthLayer } from "@/lib/auth-layer";
 
 const modeAppPromise = import("@/components/ModeApp").then((m) => ({ default: m.ModeApp }));
 const ModeApp = lazy(() => modeAppPromise);
@@ -35,15 +36,37 @@ export default function Home() {
     const params = new URLSearchParams(window.location.search);
     const nextPreview = params.get("preview");
     setPreview(nextPreview);
-    if ((nextPreview && nextPreview !== "splash") || splashAlreadyDone()) {
+    const enterApp = () => {
       delete document.documentElement.dataset.splashLock;
       window.dispatchEvent(new Event("mode-theme-release"));
       setStage("app");
+    };
+    if ((nextPreview && nextPreview !== "splash") || splashAlreadyDone()) {
+      enterApp();
       return;
     }
-    document.documentElement.dataset.splashLock = "1";
-    document.documentElement.dataset.theme = "dark";
-    setStage("splash");
+    // The splash is only for new / signed-out people. A remembered session skips straight in.
+    let settled = false;
+    let unsub: (() => void) | null = null;
+    const decide = (signedIn: boolean) => {
+      if (settled) return;
+      settled = true;
+      unsub?.();
+      if (signedIn && nextPreview !== "splash") {
+        enterApp();
+        return;
+      }
+      document.documentElement.dataset.splashLock = "1";
+      document.documentElement.dataset.theme = "dark";
+      setStage("splash");
+    };
+    unsub = getAuthLayer().subscribe((u) => decide(Boolean(u)));
+    if (settled) unsub();
+    const fallback = window.setTimeout(() => decide(false), 1500);
+    return () => {
+      window.clearTimeout(fallback);
+      unsub?.();
+    };
   }, []);
 
   useEffect(() => {

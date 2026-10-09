@@ -22,6 +22,18 @@ import {
 
 async function persistVerification(userId: string, patch: Partial<UserProfile>) {
   const layer = getDataLayer();
+  if (layer.mode === "firebase") {
+    // Badges are server-granted only. The client files a private request (no document bytes
+    // leave the phone); security rules block writes to badge/verificationSubscription/identityVerification.
+    const docs = patch.identityVerification?.documents?.map(({ kind, name, uploadedAt }) => ({ kind, name, uploadedAt }));
+    await layer.setDoc(`${paths.userRoot(userId)}/verificationRequests/current`, {
+      status: "pending_server_check",
+      updatedAt: Date.now(),
+      ...(patch.verificationSubscription ? { iapClaim: JSON.parse(JSON.stringify(patch.verificationSubscription)) } : {}),
+      ...(patch.identityVerification ? { identity: { status: patch.identityVerification.status, tier: patch.identityVerification.tier ?? null, documents: docs ?? [] } } : {}),
+    });
+    return;
+  }
   await layer.setDoc(paths.profile(userId), patch);
   await layer.setDoc(paths.creator(userId), patch);
 }

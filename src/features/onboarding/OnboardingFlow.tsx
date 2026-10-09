@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
 import { Button } from "@/components/ui/button";
@@ -80,8 +80,23 @@ export function OnboardingFlow({
     await layer.setDoc(paths.creator(user.uid), { ...profile });
   }
 
+  useEffect(() => {
+    // Onboarding always wears the house look: obsidian, gold, galaxy.
+    const root = document.documentElement;
+    const prev = root.dataset.theme;
+    root.dataset.theme = "dark";
+    return () => {
+      if (prev) root.dataset.theme = prev;
+    };
+  }, []);
+
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[var(--bg)] px-6 pb-10 pt-12">
+    <div className="relative isolate flex min-h-[100dvh] flex-col overflow-hidden bg-[var(--bg)] px-6 pb-10 pt-12">
+      <div className="velvet-shift pointer-events-none absolute inset-0 -z-10" />
+      <div className="login-atelier-glow pointer-events-none absolute inset-0 -z-10" />
+      <p className="relative mb-2 text-[10px] uppercase tracking-[0.3em] text-[#d4af37]">
+        Camera, mic and photos are asked for only the moment you use them.
+      </p>
       <p className="text-[11px] uppercase tracking-[0.4em] text-[var(--text-muted)]">
         Onboarding {step} / 3
       </p>

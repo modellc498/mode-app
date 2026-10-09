@@ -1,6 +1,7 @@
 import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
+  OAuthProvider,
   onAuthStateChanged,
   reload,
   sendEmailVerification,
@@ -94,6 +95,7 @@ export type AuthLayer = {
   mode: "firebase" | "demo";
   subscribe: (cb: (u: ModeUser | null) => void) => Unsub;
   signInGoogle: () => Promise<ModeUser>;
+  signInApple: () => Promise<ModeUser>;
   signInEmail: (email: string, password: string) => Promise<ModeUser>;
   signUpEmail: (email: string, password: string, name: string) => Promise<ModeUser>;
   sendVerification: () => Promise<void>;
@@ -115,6 +117,11 @@ export function getAuthLayer(): AuthLayer {
         };
       },
       async signInGoogle() {
+        const u = ensureDemoUser();
+        emitDemo(u);
+        return u;
+      },
+      async signInApple() {
         const u = ensureDemoUser();
         emitDemo(u);
         return u;
@@ -213,6 +220,22 @@ export function getAuthLayer(): AuthLayer {
         if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
           await signInWithRedirect(auth, provider);
           throw new Error("Redirecting to Google…");
+        }
+        throw err;
+      }
+    },
+    async signInApple() {
+      const provider = new OAuthProvider("apple.com");
+      provider.addScope("email");
+      provider.addScope("name");
+      try {
+        const cred = await signInWithPopup(auth, provider);
+        return mapUser(cred.user, "google");
+      } catch (err) {
+        const code = (err as { code?: string }).code;
+        if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
+          await signInWithRedirect(auth, provider);
+          throw new Error("Redirecting to Apple…");
         }
         throw err;
       }
