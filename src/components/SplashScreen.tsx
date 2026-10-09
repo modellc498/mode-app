@@ -432,7 +432,6 @@ export function SplashScreen({
     let px = 0;
     let py = 0;
     const gyro = { x: 0, y: 0 };
-    let gyroAsked = false;
     let frameMs = 0;
     let medPx = 0;
     let bgScale = 1; // medallion size / painted (height-fitted) size: the glass pulls the nebula in by this
@@ -576,24 +575,13 @@ export function SplashScreen({
       gyro.y = clamp(((event.beta ?? 0) - 40) / 36, -1, 1);
     };
 
-    const ensureGyro = () => {
-      if (gyroAsked) return;
-      gyroAsked = true;
-      const device = window.DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> } | undefined;
-      if (!device || typeof device.requestPermission !== "function") return;
-      device
-        .requestPermission()
-        .then((state) => {
-          if (state === "granted") window.addEventListener("deviceorientation", onTilt);
-        })
-        .catch(() => undefined);
-    };
-
+    // diag30: no motion prompt from the splash. iOS asks for Motion & Orientation via
+    // DeviceOrientationEvent.requestPermission(), and a system dialog popping on the first touch of the
+    // bubble is not an explicit ask. Tilt parallax only runs where the browser needs no permission (below).
     const onDown = (event: PointerEvent | ReactPointerEvent) => {
       ptrV.active = true;
       if (entered || lensAt > 0) return;
       event.preventDefault?.();
-      ensureGyro();
       try {
         startSplashHum(true, sim / 1000);
       } catch {
@@ -638,7 +626,7 @@ export function SplashScreen({
         lastCharge = 0;
         pressUntil = sim + 320; // Build 29: no ring on the hold - SG3 is the only hold visual
         playWaterTouch(point.u, 0.8); // Pass 50: water touch + soft haptic
-        if (!reduced && !triggered) { // Build 29: the SG3 sound starts with the hold (its first 0.6 s is the pull building)
+        if (!reduced && !triggered) { // Build 29: the SG3 sound starts with the hold (its first 1.0 s is the pull building)
           try { startEnterSound(0); holdSound = true; } catch { /* sound never throws */ }
         }
       } else if (where.zone === "ring") {
@@ -760,7 +748,7 @@ export function SplashScreen({
       if (triggered && !entered && suckAt > 0 && performance.now() - suckAt > SUCK_MS * 0.86 * XS) startIris();
       if (holding && !entered && !triggered && pointer.zone === "sphere" && pointer.core) {
         // Real wall-clock time: slow frames (heavy HUD, low-end phones) never stretch the hold.
-        charge = clamp((performance.now() - holdStartReal) / 600, 0, 1);
+        charge = clamp((performance.now() - holdStartReal) / 1000, 0, 1); // diag30: 1.0 s hold, the approved SG3 timing
         if (charge >= 0.33 && lastCharge < 0.33) safeVibrate(10);
         if (charge >= 0.66 && lastCharge < 0.66) safeVibrate(16);
         lastCharge = charge;
