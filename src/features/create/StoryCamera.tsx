@@ -2,6 +2,7 @@
 
 import { Image as ImageIcon, SwitchCamera, X, Zap } from "lucide-react";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { GenesisFace, type GenesisFaceState } from "@/components/genesis/GenesisFace";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useAuth } from "@/contexts/auth-context";
 import { useModal } from "@/contexts/modal-context";
@@ -20,10 +21,13 @@ import {
 } from "@/lib/camera-device";
 import { STORY_TTL_MS } from "@/lib/constants";
 import { dataMode } from "@/lib/data-layer";
+import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
+import { genesisComment, type GenesisComment } from "@/lib/genesis/comment";
 import { dataUrlToBlob, saveMedia } from "@/lib/media-store";
-import { bindNativeCamera, isNativeShell, postCamera } from "@/lib/native-camera";
+import { bindNativeCamera, isNativeShell, postCamera, type NativeCameraStatus } from "@/lib/native-camera";
 import { publishStory } from "@/lib/story-sync";
 import { compressImage, fileToDataUrl } from "@/lib/utils";
+import "./story-camera.css";
 
 type Media = {
   url: string;
@@ -185,6 +189,12 @@ export function StoryCamera() {
   const pinchPost = useRef<{ raf: number; value: number | null }>({ raf: 0, value: null });
   const [pinching, setPinching] = useState(false);
   const native = isNativeShell();
+  /** Native lens state; null until the app reports (older binaries never do). */
+  const [nativeStatus, setNativeStatus] = useState<NativeCameraStatus | null>(null);
+  const [developing, setDeveloping] = useState(false);
+  /** Genesis's read of the captured frame (on-device Fashion Sense), keyed by the draft URL. */
+  const [reading, setReading] = useState<{ url: string; comment: GenesisComment | null } | null>(null);
+  const [bubbleOpen, setBubbleOpen] = useState(true);
 
   useEffect(() => {
     if (!native) return;
@@ -225,6 +235,16 @@ export function StoryCamera() {
         setTrim({ start: 0, end: 0 });
         setRecording(false);
         recordingRef.current = false;
+        setDeveloping(false);
+      },
+      (status) => {
+        setNativeStatus(status);
+        if (status.phase === "capturing") setDeveloping(true);
+        if (status.phase === "error") {
+          setDeveloping(false);
+          setRecording(false);
+          recordingRef.current = false;
+        }
       },
     );
     return () => {
@@ -357,6 +377,31 @@ export function StoryCamera() {
     raf = window.requestAnimationFrame(draw);
     return () => window.cancelAnimationFrame(raf);
   }, [lens, mode]);
+
+  // Genesis reads every capture on the phone: the photo (or the clip's opening frame) goes
+  // through Fashion Sense Scan in this page; nothing is fetched or uploaded.
+  useEffect(() => {
+    if (!GENESIS_UI_ENABLED || !draft) {
+      setReading(null);
+      return;
+    }
+    let gone = false;
+    const url = draft.url;
+    setReading({ url, comment: null });
+    setBubbleOpen(true);
+    const started = performance.now();
+    void (async () => {
+      const still = draft.type === "video" ? await videoFrame(url).catch(() => "") : url;
+      const comment = await genesisComment(still);
+      // Let her "think" for a beat so the read lands as a reaction, not a flash.
+      const wait = Math.max(0, 650 - (performance.now() - started));
+      await new Promise((resolve) => window.setTimeout(resolve, wait));
+      if (!gone) setReading({ url, comment });
+    })();
+    return () => {
+      gone = true;
+    };
+  }, [draft]);
 
   function stopHold() {
     if (holdRef.current != null) {
@@ -505,6 +550,8 @@ export function StoryCamera() {
 
   async function takePhoto() {
     if (native) {
+      setBurst(true);
+      window.setTimeout(() => setBurst(false), 90);
       postCamera("photo");
       return;
     }
@@ -666,7 +713,8 @@ export function StoryCamera() {
   }
 
   function onShutterDown() {
-    if (draft || lensRef.current === "denied") return;
+    if (draft || lensRef.current === "denied" || developing) return;
+    if (native && nativeStatus && nativeStatus.phase !== "ready") return;
     if (mode === "video") {
       startRecord();
       return;
@@ -801,6 +849,7 @@ export function StoryCamera() {
       data-capture-width={capture.width}
       data-capture-height={capture.height}
       data-native-device={native ? "1" : undefined}
+      data-native-blocked={native && nativeBlocked(nativeStatus) ? "yes" : undefined}
       onTouchStart={onPinchStart}
       onTouchMove={onPinchMove}
       onTouchEnd={onPinchEnd}
@@ -830,8 +879,45 @@ export function StoryCamera() {
         ) : (
           <img className="story-cam-stage" src={draft.url} alt="" />
         )
+      ) : lens === "native" && nativeBlocked(nativeStatus) ? (
+        <div className="story-cam-allow" data-native-state={nativeStatus?.phase === "error" ? "error" : nativeStatus?.permission}>
+          <div className="story-cam-allow-card">
+            <i aria-hidden />
+            {nativeStatus?.phase === "error" ? (
+              <>
+                <p>Camera paused</p>
+                <span>{nativeStatus.message || "The lens did not start."} Nothing was captured or sent.</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    postCamera("close");
+                    window.setTimeout(() => postCamera("open", { facing }), 120);
+                  }}
+                >
+                  Restart camera
+                </button>
+              </>
+            ) : nativeStatus?.permission === "denied" && !nativeStatus.canAskAgain ? (
+              <>
+                <p>Camera is off for MODE</p>
+                <span>iOS only lets you turn it back on in Settings. Photos stay on your phone until you post.</span>
+                <button type="button" onClick={() => postCamera("settings")}>
+                  Open Settings
+                </button>
+              </>
+            ) : (
+              <>
+                <p>Allow camera</p>
+                <span>MODE needs the lens to shoot this story. Nothing is published until you say so.</span>
+                <button type="button" onClick={() => postCamera("permission")}>
+                  Allow camera
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       ) : lens === "native" ? (
-        <div className="story-cam-stage story-cam-native" data-zoom={factor} />
+        <div className="story-cam-stage story-cam-native" data-zoom={factor} data-native-phase={nativeStatus?.phase ?? "unknown"} />
       ) : lens === "live" || lens === "opening" ? (
         <video
           ref={videoRef}
@@ -870,33 +956,47 @@ export function StoryCamera() {
       <div className="story-cam-shade" />
 
       <header className="story-cam-top">
-        <button type="button" className="story-cam-icon" aria-label="Close" onClick={pop}>
-          <X strokeWidth={1.4} />
-        </button>
+        <div className="story-cam-top-left">
+          <button type="button" className="story-cam-icon" aria-label="Close" onClick={pop}>
+            <X strokeWidth={1.3} />
+          </button>
+          {!draft && (
+            <button
+              type="button"
+              className="story-cam-icon story-cam-flash-toggle"
+              aria-label={flash ? "Flash on" : "Flash off"}
+              aria-pressed={flash}
+              data-on={flash ? "yes" : "no"}
+              onClick={() => {
+                const next = !flash;
+                setFlash(next);
+                if (native) postCamera("flash", { value: next ? 1 : 0 });
+              }}
+            >
+              <Zap strokeWidth={1.3} />
+            </button>
+          )}
+        </div>
         <p className="story-cam-brand">Story</p>
-        <button
-          type="button"
-          className="story-cam-icon"
-          aria-label="Flip camera"
-          data-flash={flash ? "on" : "off"}
-          disabled={!!draft}
-          onClick={() => setFacing((side) => (side === "user" ? "environment" : "user"))}
-        >
-          <SwitchCamera strokeWidth={1.4} />
-        </button>
+        <span className="story-cam-top-slot" aria-hidden />
       </header>
 
-      {!draft && (
-        <button
-          type="button"
-          className="story-cam-flash-toggle"
-          aria-pressed={flash}
-          data-on={flash ? "yes" : "no"}
-          onClick={() => setFlash((on) => !on)}
-        >
-          <Zap strokeWidth={1.6} />
-          {flash ? "Flash on" : "Flash off"}
-        </button>
+      {GENESIS_UI_ENABLED && (
+        <GenesisCorner
+          state={genesisState(draft, reading, developing)}
+          comment={reading?.comment ?? null}
+          reading={Boolean(draft && reading && !reading.comment)}
+          open={bubbleOpen}
+          onToggle={() => setBubbleOpen((v) => !v)}
+          showBubble={Boolean(draft && reading)}
+        />
+      )}
+
+      {developing && !draft && (
+        <div className="story-cam-developing" aria-live="polite">
+          <span />
+          Developing
+        </div>
       )}
 
       {draft?.type === "video" && (
@@ -951,7 +1051,7 @@ export function StoryCamera() {
         </div>
       )}
 
-      {!draft && (
+      {!draft && !(native && nativeBlocked(nativeStatus)) && (
         <div className="story-cam-zoom" role="group" aria-label="Zoom" data-zoom-kind={zoomKind}>
           <button type="button" aria-label="Zoom out" onClick={() => void stepZoom(-1)}>
             −
@@ -1028,6 +1128,14 @@ export function StoryCamera() {
                 }}
               >
                 <i />
+              </button>
+              <button
+                type="button"
+                className="story-cam-icon story-cam-flip"
+                aria-label="Flip camera"
+                onClick={() => setFacing((side) => (side === "user" ? "environment" : "user"))}
+              >
+                <SwitchCamera strokeWidth={1.3} />
               </button>
               <span className="story-cam-hint">{mode === "photo" ? "Tap photo · hold video" : "Hold to record"}</span>
             </div>
@@ -1255,5 +1363,105 @@ function blobToDataUrl(blob: Blob) {
     reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(reader.error);
     reader.readAsDataURL(blob);
+  });
+}
+
+function nativeBlocked(status: NativeCameraStatus | null) {
+  if (!status) return false;
+  return status.permission !== "granted" || status.phase === "error";
+}
+
+function genesisState(
+  draft: Media | null,
+  reading: { comment: GenesisComment | null } | null,
+  developing: boolean,
+): GenesisFaceState {
+  if (developing) return "thinking";
+  if (!draft) return "listening";
+  if (!reading || !reading.comment) return "thinking";
+  return "speaking";
+}
+
+/** Genesis in the top corner: watches the viewfinder, comments on each capture. */
+function GenesisCorner({
+  state,
+  comment,
+  reading,
+  open,
+  onToggle,
+  showBubble,
+}: {
+  state: GenesisFaceState;
+  comment: GenesisComment | null;
+  reading: boolean;
+  open: boolean;
+  onToggle: () => void;
+  showBubble: boolean;
+}) {
+  return (
+    <div className="story-cam-genesis" data-genesis-state={state} data-bubble={showBubble && open ? "open" : "closed"}>
+      <button type="button" className="story-cam-genesis-face" aria-label="Genesis" onClick={onToggle}>
+        <GenesisFace state={state} size="badge" />
+        <i className="story-cam-genesis-ring" aria-hidden />
+      </button>
+      <span className="story-cam-genesis-name">Genesis</span>
+      {showBubble && open && (
+        <div className="story-cam-genesis-bubble" role="status" aria-live="polite" onClick={onToggle}>
+          <b>{reading ? "Reading the look" : comment?.tag ?? "Genesis"}</b>
+          {reading || !comment ? (
+            <p className="is-reading">
+              <span />
+              <span />
+              <span />
+            </p>
+          ) : (
+            <>
+              <p>{comment.line}</p>
+              {comment.colors.length > 0 && (
+                <ul aria-label="Colours Genesis read">
+                  {comment.colors.slice(0, 4).map((c) => (
+                    <li key={c.hex}>
+                      <i style={{ background: c.hex }} />
+                      {c.name}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <em>On-device · stays on your phone</em>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** A small still from a clip, read in the page (for Genesis). Never leaves the device. */
+function videoFrame(url: string) {
+  return new Promise<string>((resolve, reject) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.playsInline = true;
+    video.preload = "auto";
+    const fail = () => reject(new Error("frame"));
+    const timer = window.setTimeout(fail, 4000);
+    video.onerror = fail;
+    video.onloadeddata = () => {
+      const at = Number.isFinite(video.duration) ? Math.min(0.4, video.duration / 2) : 0;
+      video.onseeked = () => {
+        window.clearTimeout(timer);
+        const w = 160;
+        const h = Math.max(8, Math.round((w * (video.videoHeight || 16)) / (video.videoWidth || 9)));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return fail();
+        ctx.drawImage(video, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.8));
+      };
+      video.currentTime = at || 0.01;
+    };
+    video.src = url;
   });
 }

@@ -21,6 +21,16 @@ export type NativeCapture = {
   zoomKind: NativeZoomKind;
 };
 
+/** Native lens state (mobile/src/NativeLens.tsx LensStatus). */
+export type NativeCameraStatus = {
+  permission: "granted" | "denied" | "undetermined";
+  canAskAgain: boolean;
+  mic: "granted" | "denied" | "undetermined";
+  phase: "waiting" | "starting" | "ready" | "error" | "capturing";
+  message?: string;
+  mediaType?: "image" | "video";
+};
+
 type Chunk = {
   action: "chunk";
   id: string;
@@ -56,10 +66,26 @@ function b64ToBlob(b64: string, mime: string) {
 export function bindNativeCamera(
   onReady: (info: NativeCameraReady) => void,
   onCapture: (media: NativeCapture) => void,
+  onStatus?: (status: NativeCameraStatus) => void,
 ) {
   const onEvent = (event: Event) => {
     const detail = (event as CustomEvent<Record<string, unknown>>).detail;
     if (!detail || typeof detail.action !== "string") return;
+    if (detail.action === "status") {
+      const perm = detail.permission;
+      const mic = detail.mic;
+      const phase = detail.phase;
+      onStatus?.({
+        permission: perm === "granted" || perm === "denied" ? perm : "undetermined",
+        canAskAgain: detail.canAskAgain !== false,
+        mic: mic === "granted" || mic === "denied" ? mic : "undetermined",
+        phase:
+          phase === "starting" || phase === "ready" || phase === "error" || phase === "capturing" ? phase : "waiting",
+        message: typeof detail.message === "string" ? detail.message : undefined,
+        mediaType: detail.mediaType === "video" ? "video" : detail.mediaType === "image" ? "image" : undefined,
+      });
+      return;
+    }
     if (detail.action === "ready") {
       onReady({
         lenses: Array.isArray(detail.lenses) ? (detail.lenses as string[]) : [],

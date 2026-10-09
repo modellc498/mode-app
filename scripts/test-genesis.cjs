@@ -177,6 +177,22 @@ async function run(label, fn) {
     console.log("  - sharp not installed; skipping bundled-photo checks");
   }
 
+  console.log("Genesis camera comment");
+  await run("genesisComment reads the captured photo on-device and names its colours", async () => {
+    const before = fetchCalls;
+    const { genesisComment, commentFromPalette } = require(src("lib/genesis/comment.ts"));
+    const c = await genesisComment("data:image/jpeg;base64,AAAA");
+    assert.equal(c.source, "scan");
+    assert.ok(/navy/i.test(c.line), c.line);
+    assert.ok(c.line.length <= 110, `too long: ${c.line}`);
+    assert.ok(c.colors.length >= 1 && c.colors[0].name === "Navy", JSON.stringify(c.colors));
+    const again = await genesisComment("blob:http://127.0.0.1:43191/x");
+    assert.equal(again.line, c.line, "same photo, same read (no random lines)");
+    const none = commentFromPalette([]);
+    assert.equal(none.source, "unreadable");
+    assert.equal(fetchCalls, before, "no fetch while commenting");
+  });
+
   console.log(fetchCalls === 0 ? "fetch calls: 0" : `fetch calls: ${fetchCalls}`);
   if (fetchCalls !== 0) process.exitCode = 1;
 })();
