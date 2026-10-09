@@ -2,6 +2,46 @@ import { loadControls } from "@/lib/controls";
 
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
+let bus: AudioNode | null = null;
+
+/**
+ * Build 27 loudness: every splash sound plays at full level (Alexander: "sounds like 27%, I want 100%"),
+ * so the phone's volume buttons are the only volume control. The files carry the level instead
+ * (hum -14 LUFS, lens -15 LUFS, swish -16 LUFS, all at most -1 dBTP), and every gain stage is 1.0.
+ *
+ * Everything goes through one bus: master gain 1.0 -> peak guard -> speakers. The guard only acts if
+ * overlapping sounds (hum + a tap + the swish) would go over -1 dBFS; on its own each file is below it.
+ * WebKit/Chromium add an automatic makeup gain of (1 / fullRangeGain)^0.6 to a DynamicsCompressor
+ * (+0.57 dB at these settings); GUARD_TRIM cancels it, so the guard never makes anything louder.
+ */
+export const SPLASH_MASTER = 1.0;
+const GUARD_THRESHOLD_DB = -1;
+const GUARD_RATIO = 20;
+const GUARD_TRIM = Math.pow(10, (-0.6 * -(GUARD_THRESHOLD_DB - GUARD_THRESHOLD_DB / GUARD_RATIO)) / 20);
+
+/** The splash output bus (hum, lens enter, water touch and swish all connect here). */
+export function splashOutput(context: AudioContext): AudioNode {
+  if (bus && bus.context === context) return bus;
+  try {
+    const gain = context.createGain();
+    gain.gain.value = SPLASH_MASTER;
+    const guard = context.createDynamicsCompressor();
+    guard.threshold.value = GUARD_THRESHOLD_DB;
+    guard.knee.value = 0;
+    guard.ratio.value = GUARD_RATIO;
+    guard.attack.value = 0.002;
+    guard.release.value = 0.15;
+    const trim = context.createGain();
+    trim.gain.value = GUARD_TRIM;
+    gain.connect(guard);
+    guard.connect(trim);
+    trim.connect(context.destination);
+    bus = gain;
+  } catch {
+    bus = context.destination;
+  }
+  return bus;
+}
 let playing = false;
 let phase: "idle" | "playing" | "faded" = "idle";
 
@@ -79,10 +119,11 @@ export function splashCuePhase() {
  * Pass 51: the approved splash ambience, "G2 heartbeat mid" (a soft galaxy hum centred ~200 Hz with a
  * slow 44 BPM lub-dub inside it). /splash-hum.wav is a 30 s seamless loop (48 kHz/16-bit, made from the
  * 96 kHz master). It plays through an AudioBufferSourceNode with loop=true, so the loop is gapless.
- * Modest level, 2.5 s fade-in, and fadeSplashHum() fades it out and stops it when he enters.
+ * Build 27: the file is -14 LUFS / -2.2 dBTP (gain only from the -28 LUFS approved loop, same tone) and
+ * plays at full level. 2.5 s fade-in, and fadeSplashHum() fades it out and stops it when he enters.
  */
 const HUM_URL = "/splash-hum.wav";
-const HUM_LEVEL = 0.7;
+const HUM_LEVEL = 1.0;
 const HUM_FADE_IN = 2.5;
 let humBuffer: AudioBuffer | null = null;
 let humLoading: Promise<AudioBuffer | null> | null = null;
@@ -150,7 +191,7 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
     phase = "playing";
     const out = context.createGain();
     out.gain.setValueAtTime(0.0001, context.currentTime);
-    out.connect(context.destination);
+    out.connect(splashOutput(context));
     master = out;
     void loadHum(context).then((buffer) => {
       try {
@@ -166,9 +207,11 @@ export function startSplashHum(fromGesture = false, _visualSeconds = 0) {
 }
 
 /**
- * Pass 52: the approved lens enter sound ("lens-enter-louder", Alexander's pick). /splash-lens-enter.wav is the
- * master trimmed to start exactly at the enter (master 1.2 s -> 0), same level (no gain change). Played at 1.0.
+ * Pass 52: the approved lens enter sound. /splash-lens-enter.wav is the master trimmed to start exactly at the
+ * enter (master 1.2 s -> 0). Build 27: the file is -15 LUFS / -1.9 dBTP (gain only), 1 dB under the hum.
+ * Played at LENS_LEVEL 1.0 through the splash bus.
  */
+const LENS_LEVEL = 1.0;
 const LENS_URL = "/splash-lens-enter.wav";
 let lensBuffer: AudioBuffer | null = null;
 let lensLoading: Promise<AudioBuffer | null> | null = null;
@@ -222,7 +265,17 @@ export function playLensEnter() {
         if (late > 1.2) return; // too late to match the picture
         const src = context.createBufferSource();
         src.buffer = buffer;
-        src.connect(context.destination);
+        const level = context.createGain();
+        level.gain.value = LENS_LEVEL;
+        src.connect(level);
+        level.connect(splashOutput(context));
+        src.onended = () => {
+          try {
+            level.disconnect();
+          } catch {
+            /* gone */
+          }
+        };
         src.start(context.currentTime, late);
       } catch {
         /* audio is optional */

@@ -9,11 +9,14 @@
  * Sits well under the tap drop. Stopped for good when the enter starts.
  */
 import { loadControls } from "@/lib/controls";
-import { splashAudioContext } from "@/lib/splash-audio";
+import { splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
 const SWISH_URL = "/splash-swish.wav";
-/** Gain at full drag speed (the file is mastered at -20 LUFS; this lands ~10 dB under a tap drop). */
-const SWISH_MAX = 0.3;
+/**
+ * Gain at full drag speed. Build 27: full level (was 0.3). The file is -16 LUFS / -1.3 dBTP (gain only);
+ * a slow drag is still quieter and darker because speed drives the level and the lowpass.
+ */
+const SWISH_MAX = 1.0;
 const RELEASE_S = 0.15;
 
 let buffer: AudioBuffer | null = null;
@@ -71,9 +74,9 @@ function startVoice(ctx: AudioContext, x: number) {
     pan = ctx.createStereoPanner();
     pan.pan.value = Math.max(-0.3, Math.min(0.3, (x - 0.5) * 0.6));
     gain.connect(pan);
-    pan.connect(ctx.destination);
+    pan.connect(splashOutput(ctx));
   } else {
-    gain.connect(ctx.destination);
+    gain.connect(splashOutput(ctx));
   }
   src.start(ctx.currentTime, Math.random() * buffer.duration);
   return { src, tone, gain, pan };

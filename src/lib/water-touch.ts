@@ -11,7 +11,7 @@
  * bridge, at most one per 90 ms. Sent as kind "impact", which older app binaries ignore.
  */
 import { loadControls } from "@/lib/controls";
-import { splashAudioContext } from "@/lib/splash-audio";
+import { splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
 const SPRITE = "/splash-water.wav";
 const SEGMENT = 0.75;
@@ -19,6 +19,8 @@ const COUNT = 4;
 const MIN_GAP = 0.045;
 const MAX_VOICES = 4;
 const HAPTIC_GAP_MS = 90;
+/** Build 27: full level (was 0.62). Dense taps still step down, so a flurry does not stack. */
+const TAP_LEVEL = 1.0;
 
 let buffer: AudioBuffer | null = null;
 let loading: Promise<void> | null = null;
@@ -98,7 +100,7 @@ export function playWaterTouch(x = 0.5, strength = 1) {
     }
 
     const rate = Math.pow(2, (Math.random() * 160 - 80) / 1200);
-    const level = 0.62 * Math.max(0.2, Math.min(1, strength)) / (1 + 0.45 * density) * (0.85 + Math.random() * 0.15);
+    const level = TAP_LEVEL * Math.max(0.2, Math.min(1, strength)) / (1 + 0.45 * density) * (0.85 + Math.random() * 0.15);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = rate;
@@ -117,7 +119,7 @@ export function playWaterTouch(x = 0.5, strength = 1) {
     }
     src.connect(tone);
     tone.connect(gain);
-    tail.connect(ctx.destination);
+    tail.connect(splashOutput(ctx));
     const dur = SEGMENT / rate;
     src.start(now, variant * SEGMENT, SEGMENT - 0.005);
     voices.push({ src, gain, end: now + dur });
