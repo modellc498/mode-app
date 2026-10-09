@@ -9,34 +9,42 @@ let bus: AudioNode | null = null;
  * so the phone's volume buttons are the only volume control. The files carry the level instead
  * (build 29: ambience GH5-B -17 LUFS, SG3 enter -12.7 LUFS, swish -13 LUFS, all at most -1.5 dBTP), and every gain stage is 1.0.
  *
- * Everything goes through one bus: master gain 1.0 -> peak guard -> speakers. The guard only acts if
- * overlapping sounds (hum + a tap + the swish) would go over -1 dBFS; on its own each file is below it.
- * WebKit/Chromium add an automatic makeup gain of (1 / fullRangeGain)^0.6 to a DynamicsCompressor
- * (+0.57 dB at these settings); GUARD_TRIM cancels it, so the guard never makes anything louder.
+ * Everything goes through one bus: master gain 1.0 -> soft knee (unity below 0.9 FS) -> 7.5 kHz lowpass ->
+ * speakers. The knee only acts if overlapping sounds (hum + poke + rub + swish) run hot; on its own each file is
+ * below it. (Build 29: replaces the DynamicsCompressor guard and its makeup-gain trim - see splashOutput.)
  */
 export const SPLASH_MASTER = 1.0;
-const GUARD_THRESHOLD_DB = -1;
-const GUARD_RATIO = 20;
-const GUARD_TRIM = Math.pow(10, (-0.6 * -(GUARD_THRESHOLD_DB - GUARD_THRESHOLD_DB / GUARD_RATIO)) / 20);
 
 /** The splash output bus (ambience, enter, water touch and swish all connect here). */
 export function splashOutput(context: AudioContext): AudioNode {
   if (bus && bus.context === context) return bus;
   try {
+    // Build 29 (water "hiss" feedback): the guard was a DynamicsCompressorNode (threshold -1 dB, ratio 20, 5 ms
+    // attack) with WebKit's automatic makeup gain trimmed back. Hard limiting broadband water noise with a 5 ms
+    // attack adds grit/sizzle, and the makeup stage raises the noise bed. Now: unity gain below 0.9 FS (every file peaks below it), a smooth
+    // tanh knee above it (4x oversampled, no aliasing), then a gentle 7.5 kHz lowpass (Q 0.5, no resonance) so
+    // nothing above the material's band (all splash files are dark: < -55 dB above 4 kHz) can reach the speaker.
     const gain = context.createGain();
     gain.gain.value = SPLASH_MASTER;
-    const guard = context.createDynamicsCompressor();
-    guard.threshold.value = GUARD_THRESHOLD_DB;
-    guard.knee.value = 0;
-    guard.ratio.value = GUARD_RATIO;
-    // Smooth timing: a 2 ms attack on low notes rides the gain inside one cycle (audible grit) when it acts.
-    guard.attack.value = 0.005;
-    guard.release.value = 0.25;
-    const trim = context.createGain();
-    trim.gain.value = GUARD_TRIM;
-    gain.connect(guard);
-    guard.connect(trim);
-    trim.connect(context.destination);
+    const knee = context.createWaveShaper();
+    const N = 4096;
+    const curve = new Float32Array(N);
+    const T = 0.9;
+    for (let i = 0; i < N; i += 1) {
+      const x = (i / (N - 1)) * 2 - 1;
+      const a = Math.abs(x);
+      const y = a <= T ? a : T + (1 - T) * Math.tanh((a - T) / (1 - T));
+      curve[i] = Math.sign(x) * y;
+    }
+    knee.curve = curve;
+    knee.oversample = "4x";
+    const air = context.createBiquadFilter();
+    air.type = "lowpass";
+    air.frequency.value = 7500;
+    air.Q.value = 0.5;
+    gain.connect(knee);
+    knee.connect(air);
+    air.connect(context.destination);
     bus = gain;
   } catch {
     bus = context.destination;

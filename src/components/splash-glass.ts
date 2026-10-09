@@ -362,14 +362,14 @@ void main(){
     if (age < 0.0 || age > LIFE) continue;
     vec2 q = (vUv - uRip[i].xy) * vec2(asp, 1.0);
     float d = length(q);
-    float rr = 0.04 + age * 0.42;
+    float rr = 0.04 + age * 0.24; // Build 29: calmer water rings (was 0.42/s)
     float w = 0.035 + age * 0.05;
     float x = d - rr;
     float life = pow(1.0 - age / LIFE, 2.0) * smoothstep(0.0, 0.06, age);
     float env = exp(-x * x / (w * w)) * life;
     float wave = sin(x * 70.0 - age * 3.0) * env;
     vec2 dir = q / max(d, 1e-4);
-    off += dir * wave * 0.02 / vec2(asp, 1.0);
+    off += dir * wave * 0.012 / vec2(asp, 1.0);
     crest += max(wave, 0.0) * max(0.0, dot(dir, normalize(vec2(-0.5, 0.8))) + 0.3);
   }
   vec3 col = vec3(
@@ -796,7 +796,7 @@ export function mountGlass(canvas: HTMLCanvasElement): GlassField {
     const down = input.pointerOn > 0.5;
     const ux = input.pointerU, uy = 1 - input.pointerV;
     if (down && !wasDown) { ripples.push({ x: ux, y: uy, t0: t }); lastSpawn = { x: ux, y: uy, t }; }
-    else if (down && t - lastSpawn.t > 0.11 && Math.hypot((ux - lastSpawn.x) * aspect, uy - lastSpawn.y) > 0.07) {
+    else if (down && t - lastSpawn.t > 0.2 && Math.hypot((ux - lastSpawn.x) * aspect, uy - lastSpawn.y) > 0.07) {
       ripples.push({ x: ux, y: uy, t0: t }); lastSpawn = { x: ux, y: uy, t };
     }
     wasDown = down;

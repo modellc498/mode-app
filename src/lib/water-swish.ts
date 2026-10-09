@@ -158,7 +158,9 @@ export function driveWaterSwish(speed: number, x = 0.5) {
     level = target;
     // Short time constants: follows the finger, but never clicks.
     voice.gain.gain.setTargetAtTime(SWISH_MAX * target, now, target > 0 ? 0.045 : 0.06);
-    voice.tone.frequency.setTargetAtTime(420 + 2000 * s, now, 0.06);
+    // Build 29: the top of the sweep was 2.4 kHz - on a phone speaker (little below ~400 Hz) the opened noise band
+    // was all that was left of the water and read as a hiss. Darker sweep, body kept.
+    voice.tone.frequency.setTargetAtTime(380 + 1000 * s, now, 0.06);
     if (voice.pan) voice.pan.pan.setTargetAtTime(Math.max(-0.3, Math.min(0.3, (x - 0.5) * 0.6)), now, 0.08);
   } catch {
     /* audio is optional */
@@ -176,7 +178,7 @@ function playTail(ctx: AudioContext, from: number, toneHz: number, panValue: num
   src.buffer = tails;
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
-  tone.frequency.value = Math.max(700, toneHz);
+  tone.frequency.value = Math.max(500, Math.min(1400, toneHz));
   tone.Q.value = 0.5;
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0, now);

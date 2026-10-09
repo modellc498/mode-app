@@ -144,8 +144,9 @@ function ei(t: number, p = 2) {
 function sgParams(c: number, u: number): SingularityInput {
   const ce = eio(c);
   if (u < 0) {
-    const hold: [number, number, number] = [0.2 * Math.pow(ce, 1.3), 0.65, 0.1 * ce * ce];
-    return { Z: 1 + 0.04 * ce, rh: 0.06 * Math.pow(ce, 1.4), zb: 0, dark: 0.12 * ce, gal: hold, fg: [...hold], blk: 0 };
+    // Build 29 feedback: the galaxy stays calm while the finger holds - the hole forms, the pull is gentle; the dive waits for the trigger
+    const hold: [number, number, number] = [0.08 * Math.pow(ce, 1.3), 0.65, 0.04 * ce * ce];
+    return { Z: 1 + 0.012 * ce, rh: 0.06 * Math.pow(ce, 1.4), zb: 0, dark: 0.12 * ce, gal: hold, fg: [...hold], blk: 0 };
   }
   // dive: a strong radial zoom toward the hole; the frame's edges streak out past the camera while
   // everything near the hole is spaghettified into it
@@ -334,10 +335,8 @@ export function SplashScreen({
   const sweepRef = useRef<HTMLDivElement>(null);
   const ringPose = useRef([0, 1, 2].map((i) => ({ axis: AXIS0[i], tilt: TILT[i] })));
   const causticRef = useRef<HTMLDivElement>(null);
-  const innerRef = useRef<HTMLDivElement>(null);
   const scanRef = useRef<HTMLDivElement>(null);
   const letterRef = useRef<Array<HTMLSpanElement | null>>([null, null, null, null]);
-  const chargeRef = useRef<SVGCircleElement>(null);
   const hintRef = useRef<HTMLDivElement>(null);
   const irisRef = useRef<HTMLDivElement>(null);
   const modeWordRef = useRef<HTMLDivElement>(null);
@@ -386,7 +385,6 @@ export function SplashScreen({
     let handed = false;
     let charge = 0;
     let holding = false;
-    let holdStart = 0;
     let holdStartReal = 0;
     let lastCharge = 0;
     let pressUntil = 0;
@@ -630,11 +628,9 @@ export function SplashScreen({
       }
       if (where.zone === "sphere" && pointer.core) { // Pass 49: only the centre of the bubble pulls you in
         holding = true;
-        holdStart = sim;
         holdStartReal = performance.now();
         lastCharge = 0;
-        pressUntil = sim + 320;
-        spawnRipple(point.x, point.y);
+        pressUntil = sim + 320; // Build 29: no ring on the hold - SG3 is the only hold visual
         playWaterTouch(point.u, 0.8); // Pass 50: water touch + soft haptic
         if (!reduced && !triggered) { // Build 29: the SG3 sound starts with the hold (its first 0.6 s is the pull building)
           try { startEnterSound(0); holdSound = true; } catch { /* sound never throws */ }
@@ -727,7 +723,7 @@ export function SplashScreen({
         return;
       }
       if (pointer.moved < 16 && dt < 340 && !entered) {
-        spawnRipple(point.x, point.y);
+        if (pointer.zone !== "sphere") spawnRipple(point.x, point.y);
         safeVibrate(8);
       }
     };
@@ -801,8 +797,10 @@ export function SplashScreen({
       const aimX = clamp((pointer.u - 0.5) * 2, -1, 1);
       const aimY = clamp((pointer.v - 0.5) * 2, -1, 1);
       // Pass 35: tilt always on; no sensor / denied -> touch-pointer parallax fallback
-      const srcX = gyroSeen ? gyro.x : ptrV.active ? aimX * 0.6 : 0;
-      const srcY = gyroSeen ? gyro.y : ptrV.active ? aimY * 0.6 : 0;
+      // Build 29: the galaxy stays calm on touch - a finger never pans it (no pointer-parallax fallback).
+      const srcX = gyroSeen ? gyro.x : 0;
+      const srcY = gyroSeen ? gyro.y : 0;
+      void aimX; void aimY;
       tiltS.x += (clamp(srcX, -0.8, 0.8) - tiltS.x) * Math.min(1, dt / 220);
       tiltS.y += (clamp(srcY, -0.8, 0.8) - tiltS.y) * Math.min(1, dt / 220);
       px += (tiltS.x * 0.6 - px) * Math.min(1, dt / 80);
@@ -831,7 +829,7 @@ export function SplashScreen({
         intro: reduced ? 1 : intro,
         pointerU: pointer.u,
         pointerV: pointer.v,
-        pointerOn: pointer.down ? 1 : 0, // ripples only on real touch/press, never on hover
+        pointerOn: pointer.down && pointer.zone !== "sphere" ? 1 : 0, // ripples only on real touch/press, never on hover; Build 29: none on the bubble (the P1 dent is its feedback, the galaxy stays calm)
         parallaxX: px,
         parallaxY: py,
         trail,
@@ -850,7 +848,6 @@ export function SplashScreen({
         modeWordRef.current.style.scale = su > 0 ? String(1 + 0.45 * m) : "";
         modeWordRef.current.style.filter = su > 0.05 ? `blur(${(m * 3).toFixed(2)}px)` : "";
       }
-      if (chargeRef.current?.parentElement) (chargeRef.current.parentElement as unknown as HTMLElement).style.visibility = su > 0.08 || lensOn ? "hidden" : "";
       // SG3: once the enter fires, the arcs + MODE are drawn into the singularity (WebGL), so the DOM medallion hides
       if (medalRef.current) medalRef.current.style.visibility = (entered && portal > 0.2) || lensOn ? "hidden" : "";
       { // Pass 44 sized the medallion from the frame height only, so on tall phones (e.g. 430x932) the rings ran
@@ -960,13 +957,6 @@ export function SplashScreen({
         const c = !reduced && sim > 980 && sim < 1700 ? Math.sin(clamp((sim - 980) / 720, 0, 1) * Math.PI) : 0;
         causticRef.current.style.opacity = String(c);
       }
-      if (innerRef.current) {
-        const age = holding ? sim - holdStart : sim < pressUntil ? pressUntil - sim : 999;
-        const show = pointer.zone === "sphere" && (holding || sim < pressUntil);
-        innerRef.current.style.opacity = show ? "0.8" : "0";
-        innerRef.current.style.transform = `translate(-50%, -50%) scale(${show ? mix(0.2, 1.15, clamp((sim - (holding ? holdStart : pressUntil - 320)) / 320, 0, 1)) : 0.2})`;
-        void age;
-      }
       if (scanRef.current) {
         const scan = !reduced && sim >= 1580 && sim <= 2460;
         scanRef.current.style.opacity = scan ? "1" : "0";
@@ -989,12 +979,6 @@ export function SplashScreen({
         letter.dataset.heat = hot.toFixed(3);
       });
 
-      if (chargeRef.current) {
-        const length = 2 * Math.PI * 46;
-        chargeRef.current.style.strokeDasharray = `${length}`;
-        chargeRef.current.style.strokeDashoffset = `${length * (1 - charge)}`;
-        chargeRef.current.style.opacity = charge > 0.01 && !entered ? "1" : entered && portal < 0.25 ? "1" : "0";
-      }
 
       if (godRef.current) {
         const shockAge = shockStart >= 0 ? sim - shockStart : 9999;
@@ -1345,7 +1329,6 @@ export function SplashScreen({
             <div ref={causticRef} className="caustic" />
             <div ref={specRef} className="spec" />
             <div ref={sweepRef} className="sweep" />
-            <div ref={innerRef} className="inner-ripple" />
             <div ref={scanRef} className="scan" />
           </div>
           <i className="sphere-rim" aria-hidden />
@@ -1363,9 +1346,6 @@ export function SplashScreen({
             ))}
           </div>
         </div>
-        <svg className="charge" viewBox="0 0 100 100" aria-hidden>
-          <circle ref={chargeRef} cx="50" cy="50" r="46" />
-        </svg>
       </div>
       <div ref={irisRef} className="iris" aria-hidden />
       <p ref={hintRef} className="enter-hint">
