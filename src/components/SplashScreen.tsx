@@ -306,7 +306,8 @@ export function SplashScreen({
     const trail = new Float32Array(24);
     let rippleAmp = 0;
     let pointerOn = 0;
-    let dragSpeed = 0; // Pass 53: px/ms, drives the water swish while a finger drags
+    let dragSpeed = 0; // Pass 53: px/ms (wall clock), drives the water swish while a finger drags
+    const swish = { x: 0, y: 0, t: 0 };
     resetWaterSwish();
     let px = 0;
     let py = 0;
@@ -489,6 +490,10 @@ export function SplashScreen({
       pointer.moved = 0;
       pointer.spun = false;
       pointerOn = 1;
+      dragSpeed = 0;
+      swish.x = point.x;
+      swish.y = point.y;
+      swish.t = performance.now();
       rippleAmp = 1;
       pointer.core = where.zone === "sphere" && "core" in where && !!where.core;
       if (where.zone === "sphere" && pointer.core) { // Pass 49: only the centre of the bubble pulls you in
@@ -535,7 +540,15 @@ export function SplashScreen({
       rippleAmp = Math.max(rippleAmp, clamp(speed, 0, 1));
       updateHeats(point.x, point.y);
       if (!pointer.down || entered) return;
-      if (lensAt < 0 && !triggered) dragSpeed = dragSpeed * 0.4 + speed * 0.6; // Pass 53: swish follows the finger
+      if (lensAt < 0 && !triggered) {
+        // Pass 53: swish follows the finger. Wall-clock speed, so slow frames never skew it.
+        const tn = performance.now();
+        const inst = Math.hypot(point.x - swish.x, point.y - swish.y) / Math.max(4, tn - swish.t);
+        dragSpeed = dragSpeed * 0.5 + inst * 0.5;
+        swish.x = point.x;
+        swish.y = point.y;
+        swish.t = tn;
+      }
       pointer.moved = Math.max(pointer.moved, Math.hypot(point.x - pointer.startX, point.y - pointer.startY));
       if (pointer.moved > 16) holding = false;
       if (pointer.zone === "ring" && pointer.ring >= 0) {
@@ -618,9 +631,10 @@ export function SplashScreen({
       }
 
       if (pointer.down && !entered && !triggered && lensAt < 0) {
-        // Pass 53: no move events while the finger is still, so the speed decays to silence here.
-        dragSpeed *= Math.pow(0.8, dt / 16);
-        driveWaterSwish(dragSpeed, pointer.u);
+        // Pass 53: no move events while the finger is still, so the level decays to silence here
+        // (held for 50 ms between move events, then gone within ~150 ms).
+        const idle = performance.now() - swish.t;
+        driveWaterSwish(idle < 50 ? dragSpeed : dragSpeed * Math.exp(-(idle - 50) / 45), pointer.u);
       }
       for (let i = 2; i < 24; i += 3) trail[i] *= Math.pow(0.9, dt / 16);
       rippleAmp *= Math.pow(0.9, dt / 16);
