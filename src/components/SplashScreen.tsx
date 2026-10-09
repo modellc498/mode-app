@@ -625,7 +625,7 @@ export function SplashScreen({
         if (sp) {
           if (!poke.down) { poke.px.x = sp.nx; poke.py.x = sp.ny; poke.px.v = 0; poke.py.v = 0; }
           poke.tx = sp.nx; poke.ty = sp.ny; poke.down = true;
-          try { pokeTouch(point.u); } catch { /* sound never throws */ }
+          try { pokeTouch(point.u, pointer.core); } catch { /* sound never throws */ }
         }
       }
       if (where.zone === "sphere" && pointer.core) { // Pass 49: only the centre of the bubble pulls you in
