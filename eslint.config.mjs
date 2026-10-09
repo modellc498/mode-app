@@ -16,8 +16,17 @@ const eslintConfig = defineConfig([
       "@next/next/no-img-element": "off",
     },
   },
+  {
+    files: ["**/*.cjs", "mobile/plugins/**", "mobile/scripts/**", "server/**"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   globalIgnores([
     ".next/**",
+    ".next-export/**",
+    "mobile/web/**",
+    "server/genesis-proxy/dist/**",
+    "mobile/ios/**",
+    "mobile/android/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
