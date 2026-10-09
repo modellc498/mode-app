@@ -6522,9 +6522,8 @@ html.is-curling .corner-pill {
   text-transform: uppercase;
 }
 .house-empty { margin: 12px; color: rgba(246, 243, 238, 0.6); font-size: 13px; }
-.corner-tab {
-  transition: transform calc(0.22s * var(--motion, 1)) cubic-bezier(0.2, 0.85, 0.2, 1);
-}
+/* Build 31: no CSS transition on the dial icons. Their angle is driven every frame from the page-turn clock
+   (BottomNav), and a 0.22 s transform tween on top made them cut straight across the circle (diagnosis G1). */
 .corner-nav.is-open .corner-tab.is-on::after {
   content: none;
 }
@@ -6532,9 +6531,8 @@ html[data-accent]:not([data-accent="gold"]) .mode-type {
   color: var(--accent-gold);
   -webkit-text-fill-color: var(--accent-gold);
 }
-.mode-shell.is-curling[data-curl-from="create"] .create-stage {
-  visibility: hidden;
-}
+/* Build 31: the Create page is the turning leaf itself when you turn away from Create, so it is no longer
+   hidden during the turn (that hiding was the black first frame and the one-frame Create flash at the end). */
 /* Live page turn. Separate from the story viewer's decorative .page-curl,
    which is a gold flash and must not paint behind these sheets. */
 .mode-turn {
@@ -7728,4 +7726,53 @@ html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
   max-height: calc(100dvh - var(--safe-top) - 380px);
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* ---- Build 31 page turn: a stiff page hinged at the spine (src/lib/page-curl.ts) ---- */
+.mode-face.is-leaf,
+.create-stage.is-leaf {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  pointer-events: none;
+}
+.mode-face.is-underlay {
+  visibility: visible;
+  z-index: 0;
+  pointer-events: none;
+}
+.turn-cast,
+.turn-leaf-shade,
+.turn-leaf-back {
+  position: absolute;
+  pointer-events: none;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+.turn-cast {
+  z-index: 3;
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.22) 26px, rgba(0, 0, 0, 0) 78px);
+}
+.turn-cast.is-prev {
+  background: linear-gradient(270deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.22) 26px, rgba(0, 0, 0, 0) 78px);
+  background-position: right;
+}
+.turn-leaf-shade {
+  z-index: 5;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  /* darker toward the free edge as it turns from the light, and the gold of the page's back catching on its edge */
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.05) 55%, rgba(0, 0, 0, 0.3) 100%);
+  box-shadow: inset -3px 0 0 rgba(246, 220, 150, 0.95), inset -9px 0 10px -6px rgba(246, 220, 150, 0.5);
+}
+.turn-leaf-shade.is-prev {
+  background: linear-gradient(270deg, rgba(0, 0, 0, 0) 0%, rgba(0, 0, 0, 0.05) 55%, rgba(0, 0, 0, 0.3) 100%);
+  box-shadow: inset 3px 0 0 rgba(246, 220, 150, 0.95), inset 9px 0 10px -6px rgba(246, 220, 150, 0.5);
+}
+/* The approved opaque gold back of the page, seen only after it passes 90 degrees. */
+.turn-leaf-back {
+  z-index: 5;
+  border: 1px solid rgba(246, 220, 150, 0.85);
+  background:
+    linear-gradient(100deg, rgba(255, 240, 200, 0.28), rgba(255, 240, 200, 0) 38%),
+    linear-gradient(160deg, #6d5424 0%, #3a2b10 48%, #1c1408 100%);
 }
