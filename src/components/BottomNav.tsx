@@ -40,16 +40,11 @@ function homeSpin(index: number, from: number, count: number) {
   const d = (((want - from) % period) + period) % period;
   return from + (d > period / 2 ? d - period : d);
 }
-/** MOCK (dial-mock branch only): ?dial=A|B|C picks a design option for side-by-side review.
- *  Same hub, same rim radius, same gestures. Only the paint and the icon seats change. */
-type DialVariant = "" | "A" | "B" | "C";
-const VARIANT_LAYOUT: Record<DialVariant, { iconK: number; shift: number; window: [number, number] | null }> = {
-  "": { iconK: 0.64, shift: 0, window: null },
-  // Seats shifted 3° so the three on-screen seats sit symmetric in the visible quarter: 9°, 45°, 81°.
-  A: { iconK: 0.68, shift: -3, window: [-2, 92] },
-  B: { iconK: 0.84, shift: -3, window: [-2, 92] },
-  C: { iconK: 0.7, shift: -3, window: [-2, 92] },
-};
+/** Build 29 dial "Gold Bezel" (option B, picked by the user): icons ride in an engraved bezel band, seats shifted 3°
+ *  so the three on-screen seats sit symmetric in the visible quarter (9°, 45°, 81°). */
+const ICON_K = 0.84;
+const SEAT_SHIFT = -3;
+const SEAT_WINDOW: [number, number] = [-2, 92];
 /** 1 inside the on-screen window, fading to 0 within 14° outside it, so no half-clipped icon peeks. */
 function seatVis(deg: number, win: [number, number] | null) {
   if (!win) return 1;
@@ -178,10 +173,8 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   const pendingSign = useRef<1 | -1 | null>(null);
   const pendingLabel = useRef<string | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
-  const [variant, setVariant] = useState<DialVariant>("");
-  const vlay = VARIANT_LAYOUT[variant];
   const radius = dialRadius(viewport);
-  const iconR = Math.round(radius * vlay.iconK);
+  const iconR = Math.round(radius * ICON_K);
   const hub = radius;
   const layoutRef = useRef({ angles: ARC, hubX: hub, hubY: hub, iconR, shift: 0, win: null as [number, number] | null });
   setTabRef.current = setTab;
@@ -205,7 +198,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     );
   const currentId: TabId = createOpen ? "create" : tab;
   tabRef.current = currentId;
-  layoutRef.current = { angles, hubX: hub, hubY: hub, iconR, shift: vlay.shift, win: vlay.window };
+  layoutRef.current = { angles, hubX: hub, hubY: hub, iconR, shift: SEAT_SHIFT, win: SEAT_WINDOW };
   const arcStartDeg = Math.min(...angles);
   const paintOrbit = gesture.current ? orbitRef.current : orbit;
   const queueSeats = TABS.map((item, index) => ({
@@ -216,8 +209,6 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
 
   useEffect(() => {
     setMounted(true);
-    const v = (new URLSearchParams(window.location.search).get("dial") || "").toUpperCase();
-    if (v === "A" || v === "B" || v === "C") setVariant(v);
     const onResize = () => {
       setPillLeft((value) => clampPill(value));
       setViewport(window.innerWidth);
@@ -734,7 +725,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
         data-queue={queue}
         data-facing={facing}
         data-back-side={facing === "right" ? "left" : "right"}
-        data-dial={variant || undefined}
+        data-dial="B"
         style={{
           left: open ? stageLeft : pillLeft,
           ...(open
@@ -752,21 +743,15 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
       >
         {open && (
           <div className="dial-glass" aria-hidden>
-            {variant ? (
-              <DialFace variant={variant} trackK={vlay.iconK} homeDeg={HOME_SEAT + vlay.shift} activeLabel={TABS.find((t) => t.id === currentId)?.label ?? ""} />
-            ) : (
-              <svg className="dial-arc" viewBox="0 0 200 200">
-                <circle cx="100" cy="100" r="99.2" fill="none" stroke="rgba(230,197,106,0.92)" strokeWidth="0.7" />
-              </svg>
-            )}
+            <DialFace trackK={ICON_K} homeDeg={HOME_SEAT + SEAT_SHIFT} activeLabel={TABS.find((t) => t.id === currentId)?.label ?? ""} />
           </div>
         )}
         {open &&
           TABS.map((item, i) => {
             const arcStartDeg = Math.min(...angles);
-            const seatDeg = wrapDeg(angles[i] + paintOrbit, arcStartDeg, DETENT * angles.length) + vlay.shift;
+            const seatDeg = wrapDeg(angles[i] + paintOrbit, arcStartDeg, DETENT * angles.length) + SEAT_SHIFT;
             const p = arcPoint(seatDeg, iconR, hub, hub);
-            const vis = seatVis(seatDeg, vlay.window);
+            const vis = seatVis(seatDeg, SEAT_WINDOW);
             const active = item.id === currentId;
             return (
               <button
@@ -789,7 +774,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
                   }
                 }}
               >
-                <item.Icon strokeWidth={1.25} />
+                <item.Icon strokeWidth={active ? 1.25 : 1.5} />
                 <span>{item.label}</span>
                 {item.id === "inbox" && unread > 0 && <i className="corner-unread" />}
               </button>
@@ -816,9 +801,9 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
 }
 
 
-/** MOCK faces. viewBox 0..200 maps the full dial circle; (100,100) is the MODE hub. */
-function DialFace({ variant, trackK, homeDeg, activeLabel }: { variant: DialVariant; trackK: number; homeDeg: number; activeLabel: string }) {
-  const tr = 100 * trackK;
+/** Gold Bezel face. viewBox 0..200 maps the full dial circle; (100,100) is the MODE hub. */
+function DialFace({ trackK, homeDeg, activeLabel }: { trackK: number; homeDeg: number; activeLabel: string }) {
+  void trackK;
   const pt = (deg: number, r: number) => {
     const t = (deg * Math.PI) / 180;
     return [100 + Math.sin(t) * r, 100 - Math.cos(t) * r] as const;
@@ -836,95 +821,31 @@ function DialFace({ variant, trackK, homeDeg, activeLabel }: { variant: DialVari
       const [x1, y1] = pt(d, r1);
       return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} className={major ? "dial-tick is-major" : "dial-tick"} />;
     });
-  const stars = [
-    [62, 22, 0.5], [78, 40, 0.35], [118, 18, 0.4], [140, 30, 0.6], [30, 60, 0.4], [150, 70, 0.35], [126, 52, 0.3],
-    [44, 34, 0.3], [170, 52, 0.45], [96, 30, 0.3], [160, 92, 0.35], [20, 88, 0.3], [108, 66, 0.25], [70, 74, 0.3],
-    [176, 112, 0.4], [136, 86, 0.3], [56, 50, 0.25], [150, 44, 0.25], [88, 12, 0.35], [184, 80, 0.3],
-  ];
   const label = activeLabel.toUpperCase();
-  if (variant === "A") {
-    // Obsidian halo: fine bezel ticks, a gold track the icons ride on, the home seat lit on the track.
-    return (
-      <svg className="dial-face" viewBox="0 0 200 200">
-        <defs>
-          <radialGradient id="dA-glow" cx="100" cy="100" r="100" gradientUnits="userSpaceOnUse">
-            <stop offset="0.55" stopColor="rgba(230,197,106,0)" />
-            <stop offset="0.93" stopColor="rgba(230,197,106,0.10)" />
-            <stop offset="1" stopColor="rgba(230,197,106,0.22)" />
-          </radialGradient>
-        </defs>
-        <circle cx="100" cy="100" r="100" fill="url(#dA-glow)" />
-        <g>{ticks(3, 94.5, 97.5, 5, 92.5)}</g>
-        <circle cx="100" cy="100" r="99.3" className="dial-rim" />
-        <circle cx="100" cy="100" r="90" className="dial-hair" />
-        <circle cx="100" cy="100" r={tr} className="dial-track" />
-        <path d={arc(homeDeg - 24, homeDeg + 24, tr)} className="dial-track-lit" />
-        <circle cx="100" cy="100" r={tr - 13} className="dial-hair" />
-      </svg>
-    );
-  }
-  if (variant === "B") {
-    // Gold bezel: icons ride inside an engraved bezel band; a fixed pointer marks the selected window.
-    const [px, py] = pt(homeDeg, 100);
-    const [qx, qy] = pt(homeDeg, 91.5);
-    const lr = 56;
-    return (
-      <svg className="dial-face" viewBox="0 0 200 200">
-        <defs>
-          <radialGradient id="dB-band" cx="100" cy="100" r="100" gradientUnits="userSpaceOnUse">
-            <stop offset="0.7" stopColor="rgba(0,0,0,0)" />
-            <stop offset="0.71" stopColor="rgba(22,17,10,0.92)" />
-            <stop offset="0.97" stopColor="rgba(10,8,5,0.96)" />
-            <stop offset="1" stopColor="rgba(60,46,20,0.9)" />
-          </radialGradient>
-          <path id="dB-label" d={arc(homeDeg - 40, homeDeg + 40, lr)} />
-        </defs>
-        <circle cx="100" cy="100" r="100" fill="url(#dB-band)" />
-        <g>{ticks(6, 96, 98.6, 5, 94.5)}</g>
-        <circle cx="100" cy="100" r="99.3" className="dial-rim is-thick" />
-        <circle cx="100" cy="100" r="71" className="dial-rim" />
-        <circle cx="100" cy="100" r="68" className="dial-hair" />
-        <path d={arc(homeDeg - 16, homeDeg + 16, 71)} className="dial-track-lit" />
-        <path d={`M ${px} ${py} L ${qx} ${qy}`} className="dial-pointer" />
-        <text className="dial-caption">
-          <textPath href="#dB-label" startOffset="50%" textAnchor="middle">{label}</textPath>
-        </text>
-      </svg>
-    );
-  }
-  // C. Galaxy orbit: a faint nebula and stars inside, two orbits, the icons as planets on the outer one.
+  const [px, py] = pt(homeDeg, 100);
+  const [qx, qy] = pt(homeDeg, 91.5);
+  const lr = 56;
   return (
     <svg className="dial-face" viewBox="0 0 200 200">
       <defs>
-        <radialGradient id="dC-neb1" cx="128" cy="58" r="60" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="rgba(120,90,220,0.30)" />
-          <stop offset="1" stopColor="rgba(120,90,220,0)" />
+        <radialGradient id="dB-band" cx="100" cy="100" r="100" gradientUnits="userSpaceOnUse">
+          <stop offset="0.7" stopColor="rgba(0,0,0,0)" />
+          <stop offset="0.71" stopColor="rgba(22,17,10,0.92)" />
+          <stop offset="0.97" stopColor="rgba(10,8,5,0.96)" />
+          <stop offset="1" stopColor="rgba(60,46,20,0.9)" />
         </radialGradient>
-        <radialGradient id="dC-neb2" cx="150" cy="96" r="50" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="rgba(60,120,220,0.22)" />
-          <stop offset="1" stopColor="rgba(60,120,220,0)" />
-        </radialGradient>
-        <radialGradient id="dC-neb3" cx="70" cy="40" r="44" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stopColor="rgba(230,197,106,0.16)" />
-          <stop offset="1" stopColor="rgba(230,197,106,0)" />
-        </radialGradient>
-        <linearGradient id="dC-comet" gradientUnits="userSpaceOnUse" x1={pt(homeDeg - 34, tr)[0]} y1={pt(homeDeg - 34, tr)[1]} x2={pt(homeDeg, tr)[0]} y2={pt(homeDeg, tr)[1]}>
-          <stop offset="0" stopColor="rgba(246,220,150,0)" />
-          <stop offset="1" stopColor="rgba(246,220,150,0.95)" />
-        </linearGradient>
+        <path id="dB-label" d={arc(homeDeg - 40, homeDeg + 40, lr)} />
       </defs>
-      <circle cx="100" cy="100" r="100" fill="url(#dC-neb1)" />
-      <circle cx="100" cy="100" r="100" fill="url(#dC-neb2)" />
-      <circle cx="100" cy="100" r="100" fill="url(#dC-neb3)" />
-      <g className="dial-stars">
-        {stars.map(([x, y, r], i) => (
-          <circle key={i} cx={x} cy={y} r={r} />
-        ))}
-      </g>
-      <circle cx="100" cy="100" r="99.3" className="dial-rim" />
-      <circle cx="100" cy="100" r={tr} className="dial-track is-orbit" />
-      <circle cx="100" cy="100" r={tr - 24} className="dial-track is-inner" />
-      <path d={arc(homeDeg - 34, homeDeg, tr)} stroke="url(#dC-comet)" className="dial-comet" />
+      <circle cx="100" cy="100" r="100" fill="url(#dB-band)" />
+      <g>{ticks(6, 96, 98.6, 5, 94.5)}</g>
+      <circle cx="100" cy="100" r="99.3" className="dial-rim is-thick" />
+      <circle cx="100" cy="100" r="71" className="dial-rim" />
+      <circle cx="100" cy="100" r="68" className="dial-hair" />
+      <path d={arc(homeDeg - 16, homeDeg + 16, 71)} className="dial-track-lit" />
+      <path d={`M ${px} ${py} L ${qx} ${qy}`} className="dial-pointer" />
+      <text className="dial-caption">
+        <textPath href="#dB-label" startOffset="50%" textAnchor="middle">{label}</textPath>
+      </text>
     </svg>
   );
 }
