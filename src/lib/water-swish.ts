@@ -92,9 +92,9 @@ export function driveWaterSwish(speed: number, x = 0.5) {
       warmWaterSwish();
       return;
     }
-    // speed -> 0..1 (a slow drag is ~0.15 px/ms, a quick sweep 1.5+)
-    const s = Math.max(0, Math.min(1, (speed - 0.03) / 1.4));
-    const target = s <= 0 ? 0 : Math.pow(s, 0.75);
+    // speed -> 0..1 (a slow drag is ~0.1-0.2 px/ms, a quick sweep ~1 px/ms and up)
+    const s = Math.max(0, Math.min(1, (speed - 0.02) / 0.9));
+    const target = s <= 0 ? 0 : Math.pow(s, 0.6);
     if (!voice) {
       if (target <= 0) return;
       if (ctx.state === "suspended") void ctx.resume().catch(() => undefined);
