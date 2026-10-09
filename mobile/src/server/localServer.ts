@@ -5,7 +5,7 @@
  * textures and fetch() are same-origin, and localStorage/IndexedDB persist
  * because the port is fixed.
  */
-import { Directory, File, Paths } from "expo-file-system";
+import { Directory, File, FileMode, Paths } from "expo-file-system";
 import TcpSocket from "react-native-tcp-socket";
 
 import { HttpConnection, type FileSource } from "./http";
@@ -55,12 +55,22 @@ function makeSource(root: Directory): FileSource {
         cache.set(rel, whole);
       }
       if (whole) return whole.subarray(start, start + length);
-      const handle = hit.file.open();
+      // Build 22 crash: open() with no mode is read-WRITE (FileHandle(forUpdating:)), which throws on
+      // the read-only app bundle. splash-hum.wav (5.8 MB) was the first file over CACHE_MAX_FILE, so
+      // the throw escaped the socket handler as an unhandled JS exception and iOS killed the app.
       try {
-        handle.offset = start;
-        return handle.readBytes(length);
-      } finally {
-        handle.close();
+        const handle = hit.file.open(FileMode.ReadOnly);
+        try {
+          handle.offset = start;
+          return handle.readBytes(length);
+        } finally {
+          handle.close();
+        }
+      } catch {
+        // Last resort: read the whole file once (still bounded by what the bundle ships).
+        whole = hit.file.bytesSync();
+        cache.set(rel, whole);
+        return whole.subarray(start, start + length);
       }
     },
   };
@@ -145,7 +155,18 @@ export class LocalWebServer {
             }
           },
         );
-        socket.on("data", (data) => conn.push(data as Uint8Array | string));
+        socket.on("data", (data) => {
+          // Never let a bad request or file read take the whole app down: drop this connection instead.
+          try {
+            conn.push(data as Uint8Array | string);
+          } catch {
+            try {
+              socket.destroy();
+            } catch {
+              // already gone
+            }
+          }
+        });
         socket.on("error", () => undefined);
       });
       let settled = false;
