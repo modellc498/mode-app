@@ -9,9 +9,8 @@ workflows:
       node: 20
       xcode: latest
       cocoapods: default
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: mode.app
+      groups:
+        - mode_signing   # provides CERTIFICATE_PRIVATE_KEY
       vars:
         APP_STORE_APPLE_ID: 6811677442
         BUNDLE_ID: mode.app
@@ -27,8 +26,9 @@ workflows:
         script: cd mobile/ios && pod install --repo-update
       - name: Signing profiles
         script: |
+          set -e
           keychain initialize
-          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create --certificate-key=@env:CERTIFICATE_PRIVATE_KEY
           keychain add-certificates
           xcode-project use-profiles --project mobile/ios/*.xcodeproj
       - name: Build number above last TestFlight build
