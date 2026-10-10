@@ -15,20 +15,12 @@
  * starts at the drag's recent level, through the same lowpass and pan,
  * so the water keeps moving and rings out for 1-2 s. When the enter starts, haltWaterSwish() still stops
  * quickly with no tail.
- *
- * water34: the off-bubble water movement now matches the WT-C tap: two seamless 4.0 s loops of soft WT-C-style
- * droplets/bubbles plus a slow water swirl in the WT-C cave (scripts/water34/move.py), "soft" (sparse, 7 drops/s)
- * and "dense" (26 drops/s, more swirl), equal-power crossfaded by finger speed; release tails are WT-C-style
- * cave ring-outs. 180 Hz HPF / 3.2 kHz LPF in the files, no hiss. Offline chain sim (hum + bus + 300 Hz phone
- * HPF): normal drag -14.5 phone LUFS move-only / -14.3 mix, GR 0 dB; fast -13.4, GR 0.8 dB; slow -19.8.
- * It starts only after the finger has moved MOVE_GATE_PX (SplashScreen), so a tap never fires it.
  */
 import { loadControls } from "@/lib/controls";
 import { duckAmbienceTo, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
-const SOFT_URL = "/splash-move-soft.wav";
-const DENSE_URL = "/splash-move-dense.wav";
-const TAILS_URL = "/splash-move-tails.wav";
+const SWISH_URL = "/splash-swish.wav";
+const TAILS_URL = "/splash-swish-tails.wav";
 const TAIL_SEG = 2.4;
 const TAIL_COUNT = 4;
 /** Tail level relative to the drag level at release (the tail files start at the loop's full-speed level). */
@@ -41,7 +33,7 @@ const LOOP_RELEASE_TAU = 0.08;
  * Gain at full drag speed. Build 27: full level (was 0.3). The file is -16 LUFS / -1.3 dBTP (gain only);
  * a slow drag is still quieter and darker because speed drives the level and the lowpass.
  */
-const SWISH_MAX = 1.06; // water34 (tuned by scripts/water34/move.py)
+const SWISH_MAX = 0.85;
 /**
  * Swish32 ("rubbing in the water is way too low"). Offline render of the real chain (scripts/splash-swish-sim.py,
  * hum + swish -> splash bus, phone sim = 300 Hz HPF): a normal circling drag (0.2-0.5 px/ms) was -22.4 LUFS
@@ -61,15 +53,14 @@ const SPEED_THRESHOLD = 0.005; // px/ms (was 0.02)
 const SPEED_SPAN = 0.4; // px/ms to full level (was 0.9)
 const SPEED_CURVE = 0.4; // (was 0.6) - slow drags come up sooner
 const ATTACK_TAU = 0.015; // s (was 0.045)
-const SWEEP_LO = 1400; // Hz lowpass at the slowest drag (was 380)
-const SWEEP_SPAN = 1400; // -> 2.8 kHz (water34) at full speed (was +1000 -> 1.38 kHz)
+const SWEEP_LO = 1800; // Hz lowpass at the slowest drag (was 380)
+const SWEEP_SPAN = 1400; // -> 3.2 kHz at full speed (was +1000 -> 1.38 kHz)
 /** Hum level while dragging (-4 dB), so the water sits on top instead of fighting the bed. */
-const DRAG_DUCK = 0.71; // water34: -3 dB
+const DRAG_DUCK = 0.63;
 /** Quick stop when the enter starts (no tail). */
 const RELEASE_S = 0.15;
 
 let buffer: AudioBuffer | null = null;
-let denseBuf: AudioBuffer | null = null;
 let loading: Promise<void> | null = null;
 let tails: AudioBuffer | null = null;
 let tailsLoading: Promise<void> | null = null;
@@ -77,7 +68,7 @@ let lastTail = -1;
 /** Recent drag level (peak hold with a 0.3 s decay), so a release right after a fast stroke still rings. */
 let recentPeak = 0;
 let recentAt = 0;
-let voice: { src: AudioBufferSourceNode; dense: AudioBufferSourceNode; softG: GainNode; denseG: GainNode; tone: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode | null } | null = null;
+let voice: { src: AudioBufferSourceNode; tone: BiquadFilterNode; gain: GainNode; pan: StereoPannerNode | null } | null = null;
 let level = 0;
 let lastDrive = 0;
 let halted = false;
@@ -117,10 +108,17 @@ export function warmWaterSwish() {
       });
   }
   if (buffer || loading) return;
-  loading = Promise.all([decode(ctx, SOFT_URL), decode(ctx, DENSE_URL)])
-    .then(([soft, dense]) => {
-      buffer = soft;
-      denseBuf = dense;
+  loading = fetch(SWISH_URL)
+    .then((res) => res.arrayBuffer())
+    .then(
+      (data) =>
+        new Promise<AudioBuffer>((resolve, reject) => {
+          const p = ctx.decodeAudioData(data, resolve, reject) as Promise<AudioBuffer> | undefined;
+          p?.then(resolve, reject);
+        }),
+    )
+    .then((decoded) => {
+      buffer = decoded;
     })
     .catch(() => {
       loading = null;
@@ -128,27 +126,17 @@ export function warmWaterSwish() {
 }
 
 function startVoice(ctx: AudioContext, x: number) {
-  if (!buffer || !denseBuf) return null;
+  if (!buffer) return null;
   const src = ctx.createBufferSource();
   src.buffer = buffer;
   src.loop = true;
-  const dense = ctx.createBufferSource();
-  dense.buffer = denseBuf;
-  dense.loop = true;
-  const softG = ctx.createGain();
-  const denseG = ctx.createGain();
-  softG.gain.value = 1;
-  denseG.gain.value = 0;
   const tone = ctx.createBiquadFilter();
   tone.type = "lowpass";
   tone.frequency.value = SWEEP_LO;
   tone.Q.value = 0.6;
   const gain = ctx.createGain();
   gain.gain.value = 0;
-  src.connect(softG);
-  dense.connect(denseG);
-  softG.connect(tone);
-  denseG.connect(tone);
+  src.connect(tone);
   tone.connect(gain);
   let pan: StereoPannerNode | null = null;
   if (typeof ctx.createStereoPanner === "function") {
@@ -160,8 +148,7 @@ function startVoice(ctx: AudioContext, x: number) {
     gain.connect(splashOutput(ctx));
   }
   src.start(ctx.currentTime, Math.random() * buffer.duration);
-  dense.start(ctx.currentTime, Math.random() * denseBuf.duration);
-  return { src, dense, softG, denseG, tone, gain, pan };
+  return { src, tone, gain, pan };
 }
 
 /**
@@ -199,9 +186,6 @@ export function driveWaterSwish(speed: number, x = 0.5) {
     // Swish32: the sweep opens 1.8 -> 3.2 kHz again. Build 29 darkened it because the old file had nothing up there
     // but noise (read as hiss); the presence files now carry the slosh's own harmonics there and stop at 4.5 kHz.
     voice.tone.frequency.setTargetAtTime(SWEEP_LO + SWEEP_SPAN * s, now, 0.06);
-    // water34: soft -> dense droplet texture with speed (equal power)
-    voice.softG.gain.setTargetAtTime(Math.cos((s * Math.PI) / 2), now, 0.06);
-    voice.denseG.gain.setTargetAtTime(Math.sin((s * Math.PI) / 2), now, 0.06);
     if (voice.pan) voice.pan.pan.setTargetAtTime(Math.max(-0.3, Math.min(0.3, (x - 0.5) * 0.6)), now, 0.08);
   } catch {
     /* audio is optional */
@@ -268,7 +252,6 @@ function stopVoice(withTail: boolean) {
     }
     recentPeak = 0;
     v.src.stop(stopAt);
-    v.dense.stop(stopAt);
     v.src.onended = () => {
       try {
         (v.pan ?? v.gain).disconnect();

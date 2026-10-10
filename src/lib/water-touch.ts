@@ -1,9 +1,7 @@
 /**
  * Pass 50: water touch for the splash's cosmic water.
  *
- * Sound (water34): /splash-water-wtc.wav is a sprite of 4 "WT-C" deep cosmic droplets (Alexander's pick), 1.6 s each
- * (scripts/water34/move.py; variant 0 is WT-C exactly). Phone-sim -13.8 LUFS (400 ms) through the bus with the ambience,
- * limiter GR <= 1.4 dB (WT5 hit ~4 dB, which was the grit). Replaces WT5, the WD4 poke
+ * Sound (build 31): /splash-water-wt5.wav is a sprite of 4 synthesized drops, 1.6 s each: "WT5", the WD4 poke
  * family retuned for a phone speaker (enter-concepts/audio/water/wt5/wt5.py). A round deep "bloop" at 255-325 Hz
  * gliding up ~1.38x, soft 2nd/3rd partials and a dark contact up to ~3 kHz, a short cave tail; -1.5 dBTP, gain
  * only, 48 kHz/24-bit TPDF. Replaces W3 "abyss" (95% of its energy under 300 Hz, peak at 47-60 Hz: on a phone it
@@ -19,7 +17,7 @@
 import { loadControls } from "@/lib/controls";
 import { duckAmbience, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
-const SPRITE = "/splash-water-wtc.wav";
+const SPRITE = "/splash-water-wt5.wav";
 const SEGMENT = 1.6;
 const COUNT = 4;
 const MIN_GAP = 0.045;
