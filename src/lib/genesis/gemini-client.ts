@@ -36,7 +36,6 @@ function firebaseAI(): AI | null {
 }
 
 export function geminiAvailable(): boolean {
-  // eslint-disable-next-line @typescript-eslint/no-use-before-define
   return generateImpl !== firebaseGenerate || firebaseAI() != null;
 }
 
