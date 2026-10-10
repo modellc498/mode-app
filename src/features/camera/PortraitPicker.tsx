@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { ModeCamera } from "@/features/create/StoryCamera";
 import { compressImage } from "@/lib/utils";
+import { AvatarCropper } from "@/features/camera/AvatarCropper";
 
 /**
  * Profile portrait: the avatar circle with "Take portrait" (the shared MODE camera, selfie lens,
@@ -24,6 +25,7 @@ export function PortraitPicker({
   onError?: () => void;
 }) {
   const [cam, setCam] = useState(false);
+  const [crop, setCrop] = useState<string | null>(null);
   const libRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -52,19 +54,29 @@ export function PortraitPicker({
           e.target.value = "";
           if (!file) return;
           try {
-            onPhoto(await compressImage(file));
+            setCrop(await compressImage(file, 2048, 0.92));
           } catch {
             onError?.();
           }
         }}
       />
+      {crop && (
+        <AvatarCropper
+          src={crop}
+          onCancel={() => setCrop(null)}
+          onSave={(url) => {
+            setCrop(null);
+            onPhoto(url);
+          }}
+        />
+      )}
       {cam && (
         <ModeCamera
           context="avatar"
           onClose={() => setCam(false)}
           onCapture={(shot) => {
             setCam(false);
-            if (shot.type === "image") onPhoto(shot.dataUrl);
+            if (shot.type === "image") setCrop(shot.dataUrl);
           }}
         />
       )}
