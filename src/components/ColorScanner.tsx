@@ -8,7 +8,7 @@ import { resolveMediaUrl } from "@/lib/media-store";
 import { cn } from "@/lib/utils";
 
 /**
- * Fashion Sense Scan overlay. Genesis reads the photo's colours on-device
+ * Fashion Sense Scan overlay. Gemini reads the photo's colours (on-device read shows first and is the offline fallback)
  * (Lab k-means, backdrop ignored) and pins each one where it sits. The seed
  * palette is only a placeholder and never overwrites a real reading.
  */
@@ -38,15 +38,13 @@ export function ColorScanner({
     }, 1100);
     void (async () => {
       const src = await resolveMediaUrl(imageUrl).catch(() => imageUrl);
-      const found = await scanImageColors(src, 5);
+      // On-device read first so the sweep lands fast; Gemini's read replaces it.
+      const found = await scanImageColors(src, 5).catch(() => []);
       if (!live) return;
       if (found.length >= 3) {
         real.current = true;
         setColors(found);
-        return;
       }
-      // Could not read the pixels here: ask the on-device route (same engine),
-      // and only accept its answer if nothing real has landed meanwhile.
       const json = await apiFetch("/api/gemini/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -54,7 +52,13 @@ export function ColorScanner({
       })
         .then((r) => r.json())
         .catch(() => null);
-      if (!live || real.current || !json) return;
+      if (!live || !json) return;
+      if (json.provider === "gemini" && Array.isArray(json.hexes) && json.hexes.length >= 3) {
+        real.current = true;
+        setColors(fallbackColors(json.hexes as string[]));
+        return;
+      }
+      if (real.current) return;
       if (Array.isArray(json.colors) && json.colors.length >= 3) {
         real.current = true;
         setColors(json.colors as ScanColor[]);

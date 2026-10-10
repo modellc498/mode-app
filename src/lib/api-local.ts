@@ -1,10 +1,9 @@
 /**
- * On-device answers for every Fashion Sense `/api/*` route — Genesis.
- *
- * The iOS app ships a static export with no server, and Genesis is approved
- * as on-device only, so these run in the page on every build: photos are
- * decoded with a canvas here and never posted anywhere. `localApi` must not
- * call `fetch` (scripts/test-genesis.mjs asserts this).
+ * Fashion Sense `/api/*` routes (Scan, Digitize, Aura, Alchemy, outfit
+ * matching, lens). They are answered by Google Gemini through Firebase AI
+ * Logic (src/lib/genesis/fashion-gemini.ts); photos are sent to Gemini.
+ * `localApi` is the on-device fallback used when the phone is offline or
+ * Gemini fails. It must not call `fetch` (scripts/test-genesis.mjs asserts this).
  */
 import { fallbackPalette, scanImageColors } from "@/lib/color-scan";
 import {
@@ -16,8 +15,9 @@ import {
   withLookColor,
 } from "@/lib/fashion-engine";
 import { genesisDigitize } from "@/lib/genesis/digitize";
-import { assertTextOnlyBody, genesisApiBase } from "@/lib/genesis/network";
-import { GENESIS_NAME, GENESIS_ON_DEVICE, GENESIS_PROVIDER, isGenesisNetworkRoute, isGenesisRoute } from "@/lib/genesis/persona";
+import { geminiFashion } from "@/lib/genesis/fashion-gemini";
+import { geminiAvailable } from "@/lib/genesis/gemini-client";
+import { GENESIS_NAME, GENESIS_PROVIDER, isGenesisRoute } from "@/lib/genesis/persona";
 import { STATIC_BUILD } from "@/lib/genesis/privacy";
 import { shopSearchUrl } from "@/lib/genesis/shop";
 import type { ClimateEstimate, ClosetItem, Post, SonicVibeId } from "@/lib/types";
@@ -105,35 +105,43 @@ export async function localApi(path: string, body: Body): Promise<Out> {
   }
 }
 
-/** True when this path must be answered in the page (never over the network). */
+/** True when this path is answered by the app itself (Gemini, or the on-device fallback), not a server route. */
 export function answersOnDevice(path: string): boolean {
-  if (isGenesisNetworkRoute(path)) return false;
-  return STATIC_BUILD || (GENESIS_ON_DEVICE && isGenesisRoute(path));
+  return STATIC_BUILD || isGenesisRoute(path);
+}
+
+function offline(): boolean {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
 /**
- * `fetch` for `/api/*`. Fashion Sense routes are always answered on-device; in
- * the bundled app build everything is, except the opt-in Genesis conversation
- * (`/api/genesis/chat`, `/api/genesis/token`), which goes to the hosted proxy
- * as text after assertTextOnlyBody. Only those and non-AI web routes hit the network.
+ * Fashion Sense answer: Gemini first; on-device fallback (flagged
+ * `fallback: true`) when offline, not configured, or Gemini fails.
+ */
+export async function fashionSense(path: string, body: Body): Promise<Out> {
+  const route = path.split("?")[0].replace(/\/+$/, "");
+  if (isGenesisRoute(route) && !offline() && geminiAvailable()) {
+    try {
+      return { status: 200, json: await geminiFashion(route, body) };
+    } catch (err) {
+      const out = await localApi(route, body);
+      return out.status === 200 && out.json && typeof out.json === "object"
+        ? { status: 200, json: { ...(out.json as object), fallback: true, geminiError: err instanceof Error ? err.message : "failed" } }
+        : out;
+    }
+  }
+  const out = await localApi(route, body);
+  return out.status === 200 && out.json && typeof out.json === "object" && isGenesisRoute(route)
+    ? { status: 200, json: { ...(out.json as object), fallback: true } }
+    : out;
+}
+
+/**
+ * `fetch` for `/api/*`. Fashion Sense routes go to Gemini (Firebase AI Logic)
+ * with the on-device fallback; in the bundled app build every route is
+ * answered here (there is no server).
  */
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  if (isGenesisNetworkRoute(path)) {
-    // The Genesis conversation (opt-in): text only, to the hosted proxy. Never photos.
-    if (init.body != null && typeof init.body !== "string") throw new Error("Genesis requests must be JSON text");
-    let parsed: unknown = {};
-    try {
-      parsed = init.body ? JSON.parse(init.body as string) : {};
-    } catch {
-      throw new Error("Genesis requests must be JSON text");
-    }
-    assertTextOnlyBody(parsed, path);
-    return fetch(genesisApiBase() + path, {
-      ...init,
-      method: init.method || "POST",
-      headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string> | undefined) },
-    });
-  }
   if (!answersOnDevice(path)) return fetch(path, init);
   let body: Body = {};
   try {
@@ -141,7 +149,7 @@ export async function apiFetch(path: string, init: RequestInit = {}): Promise<Re
   } catch {
     body = {};
   }
-  const out = await localApi(path, body);
+  const out = await fashionSense(path, body);
   return new Response(JSON.stringify(out.json), {
     status: out.status,
     headers: { "Content-Type": "application/json" },
