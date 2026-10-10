@@ -44,7 +44,7 @@
   width: min(calc(100% - 28px), 46vh, 560px);
   transition: width 0.45s ease;
 }
-.genesis-chat.is-chatting .genesis-stage { width: min(48vw, 26vh, 260px); border-radius: 22px; }
+.genesis-chat.is-chatting .genesis-stage { width: min(48vw, 26vh, 260px); }
 .genesis-chat .genesis-stage { isolation: isolate; }
 .genesis-status {
   position: absolute;

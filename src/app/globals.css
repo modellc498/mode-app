@@ -7416,7 +7416,11 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #05040c;
+  /* No box: the plate's edges and galaxy dissolve into the app background. */
+  background: transparent;
+  opacity: 0.94;
+  -webkit-mask-image: radial-gradient(ellipse 50% 50% at 50% 47%, #000 52%, rgba(0, 0, 0, 0.6) 72%, transparent 100%);
+  mask-image: radial-gradient(ellipse 50% 50% at 50% 47%, #000 52%, rgba(0, 0, 0, 0.6) 72%, transparent 100%);
   perspective: 900px;
   touch-action: pan-y;
 }
@@ -7442,7 +7446,7 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   pointer-events: none;
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 48%, transparent 46%, rgba(0, 0, 0, 0.58) 100%);
+  background: none;
 }
 
 .genesis-face-veil::after {
@@ -7459,9 +7463,8 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   width: 72px;
   height: 72px;
   border-radius: 50%;
-  box-shadow:
-    0 0 0 1px rgba(230, 197, 106, 0.55),
-    0 0 18px rgba(110, 70, 200, calc(var(--glow) * 0.7));
+  -webkit-mask-image: radial-gradient(circle at 50% 46%, #000 40%, rgba(0, 0, 0, 0.55) 60%, transparent 72%);
+  mask-image: radial-gradient(circle at 50% 46%, #000 40%, rgba(0, 0, 0, 0.55) 60%, transparent 72%);
 }
 
 .genesis-face.is-badge canvas {
@@ -7533,10 +7536,19 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   margin: 22px auto 0;
   width: min(calc(100% - 28px), 92vw, 720px);
   aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 18px;
-  border: 1px solid rgba(230, 197, 106, 0.28);
-  background: #000;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+}
+/* Soft glow behind her (outside the face's mask), no card or edge. */
+.genesis-stage::before {
+  content: "";
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 46%, rgba(96, 70, 200, 0.22), rgba(40, 170, 170, 0.08) 45%, transparent 70%);
+  filter: blur(18px);
+  pointer-events: none;
 }
 .genesis-stage > .genesis-face { position: absolute; inset: 0; width: 100%; height: 100%; }
 .genesis-hint { margin: 12px 0 0; font-size: 11px; letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.5); }
