@@ -37,23 +37,28 @@ const THROUGH: Record<GenesisFaceState, number> = {
 };
 
 /**
- * Landmarks of the locked singularity plate (1280x720), normalised to the plate.
- * Measured by hand from the locked JPEG - the old luminance auto-detect latched onto
- * the pink nebula and placed the visage ~2x too wide and off-centre.
+ * Landmarks of the Genesis plate (purple/teal liquid-metal head, gold circuitry,
+ * Oct 9 2026; 1024x572 source), normalised to the plate. Measured by hand.
  */
 const PLATE = {
-  cx: 0.503,
-  cy: 0.449,
-  rx: 0.128,
-  ry: 0.33,
-  eyeY: 0.424,
-  eyeL: 0.436,
-  eyeR: 0.566,
-  noseY: 0.545,
-  mouthY: 0.64,
-  sparkX: 0.51,
-  sparkY: 0.354,
+  cx: 0.5,
+  cy: 0.446,
+  rx: 0.168,
+  ry: 0.41,
+  eyeY: 0.434,
+  eyeL: 0.418,
+  eyeR: 0.581,
+  noseY: 0.603,
+  mouthY: 0.708,
+  sparkX: 0.5,
+  sparkY: 0.215,
 } as const;
+/**
+ * The plate source is 1024x572, shipped Lanczos-upscaled 2x (2048x1144) with a light
+ * unsharp mask. The view canvas never exceeds this many pixels per shipped-plate pixel
+ * (3x the original): beyond that is only blur, so CSS scales the last bit.
+ */
+const MAX_UPSCALE = 1.5;
 
 /** Face height as a share of the frame height (stage/viewfinder vs round badge). */
 const FILL = { stage: 0.66, badge: 0.86 } as const;
@@ -149,7 +154,7 @@ function paintFrame(frame: PaintState) {
   const dst = out.data;
   const speed = PROFILES[state].speed;
   const flow = t * speed;
-  const disp = amp * L.frx * 0.028;
+  const disp = amp * L.frx * 0.02; // gold circuitry smears past ~0.02
   const strength = THROUGH[state];
   const streakPow = state === "thinking" ? 0.8 : 1.15;
   const veinGain = (0.3 + glow) * 18 * (state === "thinking" ? 1.25 : 1);
@@ -227,8 +232,8 @@ function paintFrame(frame: PaintState) {
         }
       }
 
-      // Molten veins in the glass warm up with Genesis' glow.
-      if (rr > gg && rr > 90) {
+      // Gold circuitry warms up with Genesis' glow (warm pixels only: purple metal stays purple).
+      if (rr > gg && gg > bb && rr > 90) {
         const vein = ((rr - gg) / 255) * veinGain;
         rr += vein;
         gg += vein * 0.35;
@@ -302,6 +307,12 @@ function resolveBuffers(cssW: number, cssH: number, cropW: number, cropH: number
   const viewLong = Math.max(viewW, viewH);
   if (viewLong > maxEdge) {
     const fit = maxEdge / viewLong;
+    viewW = Math.max(2, Math.round(viewW * fit));
+    viewH = Math.max(2, Math.round(viewH * fit));
+  }
+  const upscale = Math.max(viewW / cropW, viewH / cropH);
+  if (upscale > MAX_UPSCALE) {
+    const fit = MAX_UPSCALE / upscale;
     viewW = Math.max(2, Math.round(viewW * fit));
     viewH = Math.max(2, Math.round(viewH * fit));
   }
