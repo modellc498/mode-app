@@ -1,4 +1,4 @@
-const MODEL = "gemini-2.5-flash-preview-09-2025";
+const MODEL = "gemini-3.5-flash";
 
 export function geminiConfigured(): boolean {
   return Boolean(process.env.GEMINI_API_KEY?.trim());

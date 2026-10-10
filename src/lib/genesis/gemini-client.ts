@@ -17,9 +17,9 @@ import {
 } from "firebase/ai";
 import { getFirebase } from "@/lib/firebase";
 
-export const GEMINI_MODEL = (process.env.NEXT_PUBLIC_GEMINI_MODEL || "").trim() || "gemini-2.5-flash";
+export const GEMINI_MODEL = (process.env.NEXT_PUBLIC_GEMINI_MODEL || "").trim() || "gemini-3.5-flash";
 export const GEMINI_LIVE_MODEL =
-  (process.env.NEXT_PUBLIC_GEMINI_LIVE_MODEL || "").trim() || "gemini-live-2.5-flash-preview";
+  (process.env.NEXT_PUBLIC_GEMINI_LIVE_MODEL || "").trim() || "gemini-2.5-flash-native-audio-preview-09-2025";
 /** Gemini Live prebuilt voice for Genesis. */
 export const GEMINI_VOICE = (process.env.NEXT_PUBLIC_GEMINI_VOICE || "").trim() || "Aoede";
 
