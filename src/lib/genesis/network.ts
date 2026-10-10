@@ -6,15 +6,6 @@
 import { colorName } from "@/lib/genesis/palette";
 import type { ClosetItem } from "@/lib/types";
 
-/**
- * Where /api/genesis/* lives. The bundled iOS build has no server, so it calls
- * the hosted MODE site; the web build uses its own origin.
- */
-export function genesisApiBase(): string {
-  const env = (process.env.NEXT_PUBLIC_GENESIS_API_BASE || "").trim().replace(/\/+$/, "");
-  if (env) return env;
-  return process.env.NEXT_PUBLIC_MODE_STATIC === "1" ? "https://mode-matching-outfit.netlify.app" : "";
-}
 
 export class PhotoPayloadError extends Error {
   constructor(where: string) {
