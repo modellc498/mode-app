@@ -1,0 +1,52 @@
+workflows:
+  mode-ios-testflight:
+    name: MODE iOS → TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: MODE ASC Key   # name of the API key added in Codemagic Team > Integrations
+    environment:
+      node: 20
+      xcode: latest
+      cocoapods: default
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: mode.app
+      vars:
+        APP_STORE_APPLE_ID: 6811677442
+        BUNDLE_ID: mode.app
+        EXPO_PUBLIC_MODE_SOURCE: bundle
+    triggering:
+      events: []          # manual start only
+    scripts:
+      - name: Install JS deps (mobile)
+        script: cd mobile && npm ci
+      - name: Expo prebuild (iOS)
+        script: cd mobile && npx expo prebuild -p ios --clean --no-install
+      - name: Pod install
+        script: cd mobile/ios && pod install --repo-update
+      - name: Signing profiles
+        script: |
+          keychain initialize
+          app-store-connect fetch-signing-files "$BUNDLE_ID" --type IOS_APP_STORE --create
+          keychain add-certificates
+          xcode-project use-profiles --project mobile/ios/*.xcodeproj
+      - name: Build number above last TestFlight build
+        script: |
+          LATEST=$(app-store-connect get-latest-testflight-build-number "$APP_STORE_APPLE_ID" || echo 34)
+          [ "$LATEST" -lt 34 ] && LATEST=34
+          NEXT=$((LATEST + 1))
+          echo "Build number: $NEXT"
+          cd mobile/ios && agvtool new-version -all "$NEXT"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $NEXT" */Info.plist
+      - name: Build IPA
+        script: |
+          cd mobile/ios
+          xcode-project build-ipa --workspace "$(ls -d *.xcworkspace | head -1)" --scheme "$(basename *.xcworkspace .xcworkspace)"
+    artifacts:
+      - mobile/ios/build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: true
