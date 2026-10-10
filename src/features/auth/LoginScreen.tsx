@@ -17,6 +17,8 @@ export function LoginScreen() {
   const [name, setName] = useState("");
   const [gate, setGate] = useState<Gate>("enter");
   const [busy, setBusy] = useState(false);
+  // Sign in with Apple needs Apple keys + the native entitlement; hidden in the iOS shell until then.
+  const showApple = auth.mode !== "firebase" || typeof window === "undefined" || !(window as Window & { __MODE_NATIVE__?: boolean }).__MODE_NATIVE__;
 
   async function run(fn: () => Promise<unknown>) {
     setBusy(true);
@@ -52,14 +54,16 @@ export function LoginScreen() {
         <div className="login-glass">
           {!formOpen ? (
             <div className="login-actions">
-              <Button
+              {showApple && (
+                <Button
                 variant="accent"
                 className="w-full"
                 disabled={busy}
                 onClick={() => run(() => auth.signInApple())}
-              >
-                Sign in with Apple
-              </Button>
+                >
+                  Sign in with Apple
+                </Button>
+              )}
               <Button
                 variant="outline"
                 className="w-full"

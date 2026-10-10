@@ -70,6 +70,12 @@
         {
           "microphonePermission": "MODE uses the microphone for story clips and when you talk with Genesis."
         }
+      ],
+      [
+        "@react-native-google-signin/google-signin",
+        {
+          "iosUrlScheme": "com.googleusercontent.apps.732640249809-7o45arcf3t9jvhol2cng19fvvq7bien8"
+        }
       ]
     ],
     "extra": {

@@ -1,5 +1,40 @@
 import { initializeApp, getApps, type FirebaseApp } from "firebase/app";
-import { getAuth, type Auth } from "firebase/auth";
+import {
+  browserLocalPersistence,
+  getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  inMemoryPersistence,
+  type Auth,
+} from "firebase/auth";
+
+/** True inside the iOS WKWebView shell (App.tsx injects this before the page loads). */
+export function inNativeShell(): boolean {
+  return typeof window !== "undefined" && Boolean((window as Window & { __MODE_NATIVE__?: boolean }).__MODE_NATIVE__);
+}
+
+let authInstance: Auth | null = null;
+/**
+ * In the WKWebView shell, getAuth() also installs the popup/redirect resolver, which loads Google's
+ * auth iframe from firebaseapp.com. Embedded web views can't complete that handshake, and Auth then
+ * stalls, so email sign-up never finishes. The shell gets plain persistence only (Google sign-in
+ * runs natively and comes back as a credential).
+ */
+function authFor(app: FirebaseApp): Auth {
+  if (authInstance) return authInstance;
+  if (inNativeShell()) {
+    try {
+      authInstance = initializeAuth(app, {
+        persistence: [indexedDBLocalPersistence, browserLocalPersistence, inMemoryPersistence],
+      });
+    } catch {
+      authInstance = getAuth(app);
+    }
+  } else {
+    authInstance = getAuth(app);
+  }
+  return authInstance;
+}
 import { getFirestore, type Firestore } from "firebase/firestore";
 
 export function isFirebaseConfigured(): boolean {
@@ -21,5 +56,5 @@ export function getFirebase(): { app: FirebaseApp; auth: Auth; db: Firestore } |
     appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
   };
   const app = getApps()[0] ?? initializeApp(config);
-  return { app, auth: getAuth(app), db: getFirestore(app) };
+  return { app, auth: authFor(app), db: getFirestore(app) };
 }

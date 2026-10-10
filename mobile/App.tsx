@@ -24,6 +24,7 @@ import { LensDiagOverlay } from "./src/LensDiagOverlay";
 import { lensDiag } from "./src/lensDiag";
 import { NativeLens, type LensCapture, type LensCommand } from "./src/NativeLens";
 import { runVerificationIap, startVerificationIap } from "./src/verificationIap";
+import { nativeGoogleSignIn, nativeGoogleSignOut } from "./src/nativeAuth";
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -306,6 +307,20 @@ export default function App() {
       }
       return;
     }
+    if (parsed.kind === "auth-google" || parsed.kind === "auth-signout") {
+      const requestId = parsed.requestId;
+      if (parsed.kind === "auth-signout") {
+        void nativeGoogleSignOut();
+        return;
+      }
+      void nativeGoogleSignIn().then((result) => {
+        const payload = JSON.stringify({ ...result, requestId });
+        webViewRef.current?.injectJavaScript(
+          `window.dispatchEvent(new CustomEvent("mode-native-auth",{detail:${payload}})); true;`,
+        );
+      });
+      return;
+    }
     if (parsed.kind !== "verification" || !parsed.action) return;
     const action = parsed.action;
     const requestId = parsed.requestId;
@@ -368,7 +383,7 @@ export default function App() {
         contentInsetAdjustmentBehavior="never"
         onContentProcessDidTerminate={() => webViewRef.current?.reload()}
         allowsLinkPreview={false}
-        injectedJavaScriptBeforeContentLoaded={`document.documentElement.style.setProperty('--mode-safe-top', '${Math.round(Constants.statusBarHeight || 0)}px'); window.__MODE_NATIVE__ = true; true;`}
+        injectedJavaScriptBeforeContentLoaded={`document.documentElement.style.setProperty('--mode-safe-top', '${Math.round(Constants.statusBarHeight || 0)}px'); window.__MODE_NATIVE__ = true; window.__MODE_NATIVE_AUTH__ = ['google']; true;`}
       />
       ) : null}
 
