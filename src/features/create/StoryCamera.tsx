@@ -182,7 +182,7 @@ const CONTEXTS: Record<CameraContext, ContextConfig> = {
   "kyc-face": { title: "Selfie", facing: "user", video: false, genesis: "off", guide: "face", accept: "image/*", acceptLabel: "Use this", max: 720, quality: 0.62 },
 };
 
-/** What a non-Story context gets back. Photos are JPEG data URLs; clips are Blobs. Nothing is uploaded. */
+/** What a non-Story context gets back. Photos are JPEG data URLs; clips are Blobs. Genesis analyzes photos with Google Gemini when it is on (never in KYC contexts). */
 export type ModeCapture =
   | { type: "image"; dataUrl: string; width: number; height: number; source: "camera" | "library" }
   | { type: "video"; blob: Blob; width?: number; height?: number; source: "camera" | "library" }
@@ -270,7 +270,7 @@ export function ModeCamera({
   const [developing, setDeveloping] = useState(false);
   /** Build 32: the app's "ready" (lens list + zoom stops) arrived for this open. */
   const readySeen = useRef(false);
-  /** Genesis's read of the captured frame (on-device Fashion Sense), keyed by the draft URL. */
+  /** Genesis's read of the captured frame (Google Gemini, on-device Fashion Sense as fallback), keyed by the draft URL. */
   const [reading, setReading] = useState<{ url: string; comment: GenesisComment | null } | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(true);
 
@@ -519,8 +519,8 @@ export function ModeCamera({
     return () => window.cancelAnimationFrame(raf);
   }, [lens, mode]);
 
-  // Genesis reads every capture on the phone: the photo (or the clip's opening frame) goes
-  // through Fashion Sense Scan in this page; nothing is fetched or uploaded.
+  // Genesis analyzes photos with Google Gemini: the photo (or the clip's opening frame) is sent to
+  // Gemini via Firebase AI Logic; if that fails, Fashion Sense Scan reads it on the phone.
   useEffect(() => {
     if (!genesisOn || !draft) {
       setReading(null);
@@ -1140,7 +1140,7 @@ export function ModeCamera({
             ) : nativeStatus?.permission === "denied" && !nativeStatus.canAskAgain ? (
               <>
                 <p>Camera is off for MODE</p>
-                <span>iOS only lets you turn it back on in Settings. Photos stay on your phone until you post.</span>
+                <span>iOS only lets you turn it back on in Settings. Genesis analyzes photos with Google Gemini.</span>
                 <button type="button" onClick={() => postCamera("settings")}>
                   Open Settings
                 </button>
@@ -1740,7 +1740,7 @@ function GenesisCorner({
                   ))}
                 </ul>
               )}
-              <em>On-device · stays on your phone</em>
+              <em>{comment?.source === "gemini" ? "Genesis · Google Gemini" : "On-device read"}</em>
             </>
           )}
         </div>
@@ -1749,7 +1749,7 @@ function GenesisCorner({
   );
 }
 
-/** A small still from a clip, read in the page (for Genesis). Never leaves the device. */
+/** A small still from a clip, for Genesis (sent to Google Gemini, or read on-device as fallback). */
 function videoFrame(url: string) {
   return new Promise<string>((resolve, reject) => {
     const video = document.createElement("video");

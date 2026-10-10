@@ -1,14 +1,37 @@
 /**
  * Genesis camera commentary: one short, fashion-focused line about a photo the
- * user just captured. Fully on-device: the photo is read in the page through
- * Fashion Sense Scan (canvas pixels, see ./pixels.ts) and the line is built from
- * the real palette (CIE Lab relationships, shares, value/chroma), so the same
- * photo always gets the same read. Nothing is fetched or uploaded.
+ * user just captured. Genesis analyzes photos with Google Gemini (Firebase AI
+ * Logic, the same path as Fashion Sense in ./fashion-gemini.ts). If Gemini is not
+ * configured, times out or fails, the on-device read is used: Fashion Sense Scan
+ * (canvas pixels) and a line built from the real palette (CIE Lab relationships).
  */
 import { scanImageColors, type ScanColor } from "../color-scan";
 import { hexDeltaE, hexToLab, isNeutralLab, lch } from "./color";
 import { genesisDigitize } from "./digitize";
 import { relate, type Relation } from "./explain";
+import { geminiAvailable, geminiGenerate } from "./gemini-client";
+import { imageForGemini, parseJsonLoose } from "./fashion-gemini";
+
+const GEMINI_TIMEOUT_MS = 8000;
+
+function withTimeout<T>(p: Promise<T>, ms = GEMINI_TIMEOUT_MS): Promise<T> {
+  return Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error("Gemini timeout")), ms))]);
+}
+
+/** Ask Gemini for one line about the photo; throws on any failure so callers fall back on-device. */
+async function geminiLine(imageUrl: string, kind: "outfit" | "garment"): Promise<{ line: string; tag: string }> {
+  if (!geminiAvailable()) throw new Error("Gemini unavailable");
+  const image = await imageForGemini(imageUrl);
+  const ask =
+    kind === "outfit"
+      ? "You are Genesis, MODE's fashion stylist. Give ONE short, specific, fashion-focused line (under 110 characters) about the outfit in this photo: colour relationships, balance, one styling tip. No emojis."
+      : "You are Genesis, MODE's fashion stylist. Name the single garment in this photo: colour, category and likely material, in ONE line under 110 characters. If unsure, say so briefly.";
+  const text = await withTimeout(geminiGenerate(`${ask}\nReturn STRICT JSON: {"line":"...","tag":"one or two words"}`, { image, json: true }));
+  const out = parseJsonLoose<{ line?: unknown; tag?: unknown }>(text);
+  const line = typeof out.line === "string" ? out.line.trim().slice(0, 140) : "";
+  if (!line) throw new Error("Gemini returned no line");
+  return { line, tag: typeof out.tag === "string" && out.tag.trim() ? out.tag.trim().slice(0, 24) : "Genesis" };
+}
 
 export type GenesisComment = {
   /** The line Genesis says, under ~110 characters. */
@@ -19,8 +42,8 @@ export type GenesisComment = {
   colors: ScanColor[];
   /** 0–100 harmony of the two lead colours (absent when unreadable). */
   harmony?: number;
-  /** "scan" = read from the photo's pixels; "unreadable" = no pixels could be read. */
-  source: "scan" | "unreadable";
+  /** "gemini" = line from Google Gemini; "scan" = on-device pixel read; "unreadable" = no pixels could be read. */
+  source: "gemini" | "scan" | "unreadable";
 };
 
 const low = (s: string) => s.toLowerCase();
@@ -138,9 +161,21 @@ export function commentFromPalette(colors: ScanColor[]): GenesisComment {
 
 /**
  * Read a captured photo (data:, blob:, same-origin or mode-media: URL) and return
- * Genesis's one-line comment. Never throws; never touches the network.
+ * Genesis's one-line comment: Gemini first, on-device palette read as the fallback. Never throws.
  */
 export async function genesisComment(imageUrl: string): Promise<GenesisComment> {
+  const local = genesisCommentOnDevice(imageUrl);
+  try {
+    const g = await geminiLine(imageUrl, "outfit");
+    const base = await local;
+    return { ...base, line: g.line, tag: g.tag, source: "gemini" };
+  } catch {
+    return local;
+  }
+}
+
+/** Fully on-device comment (no network). */
+export async function genesisCommentOnDevice(imageUrl: string): Promise<GenesisComment> {
   let colors: ScanColor[] = [];
   try {
     colors = await scanImageColors(imageUrl, 5);
@@ -156,12 +191,19 @@ const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
  * Scan / Digitize context: Genesis names the garment she reads (on-device
  * Fashion Sense Digitize: category, material, colour) instead of judging an
  * outfit. Falls back to the palette comment when the garment read is weak.
- * Never throws; never touches the network.
+ * Gemini first; on-device Digitize is the fallback. Never throws.
  */
 export async function genesisScanComment(imageUrl: string): Promise<GenesisComment> {
   try {
+    const g = await geminiLine(imageUrl, "garment");
+    const base = await genesisCommentOnDevice(imageUrl);
+    return { ...base, line: g.line, tag: g.tag, source: "gemini" };
+  } catch {
+    /* fall through to on-device */
+  }
+  try {
     const read = await genesisDigitize(imageUrl);
-    if (!read.palette.length || read.confidence < 0.3) return await genesisComment(imageUrl);
+    if (!read.palette.length || read.confidence < 0.3) return await genesisCommentOnDevice(imageUrl);
     const colors = read.palette.slice(0, 4);
     const category = low(read.itemCategory);
     const material = low(read.materialComposition);
@@ -172,6 +214,6 @@ export async function genesisScanComment(imageUrl: string): Promise<GenesisComme
       : `Looks like ${article(colour)} ${low(colour)} ${category}, maybe ${material}. Check it before you save.`;
     return { line, tag: read.itemCategory, colors, harmony: Math.round(read.confidence * 100), source: "scan" };
   } catch {
-    return genesisComment(imageUrl);
+    return genesisCommentOnDevice(imageUrl);
   }
 }
