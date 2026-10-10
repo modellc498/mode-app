@@ -3,6 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import * as Haptics from "expo-haptics";
 import * as SplashScreen from "expo-splash-screen";
 import { setAudioModeAsync } from "expo-audio";
+import * as FileSystem from "expo-file-system/legacy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
@@ -19,6 +20,8 @@ import { WebView } from "react-native-webview";
 
 import { getModeUrl, getWebSource, isLoopbackModeUrl } from "./src/modeUrl";
 import { LocalWebServer, bundledWebRoot } from "./src/server/localServer";
+import { LensDiagOverlay } from "./src/LensDiagOverlay";
+import { lensDiag } from "./src/lensDiag";
 import { NativeLens, type LensCapture, type LensCommand } from "./src/NativeLens";
 import { runVerificationIap, startVerificationIap } from "./src/verificationIap";
 
@@ -27,13 +30,14 @@ void SplashScreen.preventAutoHideAsync();
 // Build 23 silence: WKWebView Web Audio follows the app's AVAudioSession, whose default category
 // (soloAmbient) is muted by the Ring/Silent switch. Use playback so the splash hum, water tap, drag
 // swish and lens enter are heard with the switch on silent; mix with whatever else is playing.
-// Build 28 loudspeaker: the camera (expo-camera video mode with the microphone) runs an AVCaptureSession, which
-// by default reconfigures the app's shared AVAudioSession to playAndRecord WITHOUT defaultToSpeaker; that
-// category stays after the camera closes, so iOS routes every later sound (the WKWebView's Web Audio included)
-// to the quiet earpiece receiver. While the camera is open we hold playAndRecord + defaultToSpeaker ourselves,
-// and we put the playback category (always the loudspeaker) back when it closes and whenever the app returns.
+// Build 28 loudspeaker: a capture session with the microphone attached reconfigures the app's shared AVAudioSession
+// to playAndRecord, and that category stays after the camera closes (later sounds would come out of the quiet
+// earpiece). We put the playback category (always the loudspeaker) back when the camera closes and whenever the
+// app returns.
+// Build 31 camera (react-native-vision-camera): while the camera is open JS never touches the audio session. The
+// AVCaptureSession configures it itself when the mic is attached (iOS default); any rewrite mid-capture would cut
+// the microphone out from under a clip.
 const PLAYBACK_MODE = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: false, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
-const RECORDING_MODE = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: true, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
 function speakerPlayback() {
   void setAudioModeAsync(PLAYBACK_MODE).catch(() => undefined);
 }
@@ -45,6 +49,12 @@ speakerPlayback();
 const LAUNCH_DARK = "#000000";
 const LAUNCH_FADE_MS = 280;
 const LAUNCH_SAFETY_MS = 4000;
+/**
+ * Build 32: closing the camera stops the capture session first (isActive false) and unmounts it this much later.
+ * Tearing the preview layer and session down while they still run is the VisionCamera 5 teardown race
+ * (margelo/react-native-vision-camera#4026: AVCaptureSession dealloc inside a CA commit).
+ */
+const LENS_CLOSE_MS = 350;
 
 export default function App() {
   const [modeUrl, setModeUrl] = useState<string | null>(null);
@@ -53,10 +63,69 @@ export default function App() {
   const [, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadToken, setReloadToken] = useState(0);
+  // lensOn: the web wants the camera (WebView goes transparent). lensMounted/lensActive: the native lens view and
+  // its running session; on close the session stops first and the view goes LENS_CLOSE_MS later.
   const [lensOn, setLensOn] = useState(false);
+  const [lensMounted, setLensMounted] = useState(false);
+  const [lensActive, setLensActive] = useState(false);
+  const [lensKey, setLensKey] = useState(0);
+  const [lensVideo, setLensVideo] = useState(false);
+  const lensClose = useRef<{ timer: ReturnType<typeof setTimeout> | null; reopen: boolean }>({ timer: null, reopen: false });
   const [lensFacing, setLensFacing] = useState<"back" | "front">("back");
   const [lensCommand, setLensCommand] = useState<LensCommand | null>(null);
   const lensSeq = useRef(0);
+
+  const lensLive = useRef(false);
+  const openLens = useCallback(() => {
+    setLensOn(true);
+    const c = lensClose.current;
+    if (lensLive.current && !c.timer) return; // already open (a repeated "open" must not restart the session)
+    if (c.timer) {
+      // Still closing the previous one: open a fresh session as soon as it is gone.
+      c.reopen = true;
+      lensDiag.stage("open-queued");
+      return;
+    }
+    lensDiag.reset();
+    lensDiag.stage("open");
+    lensLive.current = true;
+    setLensKey((k) => k + 1);
+    setLensMounted(true);
+    setLensActive(true);
+  }, []);
+  const closeLens = useCallback(() => {
+    setLensOn(false);
+    setLensVideo(false);
+    setLensActive(false);
+    const c = lensClose.current;
+    c.reopen = false;
+    if (c.timer) return;
+    lensDiag.stage("close");
+    c.timer = setTimeout(() => {
+      c.timer = null;
+      lensLive.current = false;
+      setLensMounted(false);
+      if (c.reopen) {
+        c.reopen = false;
+        // a fresh mount (new key) in the next frame, after the old view is gone
+        setTimeout(() => {
+          lensDiag.reset();
+          lensDiag.stage("open", "after close");
+          lensLive.current = true;
+          setLensOn(true);
+          setLensKey((k) => k + 1);
+          setLensMounted(true);
+          setLensActive(true);
+        }, 16);
+      }
+    }, LENS_CLOSE_MS);
+  }, []);
+  useEffect(
+    () => () => {
+      if (lensClose.current.timer) clearTimeout(lensClose.current.timer);
+    },
+    [],
+  );
 
   const hideNativeSplash = useCallback(() => {
     void SplashScreen.hideAsync().catch(() => undefined);
@@ -115,12 +184,14 @@ export default function App() {
     };
   }, [hideNativeSplash]);
 
-  // Build 28 loudspeaker: camera open -> playAndRecord with defaultToSpeaker; camera closed -> playback.
+  // Build 28 loudspeaker: camera closed -> playback. Camera open -> hands off (the capture session owns it).
   const lensWasOn = useRef(false);
+  const lensOnRef = useRef(lensOn || lensMounted);
+  lensOnRef.current = lensOn || lensMounted;
+  const lensBusy = lensOn || lensMounted;
   useEffect(() => {
-    if (lensOn) {
+    if (lensBusy) {
       lensWasOn.current = true;
-      void setAudioModeAsync(RECORDING_MODE).catch(() => undefined);
       return;
     }
     if (!lensWasOn.current) return;
@@ -132,14 +203,17 @@ export default function App() {
       clearTimeout(t1);
       clearTimeout(t2);
     };
-  }, [lensOn]);
+  }, [lensBusy]);
 
   // iOS can tear down the listening socket while the app is suspended.
   useEffect(() => {
     let wasBackground = false;
     const sub = AppState.addEventListener("change", (state) => {
       if (state === "background") wasBackground = true;
-      if (state === "active") speakerPlayback(); // Build 28: never come back on the earpiece
+      // Build 28: never come back on the earpiece. Build 29: but not while the camera is open - iOS fires "active"
+      // right after the camera/microphone permission alerts, and switching to playback then cut the microphone
+      // out from under the running capture session (every clip after the first grant failed).
+      if (state === "active" && !lensOnRef.current) speakerPlayback();
       if (state === "active" && wasBackground) {
         wasBackground = false;
         void serverRef.current?.restart();
@@ -194,11 +268,22 @@ export default function App() {
       const action = (parsed as { action?: string }).action;
       if (action === "open") {
         setLensFacing((parsed as { facing?: string }).facing === "user" ? "front" : "back");
-        setLensOn(true);
+        openLens();
         return;
       }
       if (action === "close") {
-        setLensOn(false);
+        closeLens();
+        return;
+      }
+      if (action === "mode") {
+        // Build 32: the web camera is in video mode (profile "Story video"): the mic joins right away.
+        setLensVideo((parsed as { value?: number }).value === 1);
+        return;
+      }
+      if (action === "seen") {
+        // Build 32: what the web camera last received from us (handshake check for the diagnostic overlay).
+        const seen = parsed as { phase?: string; ready?: boolean; lens?: string };
+        lensDiag.set("web", `phase ${seen.phase ?? "none"} · ready ${seen.ready ? "yes" : "no"} · ${seen.lens ?? ""}`);
         return;
       }
       if (action === "facing") {
@@ -211,6 +296,7 @@ export default function App() {
         return;
       }
       if (action === "zoom" || action === "zoomBy" || action === "photo" || action === "start" || action === "stop" || action === "permission" || action === "flash") {
+        if (action !== "zoom" && action !== "zoomBy") lensDiag.set("last", `${action} @${Date.now() - lensDiag.snapshot().openedAt}`);
         lensSeq.current += 1;
         setLensCommand({
           id: lensSeq.current,
@@ -229,7 +315,7 @@ export default function App() {
         `window.dispatchEvent(new CustomEvent("mode-verification-result",{detail:${payload}})); true;`,
       );
     });
-  }, [reveal]);
+  }, [reveal, openLens, closeLens]);
 
   const onError = useCallback(() => {
     setLoading(false);
@@ -286,18 +372,21 @@ export default function App() {
       />
       ) : null}
 
-      {lensOn ? (
+      {lensMounted ? (
         <View style={styles.lens} pointerEvents="none">
           <NativeLens
+            key={lensKey}
             facing={lensFacing}
             command={lensCommand}
+            active={lensActive}
+            videoMode={lensVideo}
             onReady={(info) => {
               const detail = JSON.stringify({ action: "ready", ...info, zoomMin: info.minDisplay, zoomMax: info.maxDisplay });
               webViewRef.current?.injectJavaScript(
                 `window.dispatchEvent(new CustomEvent("mode-native-camera",{detail:${detail}})); true;`,
               );
             }}
-            onCapture={(shot) => deliverCapture(webViewRef.current, shot)}
+            onCapture={(shot) => void deliverCapture(webViewRef.current, serverRef.current, shot)}
             onStatus={(status) => {
               const detail = JSON.stringify({ action: "status", ...status });
               webViewRef.current?.injectJavaScript(
@@ -307,6 +396,8 @@ export default function App() {
           />
         </View>
       ) : null}
+
+      {lensMounted && lensOn ? <LensDiagOverlay top={Math.round(Constants.statusBarHeight || 44) + 58} /> : null}
 
       {covered && !error ? (
         <Animated.View
@@ -335,16 +426,53 @@ export default function App() {
   );
 }
 
-function deliverCapture(web: WebView | null, shot: LensCapture) {
+function postLens(web: WebView | null, detail: Record<string, unknown>) {
+  web?.injectJavaScript(`window.dispatchEvent(new CustomEvent("mode-native-camera",{detail:${JSON.stringify(detail)}})); true;`);
+}
+
+/**
+ * Build 29: hand the capture to the WebView as a same-origin URL on the bundled local server (the web fetches it
+ * into a Blob). Only when there is no local server (Expo Go / remote dev) does it fall back to base64 chunks.
+ */
+async function deliverCapture(web: WebView | null, server: LocalWebServer | null, shot: LensCapture) {
+  const meta = {
+    mime: shot.mime,
+    width: shot.width,
+    height: shot.height,
+    quality: shot.quality,
+    zoomKind: shot.zoomKind,
+    mediaType: shot.mediaType,
+  };
+  const url = server?.addCapture(shot.uri) ?? null;
+  if (url) {
+    postLens(web, { action: "file", id: `${Date.now()}`, url, ...meta });
+    return;
+  }
+  let b64 = "";
+  try {
+    b64 = await FileSystem.readAsStringAsync(shot.uri, { encoding: FileSystem.EncodingType.Base64 });
+  } catch (err) {
+    postLens(web, {
+      action: "status",
+      permission: "granted",
+      canAskAgain: true,
+      mic: "granted",
+      phase: "error",
+      message: `The capture could not be read (${err instanceof Error ? err.message : "unknown"}).`,
+    });
+    return;
+  } finally {
+    void FileSystem.deleteAsync(shot.uri, { idempotent: true }).catch(() => undefined);
+  }
   const id = `${Date.now()}`;
   const size = 180_000;
-  const total = Math.max(1, Math.ceil(shot.b64.length / size));
+  const total = Math.max(1, Math.ceil(b64.length / size));
   for (let seq = 0; seq < total; seq += 1) {
     const detail = JSON.stringify({
       action: "chunk",
       id,
       seq,
-      data: shot.b64.slice(seq * size, (seq + 1) * size),
+      data: b64.slice(seq * size, (seq + 1) * size),
       done: seq === total - 1,
       mime: shot.mime,
       width: shot.width,

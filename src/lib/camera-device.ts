@@ -164,6 +164,9 @@ export async function openBestStream(opts: {
       }
     } catch (err) {
       lastError = err;
+      // Denied / no camera: smaller profiles will fail the same way, so stop instead of re-asking.
+      const name = (err as { name?: string } | null)?.name;
+      if (name === "NotAllowedError" || name === "SecurityError" || name === "NotFoundError") break;
     }
   }
   if (best) {

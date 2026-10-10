@@ -7,6 +7,7 @@
  * No key in the app: Firebase AI Logic proxies Gemini for this Firebase app.
  */
 import { LiveMapper, notice, type ConvAction, type LiveMessage, type Notice } from "@/lib/genesis/conversation";
+import { quietAudioContextCtor } from "@/lib/splash-audio";
 
 const IN_RATE = 16000;
 const OUT_RATE = 24000;
@@ -130,7 +131,21 @@ export class GenesisVoice {
     if (!Ctx || typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
       throw new VoiceError(notice("no-mic"));
     }
-    this.ctx = new Ctx();
+    // Build 30 (iOS "Now Playing" popup): a page-level context in a document whose audio session is
+    // "play-and-record" (mic capture) is Now Playing eligible, so iOS showed "127.0.0.1" with a pause button.
+    // The context lives in the splash's quiet same-origin frame (microphone policy off -> never eligible);
+    // the mic stream is still captured by this page. Falls back to the page's own context if that fails.
+    let Quiet: typeof AudioContext | null = null;
+    try {
+      Quiet = quietAudioContextCtor() as typeof AudioContext | null;
+    } catch {
+      Quiet = null;
+    }
+    try {
+      this.ctx = Quiet ? new Quiet() : new Ctx();
+    } catch {
+      this.ctx = new Ctx();
+    }
     void this.ctx.resume().catch(() => undefined);
     this.o.dispatch({ type: "voice/connecting" });
 
@@ -160,6 +175,16 @@ export class GenesisVoice {
     }
     this.stream = stream;
     this.session = session;
+    if (Quiet && this.ctx) {
+      // A cross-document context must accept this page's mic stream; if the engine refuses, use the page's context.
+      try {
+        this.ctx.createMediaStreamSource(stream).disconnect();
+      } catch {
+        void this.ctx.close().catch(() => undefined);
+        this.ctx = new Ctx();
+        void this.ctx.resume().catch(() => undefined);
+      }
+    }
     await this.startCapture(stream);
     this.startPlaybackGraph();
     this.open = true;

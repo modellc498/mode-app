@@ -570,3 +570,24 @@
   inset: auto;
   transform: none;
 }
+
+/* Build 29: the Photo/Video tablist is retired (tap = photo, hold = video). `hidden` alone lost to the
+   `.story-cam-modes { display: flex }` rule in globals.css, so builds 27-28 still showed it (dimmed, inert). */
+.story-cam .story-cam-modes[hidden] {
+  display: none;
+}
+
+/* Build 29 audit: no flip while a clip records or a capture develops (switching device aborts the clip). */
+.story-cam .story-cam-flip:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+/* diag30: on video review the REVIEW pill (safe-top + 64px) sits where the Genesis bubble opened, so the
+   bubble overlapped it. Drop the bubble below the pill. */
+.story-cam[data-review="playback"] .story-cam-genesis-bubble {
+  margin-top: 58px;
+}
+.story-cam[data-review="playback"] .story-cam-genesis-bubble::before {
+  display: none;
+}

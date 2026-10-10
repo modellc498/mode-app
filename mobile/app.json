@@ -36,7 +36,8 @@
             ]
           }
         ]
-      }
+      },
+      "googleServicesFile": "./GoogleService-Info.plist"
     },
     "android": {
       "package": "mode.app",
@@ -53,14 +54,6 @@
       "bundler": "metro"
     },
     "plugins": [
-      [
-        "expo-camera",
-        {
-          "cameraPermission": "MODE uses the camera when you open it to take photos and videos for stories and posts, and to digitize garments.",
-          "microphonePermission": "MODE uses the microphone for story clips and when you talk with Genesis.",
-          "recordAudioAndroid": true
-        }
-      ],
       "expo-iap",
       [
         "expo-splash-screen",

@@ -115,6 +115,48 @@ export function bindNativeCamera(
       });
       return;
     }
+    if (detail.action === "file" && typeof detail.url === "string") {
+      // Build 29: the app serves the capture from its cache on the same local origin; fetch it into a Blob.
+      const meta = detail as unknown as Omit<Chunk, "action" | "seq" | "data" | "done">;
+      // Build 29 audit: a clip that finishes while the app goes to the background is handed over while the local
+      // server restarts on return (App.tsx AppState handler), so a single fetch can miss it; retry a few times.
+      const url = detail.url;
+      const grab = (attempt: number): Promise<Blob> =>
+        fetch(url)
+          .then((res) => {
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            return res.blob();
+          })
+          .catch((err: unknown) => {
+            if (attempt >= 4) throw err;
+            return new Promise<Blob>((resolve, reject) => {
+              window.setTimeout(() => grab(attempt + 1).then(resolve, reject), 400 * (attempt + 1));
+            });
+          });
+      void grab(0)
+        .then((raw) => {
+          if (raw.size < 1) throw new Error("empty file");
+          const blob = raw.type === meta.mime ? raw : new Blob([raw], { type: meta.mime || raw.type || "video/mp4" });
+          onCapture({
+            url: URL.createObjectURL(blob),
+            type: meta.mediaType === "image" ? "image" : "video",
+            width: meta.width,
+            height: meta.height,
+            quality: meta.quality,
+            zoomKind: meta.zoomKind === "lens" ? "lens" : "hardware",
+          });
+        })
+        .catch((err: unknown) => {
+          onStatus?.({
+            permission: "granted",
+            canAskAgain: true,
+            mic: "granted",
+            phase: "error",
+            message: `The capture did not reach the app (${err instanceof Error ? err.message : "load failed"}).`,
+          });
+        });
+      return;
+    }
     if (detail.action !== "chunk") return;
     const chunk = detail as unknown as Chunk;
     const parts = chunks.get(chunk.id) ?? [];

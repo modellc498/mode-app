@@ -21,7 +21,8 @@ import {
   type ZoomKind,
 } from "@/lib/camera-device";
 import { STORY_TTL_MS } from "@/lib/constants";
-import { dataMode } from "@/lib/data-layer";
+import { dataMode, getDataLayer } from "@/lib/data-layer";
+import { paths } from "@/lib/paths";
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { genesisComment, genesisScanComment, type GenesisComment } from "@/lib/genesis/comment";
 import { dataUrlToBlob, saveMedia } from "@/lib/media-store";
@@ -208,7 +209,7 @@ export function ModeCamera({
   const libraryShot = useRef(false);
   const [note, setNote] = useState<string | null>(null);
   const { user } = useAuth();
-  const { pop: popNav, setTab } = useAppNav();
+  const { pop: popNav, setTab, profile: myProfile, overlays: navOverlays } = useAppNav();
   const pop = onClose ?? popNav;
   const { show } = useModal();
   const preview = bootPreview();
@@ -220,7 +221,9 @@ export function ModeCamera({
   const holdRef = useRef<number | null>(null);
   const recordingRef = useRef(false);
   const [facing, setFacing] = useState<"user" | "environment">(cfg.facing);
-  const [mode, setMode] = useState<CamMode>(preview === "camera-video" && cfg.video ? "video" : "photo");
+  // diag30: "Story video" (profile) opens the camera already in video mode.
+  const wantVideo = navOverlays.some((o) => o.type === "create" && o.view === "story" && o.video);
+  const [mode, setMode] = useState<CamMode>((preview === "camera-video" || wantVideo) && cfg.video ? "video" : "photo");
   // Build 28: real device flash - off / on / auto (photo); with flash on, video lights the torch while recording.
   const [flashMode, setFlashMode] = useState<"off" | "on" | "auto">("off");
   const flash = flashMode === "on";
@@ -265,6 +268,8 @@ export function ModeCamera({
   /** Native lens state; null until the app reports (older binaries never do). */
   const [nativeStatus, setNativeStatus] = useState<NativeCameraStatus | null>(null);
   const [developing, setDeveloping] = useState(false);
+  /** Build 32: the app's "ready" (lens list + zoom stops) arrived for this open. */
+  const readySeen = useRef(false);
   /** Genesis's read of the captured frame (on-device Fashion Sense), keyed by the draft URL. */
   const [reading, setReading] = useState<{ url: string; comment: GenesisComment | null } | null>(null);
   const [bubbleOpen, setBubbleOpen] = useState(true);
@@ -275,14 +280,45 @@ export function ModeCamera({
     postCamera("flash", { value: flashMode === "off" ? 0 : flashMode === "on" ? 1 : 2 });
   }, [native, nativeStatus?.phase, flashMode]);
 
+  // Build 29: the native lens opens once per camera screen. Flipping sends "facing" (the same CameraView switches
+  // device) instead of closing and re-opening it: build 28 tore the capture session down and started a second one
+  // on every flip, racing the old session's teardown and resetting the audio session twice.
+  const facingRef = useRef(facing);
+  facingRef.current = facing;
+  const openedFacing = useRef<typeof facing | null>(null);
+  useEffect(() => {
+    if (!native || openedFacing.current == null || openedFacing.current === facing) return;
+    openedFacing.current = facing;
+    postCamera("facing", { facing });
+  }, [native, facing]);
+
+  // Build 29: a capture that never comes back (bridge or file hand-off lost) must not leave "Developing" forever.
+  useEffect(() => {
+    if (!native || !developing) return;
+    const timer = window.setTimeout(() => {
+      setDeveloping(false);
+      setNativeStatus((prev) => ({
+        permission: prev?.permission ?? "granted",
+        canAskAgain: prev?.canAskAgain ?? true,
+        mic: prev?.mic ?? "granted",
+        phase: "error",
+        message: "The capture did not come back from the camera within 30 seconds.",
+      }));
+    }, 30_000);
+    return () => window.clearTimeout(timer);
+  }, [native, developing]);
+
   useEffect(() => {
     if (!native) return;
     document.documentElement.dataset.nativeLens = "1";
     setLens("native");
     setZoomKind("hardware");
-    postCamera("open", { facing });
+    openedFacing.current = facingRef.current;
+    postCamera("open", { facing: facingRef.current });
+    readySeen.current = false;
     const unbind = bindNativeCamera(
       (info) => {
+        readySeen.current = true;
         if (info.stops.length) {
           setStops(info.stops);
         } else {
@@ -328,10 +364,36 @@ export function ModeCamera({
     );
     return () => {
       unbind();
+      openedFacing.current = null;
       postCamera("close");
       delete document.documentElement.dataset.nativeLens;
     };
-  }, [native, facing]);
+  }, [native]);
+
+  // Build 32: tell the app when the camera is in video mode (the mic joins at once) and what we last heard from it
+  // (shown in the app's on-screen camera check, so a screenshot shows a broken hand-off).
+  useEffect(() => {
+    if (!native) return;
+    postCamera("mode", { value: mode === "video" ? 1 : 0 });
+  }, [native, mode]);
+  useEffect(() => {
+    if (!native) return;
+    postCamera("seen", { phase: nativeStatus?.phase ?? "none", ready: readySeen.current, lens });
+  }, [native, nativeStatus?.phase, stops, lens]);
+  // Build 32: the app must answer an open within NATIVE_ANSWER_MS; silence is a card, not a black screen.
+  useEffect(() => {
+    if (!native || nativeStatus) return;
+    const timer = window.setTimeout(() => {
+      setNativeStatus({
+        permission: "granted",
+        canAskAgain: true,
+        mic: "undetermined",
+        phase: "error",
+        message: `The camera did not answer within ${NATIVE_ANSWER_MS / 1000} seconds (no status from the app).`,
+      });
+    }, NATIVE_ANSWER_MS);
+    return () => window.clearTimeout(timer);
+  }, [native, nativeStatus]);
 
   useEffect(() => {
     if (draft || preview === "camera-denied" || native) return;
@@ -791,6 +853,19 @@ export function ModeCamera({
     }
   }
 
+  // Build 29 audit: leaving the app (home, lock, incoming call) mid-hold ends the clip like a release; the native
+  // side finalizes it too, so the review opens with what was recorded instead of a stuck shutter.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState !== "hidden") return;
+      shutterDown.current = false;
+      stopHold();
+      if (recordingRef.current) stopRecord();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  });
+
   // Build 28 shutter, one gesture everywhere: TAP = photo, PRESS AND HOLD (250 ms) = video that records while
   // held and stops on release (or cancel / lost capture), then review. No Photo/Video toggle needed.
   const shutterDown = useRef(false);
@@ -970,6 +1045,14 @@ export function ModeCamera({
         media = { ...media, url: await saveMedia(dataUrlToBlob(media.url)) };
       }
       await publishStory(user.uid, { url: media.url, type: media.type }, STORY_TTL_MS);
+      // Build 30: a story video is also the profile header (same clip loops on the header and the "Your story"
+      // card until it expires). A header pinned to "Header video only" would hide it, so posting a clip puts the
+      // header back on "Both" (story while live, then the permanent header).
+      if (media.type === "video" && myProfile?.headerSource === "header") {
+        const layer = getDataLayer();
+        await layer.setDoc(paths.profile(user.uid), { headerSource: "both" });
+        await layer.setDoc(paths.creator(user.uid), { headerSource: "both" });
+      }
       setTab("feed");
     } catch {
       await show({
@@ -1045,8 +1128,10 @@ export function ModeCamera({
                 <button
                   type="button"
                   onClick={() => {
+                    // Build 29: give the old capture session time to stop before the new one starts.
+                    setNativeStatus(null);
                     postCamera("close");
-                    window.setTimeout(() => postCamera("open", { facing }), 120);
+                    window.setTimeout(() => postCamera("open", { facing }), 450);
                   }}
                 >
                   Restart camera
@@ -1248,8 +1333,8 @@ export function ModeCamera({
               Retake
             </button>
             {isStory ? (
-              <button type="button" className="is-gold" disabled={busy} onClick={() => void publish()}>
-                {busy ? "Publishing" : "Post"}
+              <button type="button" className="is-gold" disabled={busy} aria-label="Post to Your Story" onClick={() => void publish()}>
+                {busy ? "Posting" : "Your Story"}
               </button>
             ) : (
               <button type="button" className="is-gold" disabled={busy} onClick={() => void finish()}>
@@ -1314,7 +1399,12 @@ export function ModeCamera({
                 type="button"
                 className="story-cam-icon story-cam-flip"
                 aria-label="Flip camera"
-                onClick={() => setFacing((side) => (side === "user" ? "environment" : "user"))}
+                disabled={recording || developing}
+                onClick={() => {
+                  // Build 29 audit: switching the device mid-clip (second finger) aborts the recording.
+                  if (recordingRef.current || developing) return;
+                  setFacing((side) => (side === "user" ? "environment" : "user"));
+                }}
               >
                 <SwitchCamera strokeWidth={1.3} />
               </button>
@@ -1586,6 +1676,8 @@ function blobToDataUrl(blob: Blob) {
     reader.readAsDataURL(blob);
   });
 }
+
+const NATIVE_ANSWER_MS = 6000;
 
 function nativeBlocked(status: NativeCameraStatus | null) {
   if (!status) return false;

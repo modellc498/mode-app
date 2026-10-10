@@ -174,3 +174,11 @@ html[data-native-lens="1"] :has(.story-cam) > :not(:has(.story-cam)):not(.story-
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
+/* Build 30: the story action leads the header actions (story video = header video while it is live). */
+.header-reel-pane .header-reel-actions button.is-gold {
+  flex-basis: 100%;
+  border-color: rgba(240, 215, 140, 0.75);
+  color: #1a1206;
+  background: linear-gradient(160deg, #f6dc96, #c9a24f);
+  font-weight: 600;
+}

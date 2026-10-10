@@ -1,69 +1,105 @@
 rules_version = '2';
+// MODE production rules (Spark plan, no Cloud Functions).
+// Server-only fields (verified, badge, verificationSubscription, identityVerification) can only be
+// set from the Firebase console / Admin SDK, never by a client.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null;
-    }
-    function isSelf(userId) {
-      return signedIn() && request.auth.uid == userId;
+    function signedIn() { return request.auth != null; }
+    function isSelf(uid) { return signedIn() && request.auth.uid == uid; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function serverOnly() { return ['verified', 'badge', 'verificationSubscription', 'identityVerification']; }
+    function noServerFieldsOnCreate() { return !request.resource.data.keys().hasAny(serverOnly()); }
+    function noServerFieldsOnUpdate() { return !changed().hasAny(serverOnly()); }
+    function ownerWrite(uid) {
+      return isSelf(uid) && (resource == null ? noServerFieldsOnCreate() : noServerFieldsOnUpdate());
     }
 
+    // ---- private per-user data ----
     match /artifacts/{appId}/users/{userId}/profile/{docId} {
       allow read: if signedIn();
-      allow write: if isSelf(userId);
+      allow create, update: if ownerWrite(userId);
+      allow delete: if false;
     }
-    match /artifacts/{appId}/users/{userId}/closetItems/{itemId} {
-      allow read, write: if isSelf(userId);
-    }
-    match /artifacts/{appId}/users/{userId}/savedOutfits/{outfitId} {
-      allow read, write: if isSelf(userId);
-    }
-    match /artifacts/{appId}/users/{userId}/earnings/{docId} {
-      allow read, write: if isSelf(userId);
-    }
+    match /artifacts/{appId}/users/{userId}/closetItems/{id} { allow read, write: if isSelf(userId); }
+    match /artifacts/{appId}/users/{userId}/savedOutfits/{id} { allow read, write: if isSelf(userId); }
+    match /artifacts/{appId}/users/{userId}/earnings/{id} { allow read: if isSelf(userId); allow write: if false; }
+    match /artifacts/{appId}/users/{userId}/verificationRequests/{id} { allow read, write: if isSelf(userId); }
+
+    // Notifications: owner reads/marks read/deletes; others may only create one "from" themselves.
     match /artifacts/{appId}/users/{userId}/notifications/{id} {
-      allow read, write: if isSelf(userId);
-      // Creators receive notifications written by other signed-in users
-      allow create: if signedIn();
+      allow read, delete: if isSelf(userId);
+      allow update: if isSelf(userId) && changed().hasOnly(['read']);
+      allow create: if signedIn() && request.resource.data.fromUserId == request.auth.uid
+        && request.resource.data.type in ['like', 'comment', 'follow', 'story', 'message', 'mention'];
     }
+
+    // DMs: each participant keeps a copy. Peer may write the thread/message copy only as the sender.
     match /artifacts/{appId}/users/{userId}/messages/{threadId} {
-      allow read, write: if isSelf(userId);
+      allow read, delete: if isSelf(userId);
+      allow write: if isSelf(userId) || (signedIn() && request.resource.data.peerId == request.auth.uid);
       match /items/{messageId} {
-        allow read, write: if isSelf(userId);
+        allow read, delete: if isSelf(userId);
+        allow create: if signedIn() && request.resource.data.fromUserId == request.auth.uid;
+        allow update: if isSelf(userId);
       }
     }
 
+    // ---- public data ----
+    match /artifacts/{appId}/public/data/creators/{userId} {
+      allow read: if true;
+      allow create, update: if ownerWrite(userId);
+      allow delete: if false;
+    }
     match /artifacts/{appId}/public/data/posts/{postId} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
-      allow update, delete: if signedIn() && (
-        resource.data.userId == request.auth.uid ||
-        request.auth.uid in request.resource.data.likes ||
-        true // likes/comments from followers — tighten in production
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid && noServerFieldsOnCreate();
+      allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+      // owner edits anything; others may only toggle their own like or append their own comment
+      allow update: if signedIn() && (
+        resource.data.userId == request.auth.uid
+        || (changed().hasOnly(['likes'])
+            && request.resource.data.likes.toSet().difference(resource.data.get('likes', []).toSet())
+                 .union(resource.data.get('likes', []).toSet().difference(request.resource.data.likes.toSet()))
+                 .hasOnly([request.auth.uid]))
+        || (changed().hasOnly(['comments'])
+            && request.resource.data.comments.size() == resource.data.get('comments', []).size() + 1
+            && request.resource.data.comments[request.resource.data.comments.size() - 1].userId == request.auth.uid)
       );
     }
     match /artifacts/{appId}/public/data/relationships/{id} {
       allow read: if true;
-      allow create, delete: if signedIn() && request.resource.data.followerId == request.auth.uid
-        || (signedIn() && resource.data.followerId == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.followerId == request.auth.uid
+        && id == request.auth.uid + '__' + request.resource.data.followingId
+        && request.resource.data.followingId != request.auth.uid;
+      allow delete: if signedIn() && resource.data.followerId == request.auth.uid;
+      allow update: if false;
     }
-  match /artifacts/{appId}/public/data/stories/{storyId} {
+    // Stories expire via expiresAt (clients filter expiresAt > now). Viewers may only add themselves to viewedBy.
+    match /artifacts/{appId}/public/data/stories/{storyId} {
       allow read: if true;
       allow create: if signedIn() && request.resource.data.userId == request.auth.uid;
-      allow update: if signedIn(); // viewedBy
       allow delete: if signedIn() && resource.data.userId == request.auth.uid;
+      allow update: if signedIn() && (
+        resource.data.userId == request.auth.uid
+        || (changed().hasOnly(['viewedBy'])
+            && request.resource.data.viewedBy.toSet().difference(resource.data.get('viewedBy', []).toSet()).hasOnly([request.auth.uid])
+            && resource.data.get('viewedBy', []).toSet().difference(request.resource.data.viewedBy.toSet()).size() == 0)
+      );
     }
-    match /artifacts/{appId}/public/data/creators/{userId} {
+    match /artifacts/{appId}/public/data/storyClocks/{userId} {
       allow read: if true;
-      allow write: if signedIn() && (request.auth.uid == userId || request.auth.uid != null);
+      allow write: if isSelf(userId);
     }
     match /artifacts/{appId}/public/data/auraScores/{id} {
       allow read: if signedIn();
-      allow write: if signedIn();
+      allow create, update: if signedIn() && id.matches('.*__' + request.auth.uid);
+      allow delete: if false;
     }
     match /artifacts/{appId}/public/data/atelierBoards/{id} {
       allow read: if signedIn();
-      allow write: if signedIn();
+      allow create: if signedIn() && request.resource.data.get('ownerId', request.auth.uid) == request.auth.uid;
+      allow update, delete: if signedIn() && resource.data.get('ownerId', request.auth.uid) == request.auth.uid
+        || (signedIn() && request.auth.uid in resource.data.get('members', []));
     }
   }
 }

@@ -1,10 +1,13 @@
 /**
  * Pass 50: water touch for the splash's cosmic water.
  *
- * Sound: /splash-water.wav is a sprite of 4 synthesized drops, 1.6 s each: W3 "abyss", the deepest cosmic
- * water (a heavy ~110->165 Hz drop into a vast body, three spreading sub ripples, a dark shimmer tail;
- * ~-15 LUFS per drop, under -1 dBTP with no limiter, rendered at 192 kHz and decimated to 48 kHz/24-bit TPDF,
- * nothing above ~4 kHz). The four drops are already detuned against each other in the render, so playback
+ * Sound (water34): /splash-water-wtc.wav is a sprite of 4 "WT-C" deep cosmic droplets (Alexander's pick), 1.6 s each
+ * (scripts/water34/move.py; variant 0 is WT-C exactly). Phone-sim -13.8 LUFS (400 ms) through the bus with the ambience,
+ * limiter GR <= 1.4 dB (WT5 hit ~4 dB, which was the grit). Replaces WT5, the WD4 poke
+ * family retuned for a phone speaker (enter-concepts/audio/water/wt5/wt5.py). A round deep "bloop" at 255-325 Hz
+ * gliding up ~1.38x, soft 2nd/3rd partials and a dark contact up to ~3 kHz, a short cave tail; -1.5 dBTP, gain
+ * only, 48 kHz/24-bit TPDF. Replaces W3 "abyss" (95% of its energy under 300 Hz, peak at 47-60 Hz: on a phone it
+ * was only a thump plus knee distortion). The four drops are already detuned against each other in the render, so playback
  * stays at rate 1.0: a non-unity playbackRate makes the browser resample with linear interpolation.
  * Each touch picks a different drop (never the same twice in a row) and pans it toward the touch.
  * Rapid taps: at most one drop per 45 ms, four voices at once (the oldest is faded out), and the
@@ -14,16 +17,17 @@
  * bridge, at most one per 90 ms. Sent as kind "impact", which older app binaries ignore.
  */
 import { loadControls } from "@/lib/controls";
-import { splashAudioContext, splashOutput } from "@/lib/splash-audio";
+import { duckAmbience, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
-const SPRITE = "/splash-water.wav";
+const SPRITE = "/splash-water-wtc.wav";
 const SEGMENT = 1.6;
 const COUNT = 4;
 const MIN_GAP = 0.045;
 const MAX_VOICES = 4;
 const HAPTIC_GAP_MS = 90;
-/** Build 27: full level (was 0.62). Dense taps still step down, so a flurry does not stack. */
-const TAP_LEVEL = 1.0;
+/** Build 31: +3 dB over the file into the limited splash bus (phone-band momentary ~-13.6 LUFS). Dense taps still
+ *  step down, so a flurry does not stack. */
+const TAP_LEVEL = 1.4;
 
 let buffer: AudioBuffer | null = null;
 let loading: Promise<void> | null = null;
@@ -119,6 +123,7 @@ export function playWaterTouch(x = 0.5, strength = 1) {
     const dur = SEGMENT;
     src.start(now, variant * SEGMENT, SEGMENT - 0.005);
     voices.push({ src, gain, end: now + dur });
+    duckAmbience(0.45);
     src.onended = () => {
       try {
         tail.disconnect();

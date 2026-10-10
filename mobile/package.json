@@ -6,7 +6,6 @@
     "buffer": "^5.7.1",
     "expo": "~57.0.27",
     "expo-audio": "~57.0.5",
-    "expo-camera": "~57.0.6",
     "expo-constants": "~57.0.21",
     "expo-file-system": "~57.0.7",
     "expo-haptics": "~57.0.3",
@@ -16,7 +15,10 @@
     "expo-system-ui": "~57.0.4",
     "react": "19.2.3",
     "react-native": "0.86.3",
+    "react-native-nitro-image": "0.15.2",
+    "react-native-nitro-modules": "0.37.1",
     "react-native-tcp-socket": "^6.4.3",
+    "react-native-vision-camera": "5.2.3",
     "react-native-webview": "13.16.1"
   },
   "devDependencies": {
@@ -40,13 +42,6 @@
       "reactNativeDirectoryCheck": {
         "exclude": [
           "react-native-tcp-socket"
-        ]
-      }
-    },
-    "autolinking": {
-      "ios": {
-        "buildFromSource": [
-          "expo-camera"
         ]
       }
     }

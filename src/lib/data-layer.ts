@@ -154,7 +154,8 @@ function getFirebaseLayer(): DataLayer {
       await fsDeleteDoc(doc(db, docPath));
     },
   };
-  void seedFirebaseIfEmpty(layer);
+  // Real backend: never seed demo creators/posts/verification into Firestore.
+  if (process.env.NEXT_PUBLIC_MODE_SEED_FIREBASE === "1") void seedFirebaseIfEmpty(layer);
   return layer;
 }
 

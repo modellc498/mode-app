@@ -1,8 +1,52 @@
-import { CameraView, useCameraPermissions, useMicrophonePermissions } from "expo-camera";
-import { setAudioModeAsync } from "expo-audio";
-import * as FileSystem from "expo-file-system/legacy";
-import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { File } from "expo-file-system";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, StyleSheet, View, type LayoutChangeEvent } from "react-native";
+import {
+  Camera,
+  CommonResolutions,
+  type CameraDevice,
+  type CameraSessionConfig,
+  useCameraDevice,
+  useCameraPermission,
+  useMicrophonePermission,
+  usePhotoOutput,
+  useVideoOutput,
+  type CameraRef,
+  type Constraint,
+  type Recorder,
+} from "react-native-vision-camera";
+
+import { lensDiag } from "./lensDiag";
+import { rigFor, zoomFactorFor } from "./lensRig";
+
+/**
+ * Build 31: the story camera, rebuilt on react-native-vision-camera 5 (Nitro, AVFoundation).
+ *
+ * Why the rebuild: build 30 (expo-camera 57 + our patches) ran the capture session in expo-camera's "video" mode
+ * at the hd4K3840x2160 session preset and took stills from that same session. expo-camera drives photo and video
+ * resolution through the one AVCaptureSession.sessionPreset (expo/expo#38756, fixed only "per mode" in #38757),
+ * and its photo path asks for photoOutput.maxPhotoDimensions with HEVC + balanced prioritization; with the 4K
+ * preset on a virtual (triple) camera that request fails inside AVFoundation and expo-camera throws away the real
+ * NSError (CameraPhotoCapture.swift:130 rejects with a bare CameraImageCaptureException). Clips failed the same way
+ * earlier (CameraRecordingFailedException, CameraVideoRecording.swift:126) while three owners fought over the
+ * shared AVAudioSession.
+ *
+ * What this does instead:
+ * - ONE session with three explicit outputs (preview, photo, video). No session preset: VisionCamera negotiates a
+ *   single device format that supports BOTH outputs (1080p video + full-sensor 16:9 stills), so a photo never has
+ *   to come out of a 4K video preset.
+ * - The back camera is the virtual multi-lens device (ultra wide + wide + tele when present). 1x is the device's
+ *   first lens switch-over factor, so 0.5x / 1x / 2x / 3x / 5x are exactly the Camera app's stops.
+ * - Photo flash = AVCapturePhotoSettings.flashMode (only when the device has a flash); video "flash" = the torch,
+ *   switched on right before the clip starts and off after it ends.
+ * - Microphone: asked for only the first time a clip is recorded (moment of use). The mic input is in the session
+ *   only when the grant exists; a denied mic records silent clips instead of failing.
+ * - Audio session: JavaScript never touches it while the lens is open. AVCaptureSession configures the app's audio
+ *   session itself when the mic is attached (the iOS default); App.tsx puts "playback" back only after the lens
+ *   closes.
+ * - Every native failure keeps its real message (AVFoundation domain/code text from VisionCamera) and is shown in
+ *   the web "Camera paused" card with the lens state.
+ */
 
 export type LensCommand = {
   id: number;
@@ -12,11 +56,9 @@ export type LensCommand = {
 };
 
 /**
- * What the native lens is doing, sent to the web camera so it never shows live
- * controls over a black screen. permission: the iOS camera grant
- * ("undetermined" until the user answers the system prompt). phase: "waiting" (no
- * grant yet), "starting" (CameraView mounted, session not ready), "ready", "error",
- * "capturing" (a shot is being handed to the web view).
+ * What the native lens is doing, sent to the web camera so it never shows live controls over a black screen.
+ * permission: the iOS camera grant ("undetermined" until the user answers the system prompt). phase: "waiting"
+ * (no grant yet), "starting" (session configuring), "ready", "error", "capturing" (a shot is being handed over).
  */
 export type LensStatus = {
   permission: "granted" | "denied" | "undetermined";
@@ -27,17 +69,9 @@ export type LensStatus = {
   mediaType?: "image" | "video";
 };
 
-/** If the capture session has not reported ready by then, tell the web it failed. */
-const START_TIMEOUT_MS = 6000;
-/** Build 28: a clip is never stopped before this (a stop before the first frames fails with "no data captured"). */
-const MIN_CLIP_MS = 700;
-/** Build 28: pause before the one automatic retry (lets the session finish its 1080p / audio reconfiguration). */
-const RETRY_MS = 600;
-/** Build 28: playAndRecord for the clip's microphone, on the loudspeaker (never the earpiece). */
-const RECORDING_AUDIO = { playsInSilentMode: true, interruptionMode: "mixWithOthers", allowsRecording: true, shouldPlayInBackground: false, shouldRouteThroughEarpiece: false } as const;
-
 export type LensCapture = {
-  b64: string;
+  /** file:// URI of the capture in the app's temp folder (App.tsx serves it to the WebView, then deletes it). */
+  uri: string;
   mime: string;
   width: number;
   height: number;
@@ -45,96 +79,6 @@ export type LensCapture = {
   zoomKind: "lens" | "hardware";
   mediaType: "image" | "video";
 };
-
-/** expo-camera (patched, see patches/expo-camera+*.patch): videoZoomFactor = ZOOM_CEILING ^ zoom. */
-const ZOOM_CEILING = 16;
-const MAX_DISPLAY = 10;
-
-/**
- * The patched expo-camera appends one "MODE-zoom:<device>|<switch-over factors>|<format max>" entry to the
- * lens list for the device that is running, e.g. "MODE-zoom:Back Triple Camera|2.0,6.0|123.75".
- * Those are AVCaptureDevice.virtualDeviceSwitchOverVideoZoomFactors: on a triple camera the ultra wide is
- * videoZoomFactor 1, the wide lens takes over at the first factor (2) and the telephoto at the last (6 on a
- * 3x telephoto, 10 on a 5x, 4 on a 2x). That is exactly how the stock Camera app labels 0.5x / 1x / 3x.
- */
-type ZoomInfo = { device: string; switchOver: number[]; formatMax: number };
-const ZOOM_TAG = "MODE-zoom:";
-
-function parseZoomInfo(raw: string[]): ZoomInfo | null {
-  const entry = raw.find((name) => name.startsWith(ZOOM_TAG));
-  if (!entry) return null;
-  const [device, factors, max] = entry.slice(ZOOM_TAG.length).split("|");
-  const switchOver = (factors ?? "")
-    .split(",")
-    .map(Number)
-    .filter((n) => Number.isFinite(n) && n > 1)
-    .sort((a, b) => a - b);
-  const formatMax = Number(max);
-  return { device: device ?? "", switchOver, formatMax: Number.isFinite(formatMax) && formatMax > 1 ? formatMax : ZOOM_CEILING };
-}
-
-const round1 = (n: number) => Math.round(n * 10) / 10;
-
-type Rig = {
-  /** Device to hand to `selectedLens`, by its iOS localizedName. undefined = expo default. */
-  lens: string | undefined;
-  /** videoZoomFactor that reads as "1×" on this device (2 when the device starts on the ultra wide). */
-  base: number;
-  minDisplay: number;
-  maxDisplay: number;
-  stops: number[];
-  kind: "virtual" | "single";
-  /** Native zoom ceiling: videoZoomFactor = ceiling ^ zoom (patched expo-camera: min(format max, 16)). */
-  ceiling: number;
-};
-
-/**
- * Pick the camera the way the iPhone Camera app does: the virtual multi-lens device, so one
- * continuous zoom crosses ultra wide, wide and telephoto with iOS switching the real lenses.
- * Names are AVCaptureDevice.localizedName: "Back Triple Camera", "Back Dual Wide Camera",
- * "Back Dual Camera", "Back Camera", "Back Ultra Wide Camera", "Back Telephoto Camera", "Front Camera".
- */
-function pickRig(raw: string[], facing: "back" | "front"): Rig {
-  const rig = pickRigByName(raw.filter((name) => !name.startsWith(ZOOM_TAG)), facing);
-  const info = parseZoomInfo(raw);
-  // Only trust the measured factors once the chosen device is the one actually running.
-  if (!info || !rig.lens || info.device !== rig.lens) return rig;
-  const ceiling = Math.min(ZOOM_CEILING, info.formatMax);
-  if (rig.kind !== "virtual") return { ...rig, ceiling, maxDisplay: Math.min(rig.maxDisplay, ceiling / rig.base) };
-  const sw = info.switchOver;
-  const ultraFirst = /triple|dual wide/i.test(rig.lens);
-  // Ultra wide first (triple / dual wide): 1x = the first switch-over. Dual (wide + tele): 1x = factor 1.
-  const base = ultraFirst ? sw[0] ?? rig.base : 1;
-  const teleFactor = ultraFirst ? (sw.length > 1 ? sw[sw.length - 1] : 0) : sw[0] ?? 0;
-  const tele = teleFactor > 0 ? round1(teleFactor / base) : 0;
-  const stops = ultraFirst ? [round1(1 / base), 1] : [1];
-  // Stock app: a 2x stop on phones whose telephoto is longer than 2x, then the telephoto itself.
-  if (tele >= 2.9 || (!tele && ultraFirst)) stops.push(2);
-  if (tele > 1) stops.push(tele);
-  const maxDisplay = Math.max(stops[stops.length - 1], Math.min(MAX_DISPLAY, round1(ceiling / base)));
-  return { ...rig, base, ceiling, minDisplay: stops[0], maxDisplay, stops };
-}
-
-function pickRigByName(lenses: string[], facing: "back" | "front"): Rig {
-  const find = (re: RegExp) => lenses.find((name) => re.test(name));
-  if (facing === "back") {
-    const triple = find(/triple/i);
-    if (triple) return { lens: triple, base: 2, minDisplay: 0.5, maxDisplay: 8, stops: [0.5, 1, 2, 3], kind: "virtual", ceiling: ZOOM_CEILING };
-    const dualWide = find(/dual wide/i);
-    if (dualWide) return { lens: dualWide, base: 2, minDisplay: 0.5, maxDisplay: 8, stops: [0.5, 1, 2], kind: "virtual", ceiling: ZOOM_CEILING };
-    const dual = find(/dual/i);
-    if (dual) return { lens: dual, base: 1, minDisplay: 1, maxDisplay: MAX_DISPLAY, stops: [1, 2, 3], kind: "virtual", ceiling: ZOOM_CEILING };
-  }
-  const plain = lenses.find((name) => !/ultra|tele|dual|triple|truedepth|lidar/i.test(name));
-  return { lens: plain, base: 1, minDisplay: 1, maxDisplay: 8, stops: [1, 2], kind: "single", ceiling: ZOOM_CEILING };
-}
-
-/** "2×" on screen → expo-camera's 0-1 zoom on the chosen device. */
-function zoomFor(rig: Rig, display: number) {
-  const clamped = Math.max(rig.minDisplay, Math.min(rig.maxDisplay, display));
-  const factor = Math.max(1, clamped * rig.base);
-  return Math.max(0, Math.min(1, Math.log(factor) / Math.log(rig.ceiling)));
-}
 
 export type LensReady = {
   lenses: string[];
@@ -147,288 +91,688 @@ export type LensReady = {
   device: string;
 };
 
-function qualitySize(quality: LensCapture["quality"]) {
-  if (quality === "4K") return { width: 3840, height: 2160 };
-  if (quality === "1440p") return { width: 2560, height: 1440 };
-  return { width: 1920, height: 1080 };
+/** If the session has not started by then, tell the web it failed (with whatever the session reported). */
+const START_TIMEOUT_MS = 8000;
+/**
+ * Build 32: the preview view must be in the window (its AVCaptureVideoPreviewLayer added as a sublayer) BEFORE the
+ * session gets the device and attaches that layer. VisionCamera 5 adds the layer from a main-queue block
+ * (HybridPreviewView.updatePreviewLayer); when the session is configured first, that addSublayer runs on a
+ * session-connected layer and can deadlock the main thread against AVFoundation's KVO thread
+ * (margelo/react-native-vision-camera#4098, #3356: a permanent freeze on camera open). So: mount the preview with no
+ * device, wait for its first layout plus ARM_DELAY_MS, then hand it the device. If layout never reports, arm anyway.
+ */
+const ARM_DELAY_MS = 260;
+const ARM_FALLBACK_MS = 1500;
+/** Started but no preview frame by then: shown in the overlay (the preview layer is not receiving frames). */
+const PREVIEW_STALL_MS = 3500;
+/** The microphone joins this long after the first preview frame (see audioWanted). */
+const MIC_AFTER_PREVIEW_MS = 1200;
+/** A clip is never stopped before this (a stop before the first frames fails with "no data captured"). */
+const MIN_CLIP_MS = 700;
+/** Story clips are capped like before. */
+const MAX_CLIP_S = 60;
+/** Clips are 1080p: every iPhone records it on every lens, with photos from the same format. */
+const VIDEO_QUALITY: LensCapture["quality"] = "1080p";
+const VIDEO_BITRATE = 10_000_000;
+
+type Phase = LensStatus["phase"];
+
+function errorText(err: unknown, fallback: string) {
+  if (err instanceof Error && err.message) return err.message.replace(/^Error:\s*/, "");
+  if (typeof err === "string" && err) return err;
+  return fallback;
+}
+
+function toFileUri(path: string) {
+  return path.startsWith("file://") ? path : `file://${path}`;
+}
+
+function fileSize(uri: string) {
+  try {
+    const file = new File(uri);
+    return file.exists ? file.size ?? 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function permissionOf(status: string): LensStatus["permission"] {
+  if (status === "authorized") return "granted";
+  if (status === "denied" || status === "restricted") return "denied";
+  return "undetermined";
 }
 
 export function NativeLens({
   facing,
   command,
+  active = true,
+  videoMode = false,
   onReady,
   onCapture,
   onStatus,
 }: {
   facing: "back" | "front";
   command: LensCommand | null;
+  /** false while the lens is closing (App keeps it mounted a moment so the session stops before teardown). */
+  active?: boolean;
+  /** The web camera is in video mode: attach the microphone now so the first hold records at once. */
+  videoMode?: boolean;
   onReady: (info: LensReady) => void;
   onCapture: (shot: LensCapture) => void;
   onStatus?: (status: LensStatus) => void;
 }) {
-  const camera = useRef<CameraView>(null);
-  // Build 28 recording state: when the clip started, whether the user already let go, and the one retry.
-  const rec = useRef({ at: 0, stopWanted: false, stopTimer: null as ReturnType<typeof setTimeout> | null, active: false });
-  const [camPerm, requestCam] = useCameraPermissions();
-  const [micPerm, requestMic] = useMicrophonePermissions();
-  const [lenses, setLenses] = useState<string[]>([]);
-  const [display, setDisplay] = useState(1);
-  const [quality, setQuality] = useState<LensCapture["quality"]>("4K");
-  const [phase, setPhase] = useState<LensStatus["phase"]>("waiting");
-  // Build 28: the real device flash. value 0 = off, 1 = on, 2 = auto (photo); video uses the torch while recording.
-  const [flash, setFlash] = useState<"off" | "on" | "auto">("off");
-  const flashRef = useRef(flash);
-  flashRef.current = flash;
-  const [torch, setTorch] = useState(false);
-  const [failure, setFailure] = useState<string | undefined>(undefined);
-  const statusRef = useRef(onStatus);
-  statusRef.current = onStatus;
-  const rig = pickRig(lenses, facing);
+  const camera = useRef<CameraRef>(null);
+  const cam = useCameraPermission();
+  const mic = useMicrophonePermission();
+  const micGranted = mic.hasPermission;
+
+  // Devices: the back virtual multi-lens camera (as many of ultra wide / wide / tele as the phone has), the front
+  // default camera. Both hooks always run (hook order); the facing picks one.
+  const back = useCameraDevice("back", { physicalDevices: ["ultra-wide-angle", "wide-angle", "telephoto"] });
+  const front = useCameraDevice("front");
+  const device = facing === "front" ? front ?? back : back ?? front;
+
+  // Build 32: the microphone joins the session only after the preview is live (MIC_AFTER_PREVIEW_MS), or at once in
+  // video mode, or at the first hold. Opening the camera then never touches the app's shared AVAudioSession (which
+  // the WKWebView's Web Audio and expo-audio also use) while the capture session is starting; a category fight
+  // there interrupts the session and the preview stops on its first frame. If adding the mic interrupts the
+  // session ("audio-device-in-use-by-another-client"), the mic is dropped for this open so the camera keeps working
+  // (clips record silent) and the overlay says so.
+  const [audioWanted, setAudioWanted] = useState(videoMode);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  useEffect(() => {
+    if (videoMode) setAudioWanted(true);
+  }, [videoMode]);
+  const audioOn = micGranted && audioWanted && !audioBlocked;
+
+  // Outputs. Photo: JPEG (the WebView shows it as is), 16:9 full sensor width. Video: 1080p H.264 .mp4, with the
+  // microphone only when it is granted and wanted (a new output = one session reconfiguration).
+  const photoOutput = usePhotoOutput({
+    targetResolution: CommonResolutions.UHD_16_9,
+    containerFormat: "jpeg",
+    quality: 0.9,
+    qualityPrioritization: "balanced",
+  });
+  const videoOutput = useVideoOutput({
+    targetResolution: CommonResolutions.FHD_16_9,
+    enableAudio: audioOn,
+    fileType: "mp4",
+    targetBitRate: VIDEO_BITRATE,
+  });
+  const outputs = useMemo(() => [photoOutput, videoOutput], [photoOutput, videoOutput]);
+  // The video size wins the format negotiation (photos then come at that format's largest still); 30 fps.
+  const constraints = useMemo<Constraint[]>(() => [{ resolutionBias: videoOutput }, { fps: 30 }], [videoOutput]);
+
+  const physicalTypes = useMemo(() => (device ? device.physicalDevices.map((d) => String(d.type)) : []), [device]);
+  const rig = useMemo(
+    () =>
+      device
+        ? rigFor({
+            isVirtualDevice: device.isVirtualDevice,
+            zoomLensSwitchFactors: device.zoomLensSwitchFactors,
+            minZoom: device.minZoom,
+            maxZoom: device.maxZoom,
+            physicalTypes,
+          })
+        : null,
+    [device, physicalTypes],
+  );
   const rigRef = useRef(rig);
   rigRef.current = rig;
-  const seen = useRef(0);
+  const deviceName = device?.localizedName ?? "no camera";
+  const hasFlash = Boolean(device?.hasFlash);
+  const hasTorch = Boolean(device?.hasTorch);
+  const zoomKind: "lens" | "hardware" = rig?.kind === "virtual" ? "lens" : "hardware";
+
+  const [display, setDisplay] = useState(1);
+  const [flash, setFlash] = useState<"off" | "on" | "auto">("off");
+  const [failure, setFailure] = useState<string | undefined>(undefined);
+  const [appActive, setAppActive] = useState(AppState.currentState !== "background");
+
+  // Phase lives in a ref too: native callbacks (onConfigured, recorder callbacks) read it before React re-renders.
+  const phaseRef = useRef<Phase>("waiting");
+  const [phase, setPhaseState] = useState<Phase>("waiting");
+  const setPhase = useCallback((next: Phase | ((p: Phase) => Phase)) => {
+    const value = typeof next === "function" ? next(phaseRef.current) : next;
+    if (value !== phaseRef.current) lensDiag.stage(`phase:${value}`);
+    phaseRef.current = value;
+    lensDiag.set("phase", value);
+    setPhaseState(value);
+  }, []);
+
+  // Build 32 arming (see ARM_DELAY_MS): the preview view mounts first, the device comes after its first layout.
+  const [armed, setArmed] = useState(false);
+  const laidOut = useRef(false);
+  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const granted = cam.hasPermission;
+  const canRender = granted && Boolean(device) && Boolean(rig);
+  const arm = useCallback((why: string) => {
+    if (armTimer.current) return;
+    armTimer.current = setTimeout(() => {
+      lensDiag.stage("armed", why);
+      setArmed(true);
+    }, why === "layout" ? ARM_DELAY_MS : 0);
+  }, []);
+  useEffect(() => {
+    if (!canRender || armed) return;
+    const fallback = setTimeout(() => {
+      if (!laidOut.current) lensDiag.error("the preview view never reported a layout; arming anyway");
+      arm("fallback");
+    }, ARM_FALLBACK_MS);
+    return () => clearTimeout(fallback);
+  }, [canRender, armed, arm]);
+  useEffect(
+    () => () => {
+      if (armTimer.current) clearTimeout(armTimer.current);
+    },
+    [],
+  );
+  const onLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      const { width, height } = e.nativeEvent.layout;
+      lensDiag.set("view", `${Math.round(width)}x${Math.round(height)}`);
+      if (width < 2 || height < 2) {
+        lensDiag.error(`the preview view is ${Math.round(width)}x${Math.round(height)} (zero size)`);
+        return;
+      }
+      if (!laidOut.current) {
+        laidOut.current = true;
+        lensDiag.stage("layout", `${Math.round(width)}x${Math.round(height)}`);
+      }
+      arm("layout");
+    },
+    [arm],
+  );
+
+  // Session lifecycle: "started" once the AVCaptureSession runs; "configured" bumps after every (re)configuration.
+  const started = useRef(false);
+  const previewLive = useRef(false);
+  const configuredAudio = useRef(false);
+  const audioOnRef = useRef(audioOn);
+  audioOnRef.current = audioOn;
+  const busy = useRef({ photo: false });
+  const photoPending = useRef(false);
+  const rec = useRef({
+    recorder: null as Recorder | null,
+    active: false,
+    /** A hold arrived before the microphone was in the session: record once the reconfiguration lands. */
+    pending: false,
+    startedAt: 0,
+    stopWanted: false,
+    stopTimer: null as ReturnType<typeof setTimeout> | null,
+    backgrounded: false,
+  });
+
+  const statusRef = useRef(onStatus);
+  statusRef.current = onStatus;
   const readyRef = useRef(onReady);
-  const captureRef = useRef(onCapture);
   readyRef.current = onReady;
+  const captureRef = useRef(onCapture);
   captureRef.current = onCapture;
-  const zoomKind: "lens" | "hardware" = rig.kind === "virtual" ? "lens" : "hardware";
-  const zoomKindRef = useRef(zoomKind);
-  zoomKindRef.current = zoomKind;
 
-  // Flipping cameras starts again at 1×.
-  useEffect(() => {
-    setLenses([]);
-    setDisplay(1);
-  }, [facing]);
+  const lastStatus = useCallback(
+    (extra: Partial<LensStatus> = {}): LensStatus => ({
+      permission: permissionOf(cam.status),
+      canAskAgain: cam.canRequestPermission,
+      mic: permissionOf(mic.status),
+      phase,
+      message: failure,
+      ...extra,
+    }),
+    [cam.status, cam.canRequestPermission, mic.status, phase, failure],
+  );
+  const lastStatusRef = useRef(lastStatus);
+  lastStatusRef.current = lastStatus;
 
-  // Build 23 asked for camera and microphone at the same moment and rendered nothing (no
-  // message, no retry) when the camera grant was missing. Ask for the camera first, the
-  // microphone only once the camera is granted, and report every state to the web.
-  useEffect(() => {
-    if (!camPerm) return;
-    if (!camPerm.granted) {
-      if (camPerm.canAskAgain && camPerm.status === "undetermined") void requestCam();
-      return;
-    }
-    if (micPerm && !micPerm.granted && micPerm.canAskAgain && micPerm.status === "undetermined") void requestMic();
-  }, [camPerm, micPerm, requestCam, requestMic]);
+  /** The exact native error plus the lens state and the open stages, shown in the web "Camera paused" card. */
+  const describeRef = useRef<(code: string, err: unknown, fallback: string) => string>(() => "");
+  describeRef.current = (code, err, fallback) => {
+    const where = `[${facing} ${deviceName} ${VIDEO_QUALITY} mic:${audioOnRef.current ? "on" : micGranted ? "idle" : permissionOf(mic.status) === "denied" ? "off" : "?"}]`;
+    return `${code}: ${errorText(err, fallback)} ${where} ${lensDiag.summary()}`;
+  };
 
-  const granted = Boolean(camPerm?.granted);
-  useEffect(() => {
-    setPhase(granted ? "starting" : "waiting");
-    setFailure(undefined);
-  }, [granted]);
-
-  // Watchdog: a mounted CameraView that never reports ready is a failure the user must see.
-  useEffect(() => {
-    if (phase !== "starting") return;
-    const timer = setTimeout(() => {
+  const fail = useCallback(
+    (message: string) => {
+      lensDiag.error(message);
+      lensDiag.healthy(false);
+      rec.current.pending = false;
+      photoPending.current = false;
       setPhase("error");
-      setFailure("The camera did not start.");
-    }, START_TIMEOUT_MS);
+      setFailure(message);
+    },
+    [setPhase],
+  );
+
+  // Diagnostics that follow plain values.
+  useEffect(() => {
+    lensDiag.set("cam", cam.status);
+    lensDiag.stage("perm", cam.status);
+  }, [cam.status]);
+  useEffect(() => {
+    lensDiag.set("mic", mic.status);
+  }, [mic.status]);
+  useEffect(() => {
+    lensDiag.set("audio", audioBlocked ? "blocked" : audioOn ? "attached" : micGranted ? "waiting for preview" : "no grant");
+  }, [audioOn, micGranted, audioBlocked]);
+  useEffect(() => {
+    lensDiag.set("app", appActive ? "active" : "background");
+  }, [appActive]);
+  useEffect(() => {
+    if (!device) return;
+    lensDiag.set(
+      "device",
+      `${facing} ${device.localizedName}${device.isVirtualDevice ? ` (${device.physicalDevices.length} lenses)` : ""}`,
+    );
+    lensDiag.stage("device", device.localizedName);
+  }, [device, facing]);
+
+  // Camera permission at the moment of use: the camera screen opened. The microphone waits for the first clip.
+  useEffect(() => {
+    if (cam.status !== "not-determined") return;
+    lensDiag.stage("ask-camera");
+    void cam.requestPermission().then(
+      (ok) => lensDiag.stage("camera-answer", ok ? "granted" : "denied"),
+      (err: unknown) => lensDiag.error(`camera permission request failed: ${errorText(err, "unknown")}`),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cam.status]);
+
+  useEffect(() => {
+    if (!granted) started.current = false;
+    setPhase(granted ? (device ? "starting" : "error") : "waiting");
+    setFailure(granted && !device ? "This iPhone reported no camera for this side." : undefined);
+  }, [granted, device, setPhase]);
+
+  // A new device or a new video output (mic attached) reconfigures the session: hold captures until it is back.
+  useEffect(() => {
+    if (!granted || !device) return;
+    setPhase((p) => (p === "error" ? p : "starting"));
+  }, [granted, device, videoOutput, setPhase]);
+
+  const sessionOn = appActive && active && armed;
+  useEffect(() => {
+    lensDiag.set("active", sessionOn ? "yes" : `no (${!armed ? "arming" : !active ? "closing" : "app in background"})`);
+  }, [sessionOn, armed, active]);
+
+  // Watchdog: a session that never starts is a failure the user must see.
+  useEffect(() => {
+    if (phase !== "starting" || !sessionOn) return;
+    const timer = setTimeout(
+      () => fail(describeRef.current("ERR_CAMERA_START", null, "The camera did not start.")),
+      START_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [phase, sessionOn, fail]);
+
+  // Preview-frame watchdog (diagnostic only): running but no frame on screen.
+  useEffect(() => {
+    if (phase !== "ready" || previewLive.current) return;
+    const timer = setTimeout(() => {
+      if (!previewLive.current) lensDiag.error(`session running ${PREVIEW_STALL_MS} ms but no preview frame on screen`);
+    }, PREVIEW_STALL_MS);
     return () => clearTimeout(timer);
   }, [phase]);
 
   useEffect(() => {
-    statusRef.current?.({
-      permission: camPerm?.granted ? "granted" : camPerm?.status === "denied" ? "denied" : "undetermined",
-      canAskAgain: camPerm?.canAskAgain ?? true,
-      mic: micPerm?.granted ? "granted" : micPerm?.status === "denied" ? "denied" : "undetermined",
-      phase,
-      message: failure,
-    });
-  }, [camPerm?.granted, camPerm?.status, camPerm?.canAskAgain, micPerm?.granted, micPerm?.status, phase, failure]);
+    statusRef.current?.(lastStatus());
+  }, [lastStatus]);
 
-  const fail = (message: string) => {
-    setPhase("error");
-    setFailure(message);
-  };
-
+  // The microphone joins once live frames are on screen and nothing is being captured.
+  const [previewOn, setPreviewOn] = useState(false);
   useEffect(() => {
+    if (!previewOn || !micGranted || audioWanted || audioBlocked) return;
+    const timer = setTimeout(() => {
+      if (!rec.current.active && !busy.current.photo) setAudioWanted(true);
+    }, MIC_AFTER_PREVIEW_MS);
+    return () => clearTimeout(timer);
+  }, [previewOn, micGranted, audioWanted, audioBlocked]);
+
+  // Zoom stops and range for the web controls.
+  useEffect(() => {
+    if (!rig || !device) return;
     readyRef.current({
-      lenses: lenses.filter((name) => !name.startsWith(ZOOM_TAG)),
+      lenses: device.physicalDevices.length ? device.physicalDevices.map((d) => d.localizedName) : [device.localizedName],
       zoomKind,
-      maxVideo: quality,
+      maxVideo: VIDEO_QUALITY,
       stops: rig.stops,
       minDisplay: rig.minDisplay,
       maxDisplay: rig.maxDisplay,
-      device: rig.lens ?? "",
+      device: device.localizedName,
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lenses, quality, rig.lens, rig.stops.join(",")]);
+    lensDiag.stage("ready-sent", rig.stops.join("/"));
+  }, [rig, device, zoomKind]);
 
+  // App lifecycle: the session only runs while the app is in front. A clip in progress is finished (not dropped)
+  // before iOS stops the camera, so the review opens with what was recorded.
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "background") {
+        const r = rec.current;
+        r.pending = false;
+        if (r.active) {
+          r.backgrounded = true;
+          r.stopWanted = true;
+          if (r.stopTimer) clearTimeout(r.stopTimer);
+          r.stopTimer = null;
+          void r.recorder?.stopRecording().catch(() => undefined);
+        }
+        setAppActive(false);
+      } else if (state === "active") {
+        setAppActive(true);
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  async function torch(on: boolean) {
+    const controller = camera.current?.controller;
+    if (!controller || !hasTorch || facing !== "back") return;
+    try {
+      await controller.setTorchMode(on ? "on" : "off");
+    } catch {
+      // The torch is a nicety; never fail a clip over it.
+    }
+  }
+
+  async function takePhoto() {
+    if (busy.current.photo || rec.current.active) return;
+    if (phaseRef.current !== "ready") {
+      if (phaseRef.current === "starting" && started.current) {
+        // A reconfiguration (mic joining, flip) is landing: take it right after instead of dropping the tap.
+        photoPending.current = true;
+        lensDiag.stage("photo-queued");
+        return;
+      }
+      lensDiag.error(`photo ignored: phase ${phaseRef.current}`);
+      return;
+    }
+    busy.current.photo = true;
+    try {
+      const flashMode = facing === "back" && hasFlash ? flash : "off";
+      const photo = await photoOutput.capturePhoto({ flashMode, enableShutterSound: true }, {});
+      let path: string;
+      let width = 0;
+      let height = 0;
+      try {
+        width = photo.width;
+        height = photo.height;
+        path = await photo.saveToTemporaryFileAsync();
+      } finally {
+        photo.dispose();
+      }
+      const uri = toFileUri(path);
+      if (fileSize(uri) < 1) throw new Error("The photo file is empty.");
+      lensDiag.stage("photo", `${width}x${height}`);
+      statusRef.current?.(lastStatusRef.current({ phase: "capturing", mediaType: "image" }));
+      captureRef.current({
+        uri,
+        mime: "image/jpeg",
+        // Sensor buffers are landscape; the JPEG carries its orientation. The app is portrait-only.
+        width: Math.min(width, height) || 2160,
+        height: Math.max(width, height) || 3840,
+        quality: Math.max(width, height) >= 3800 ? "4K" : VIDEO_QUALITY,
+        zoomKind,
+        mediaType: "image",
+      });
+    } catch (err) {
+      fail(describeRef.current("ERR_PHOTO", err, "The photo did not save."));
+    } finally {
+      busy.current.photo = false;
+    }
+  }
+
+  async function startClip() {
+    const r = rec.current;
+    if (r.active || busy.current.photo) return;
+    if (phaseRef.current !== "ready" && !r.pending) {
+      lensDiag.error(`hold ignored: phase ${phaseRef.current}`);
+      return;
+    }
+    // Microphone at the moment of use: the first hold asks. The system alert ends this touch, so nothing records
+    // now; with the answer in, the session adds the mic (granted) or stays silent (denied) and the next hold records.
+    if (mic.status === "not-determined") {
+      lensDiag.stage("ask-mic");
+      const ok = await mic.requestPermission().catch(() => false);
+      lensDiag.stage("mic-answer", ok ? "granted" : "denied");
+      if (ok) setAudioWanted(true);
+      return;
+    }
+    // Granted but not in the session yet (photo mode): add it, record as soon as the reconfiguration lands.
+    if (micGranted && !audioBlocked && !configuredAudio.current) {
+      r.pending = true;
+      r.stopWanted = false;
+      lensDiag.stage("attach-mic");
+      setAudioWanted(true);
+      return;
+    }
+    r.pending = false;
+    r.active = true;
+    r.stopWanted = false;
+    r.backgrounded = false;
+    r.startedAt = Date.now();
+    try {
+      await videoOutput.setOutputSettings({ codec: "h264" }).catch(() => undefined);
+      const recorder = await videoOutput.createRecorder({ maxDuration: MAX_CLIP_S });
+      r.recorder = recorder;
+      if (flash === "on") await torch(true);
+      if (r.stopWanted && !r.backgrounded) {
+        // Let go while the recorder was being prepared: nothing to record.
+        r.active = false;
+        r.recorder = null;
+        void torch(false);
+        statusRef.current?.(lastStatusRef.current({ phase: "ready" }));
+        return;
+      }
+      await recorder.startRecording(
+        (filePath) => {
+          r.active = false;
+          r.recorder = null;
+          void torch(false);
+          const uri = toFileUri(filePath);
+          if (fileSize(uri) < 1) {
+            fail(describeRef.current("ERR_CLIP", null, "The clip file is empty."));
+            return;
+          }
+          lensDiag.stage("clip-done");
+          deliverClip(uri);
+        },
+        (error) => {
+          r.active = false;
+          r.recorder = null;
+          void torch(false);
+          // Leaving the app mid-clip: AVFoundation usually still wrote a playable file; keep it if it has data.
+          const uri = toFileUri(recorder.filePath);
+          if (r.backgrounded && fileSize(uri) > 32_000) {
+            deliverClip(uri);
+            return;
+          }
+          fail(describeRef.current("ERR_CLIP", error, "The clip did not record."));
+        },
+      );
+      lensDiag.stage("recording");
+      r.startedAt = Date.now();
+      if (r.stopWanted) scheduleStop();
+    } catch (err) {
+      r.active = false;
+      r.recorder = null;
+      void torch(false);
+      if (r.stopWanted && Date.now() - r.startedAt < MIN_CLIP_MS) {
+        // A tap-length hold that never really started: no card, back to ready.
+        statusRef.current?.(lastStatusRef.current({ phase: "ready" }));
+        return;
+      }
+      fail(describeRef.current("ERR_CLIP_START", err, "The clip did not start."));
+    }
+  }
+
+  function deliverClip(uri: string) {
+    statusRef.current?.(lastStatusRef.current({ phase: "capturing", mediaType: "video" }));
+    captureRef.current({
+      uri,
+      mime: "video/mp4",
+      width: 1080,
+      height: 1920,
+      quality: VIDEO_QUALITY,
+      zoomKind,
+      mediaType: "video",
+    });
+  }
+
+  function scheduleStop() {
+    const r = rec.current;
+    if (r.stopTimer) clearTimeout(r.stopTimer);
+    const wait = Math.max(0, r.startedAt + MIN_CLIP_MS - Date.now());
+    r.stopTimer = setTimeout(() => {
+      r.stopTimer = null;
+      void r.recorder?.stopRecording().catch(() => undefined);
+    }, wait);
+  }
+
+  function stopClip() {
+    const r = rec.current;
+    if (r.pending) {
+      // Let go before the microphone joined: nothing was recorded; the mic stays attached for the next hold.
+      r.pending = false;
+      statusRef.current?.(lastStatusRef.current({ phase: phaseRef.current }));
+      return;
+    }
+    if (!r.active) {
+      statusRef.current?.(lastStatusRef.current());
+      return;
+    }
+    r.stopWanted = true;
+    if (r.recorder?.isRecording) scheduleStop();
+    // else: startClip sees stopWanted once the recorder has started (or before it starts) and stops/cancels there.
+  }
+
+  const startClipRef = useRef(startClip);
+  startClipRef.current = startClip;
+  const takePhotoRef = useRef(takePhoto);
+  takePhotoRef.current = takePhoto;
+
+  const seen = useRef(0);
   useEffect(() => {
     if (!command || command.id === seen.current) return;
     seen.current = command.id;
     const r = rigRef.current;
-    if (command.action === "zoom" && typeof command.value === "number") {
-      setDisplay(Math.max(r.minDisplay, Math.min(r.maxDisplay, command.value)));
-      return;
-    }
-    if (command.action === "zoomBy" && typeof command.value === "number") {
-      const step = command.value > 0 ? 1.25 : 0.8;
-      setDisplay((d) => Math.max(r.minDisplay, Math.min(r.maxDisplay, d * step)));
-      return;
-    }
-    if (command.action === "flash") {
-      setFlash(command.value === 2 ? "auto" : command.value ? "on" : "off");
-      return;
-    }
-    if (command.action === "permission") {
-      void requestCam().then((next) => {
-        if (next.granted) void requestMic();
-      });
-      return;
-    }
-    if (command.action === "photo") {
-      const cam = camera.current;
-      if (!cam) {
-        fail("The camera is not ready yet.");
+    switch (command.action) {
+      case "zoom":
+        if (typeof command.value === "number" && r) setDisplay(Math.max(r.minDisplay, Math.min(r.maxDisplay, command.value)));
         return;
-      }
-      // The session stays in video mode (4K preset), so a photo is the 3840x2160 sensor frame:
-      // full Story resolution, a few MB instead of a 12-48 MP file pushed through the bridge.
-      cam
-        .takePictureAsync({ quality: 0.9, exif: false })
-        .then(async (pic) => {
-          if (!pic?.uri) throw new Error("No photo came back from the camera.");
-          statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "image" });
-          const b64 = await FileSystem.readAsStringAsync(pic.uri, { encoding: FileSystem.EncodingType.Base64 });
-          captureRef.current({
-            b64,
-            mime: "image/jpeg",
-            width: pic.width ?? qualitySize(quality).height,
-            height: pic.height ?? qualitySize(quality).width,
-            quality,
-            zoomKind: zoomKindRef.current,
-            mediaType: "image",
-          });
-          void FileSystem.deleteAsync(pic.uri, { idempotent: true }).catch(() => undefined);
-          setPhase("ready");
-        })
-        .catch((err: unknown) => fail(err instanceof Error ? err.message : "The photo did not save."));
-      return;
-    }
-    if (command.action === "start") {
-      if (!camera.current) {
-        fail("The camera is not ready yet.");
+      case "zoomBy":
+        if (typeof command.value === "number" && r) {
+          const step = command.value > 0 ? 1.25 : 0.8;
+          setDisplay((d) => Math.max(r.minDisplay, Math.min(r.maxDisplay, d * step)));
+        }
         return;
-      }
-      void startClip(0);
-      return;
-    }
-    if (command.action === "stop") {
-      stopClip();
+      case "flash":
+        setFlash(command.value === 2 ? "auto" : command.value ? "on" : "off");
+        return;
+      case "permission":
+        void cam.requestPermission();
+        return;
+      case "photo":
+        void takePhoto();
+        return;
+      case "start":
+        void startClip();
+        return;
+      case "stop":
+        stopClip();
+        return;
+      default:
+        return;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [command, quality]);
+  }, [command]);
 
-  // Build 28 video. Build 27 failed with CameraRecordingFailedException (AVCaptureMovieFileOutput reported an
-  // error, swallowed by expo-camera). Causes covered here: (1) the app's audio session left in "playback" (the
-  // splash's category) - the mic input of the capture session needs playAndRecord, so it is set before every clip
-  // (defaultToSpeaker, so nothing moves to the earpiece); (2) a release before the movie output wrote its first
-  // frames (AVErrorNoDataCaptured) - a stop is held until the clip is at least MIN_CLIP_MS long; (3) a 4K preset
-  // the device cannot encode - drop to 1080p for good and retry once automatically; (4) a session hiccup right
-  // at the start - re-assert the audio session, reconfigure and retry once while the finger is still down.
-  async function startClip(attempt: number) {
-    const cam = camera.current;
-    if (!cam) return;
-    rec.current.at = Date.now();
-    rec.current.stopWanted = false;
-    rec.current.active = true;
-    if (flashRef.current === "on") setTorch(true); // flash on + video = the torch lights the clip while it records
-    try {
-      await setAudioModeAsync(RECORDING_AUDIO);
-    } catch {
-      /* the capture session can still configure it */
-    }
-    const size = qualitySize(quality);
-    cam
-      .recordAsync({ maxDuration: 60 })
-      .then(async (clip) => {
-        rec.current.active = false;
-        setTorch(false);
-        if (!clip?.uri) throw new Error("No clip came back from the camera.");
-        statusRef.current?.({ ...lastStatus(), phase: "capturing", mediaType: "video" });
-        const b64 = await FileSystem.readAsStringAsync(clip.uri, { encoding: FileSystem.EncodingType.Base64 });
-        captureRef.current({
-          b64,
-          mime: "video/mp4",
-          width: size.height,
-          height: size.width,
-          quality,
-          zoomKind: zoomKindRef.current,
-          mediaType: "video",
-        });
-        void FileSystem.deleteAsync(clip.uri, { idempotent: true }).catch(() => undefined);
-        setPhase("ready");
-      })
-      .catch((err: unknown) => {
-        rec.current.active = false;
-        setTorch(false);
-        const message = err instanceof Error ? err.message : "The clip did not record.";
-        const early = Date.now() - rec.current.at < 2500;
-        if (quality === "4K") setQuality("1080p"); // the next try (and every later clip) records at 1080p
-        if (attempt === 0 && early && !rec.current.stopWanted) {
-          // still held: reconfigure and record again once, quietly
-          setTimeout(() => {
-            if (!rec.current.stopWanted) void startClip(1);
-            else fail(`${message} Nothing was captured. Try again.`);
-          }, RETRY_MS);
-          return;
-        }
-        fail(`${message} Nothing was captured. Try again.`);
-      });
-  }
-
-  function stopClip() {
-    rec.current.stopWanted = true;
-    if (rec.current.stopTimer) clearTimeout(rec.current.stopTimer);
-    const wait = Math.max(0, rec.current.at + MIN_CLIP_MS - Date.now());
-    rec.current.stopTimer = setTimeout(() => {
-      rec.current.stopTimer = null;
-      camera.current?.stopRecording();
-    }, wait);
-  }
-
-  function lastStatus(): LensStatus {
-    return {
-      permission: camPerm?.granted ? "granted" : camPerm?.status === "denied" ? "denied" : "undetermined",
-      canAskAgain: camPerm?.canAskAgain ?? true,
-      mic: micPerm?.granted ? "granted" : micPerm?.status === "denied" ? "denied" : "undetermined",
-      phase,
-    };
-  }
-
-  if (!camPerm?.granted) return <View style={styles.fill} />;
+  if (!canRender || !device || !rig) return <View style={styles.fill} />;
 
   return (
-    <CameraView
+    <Camera
       ref={camera}
       style={styles.fill}
-      facing={facing}
-      mode="video"
-      flash={facing === "back" ? flash : "off"}
-      enableTorch={torch && facing === "back"}
-      zoom={zoomFor(rig, display)}
-      selectedLens={rig.lens}
-      videoQuality={quality === "4K" ? "2160p" : "1080p"}
-      videoBitrate={quality === "4K" ? 20_000_000 : 8_000_000}
-      animateShutter={false}
-      mute={micPerm?.granted ? false : true}
-      onCameraReady={() => {
-        setPhase("ready");
-        setFailure(undefined);
-        void camera.current?.getAvailableLensesAsync().then((next) => setLenses(next)).catch(() => undefined);
+      onLayout={onLayout}
+      // Build 32: no device until the preview view is laid out (see ARM_DELAY_MS). VisionCamera 5 accepts a missing
+      // device at runtime (it configures an empty session) even though the prop type requires one.
+      device={(armed ? device : undefined) as unknown as CameraDevice}
+      isActive={sessionOn}
+      outputs={outputs}
+      constraints={constraints}
+      zoom={zoomFactorFor(rig, display)}
+      resizeMode="cover"
+      orientationSource="interface"
+      allowHapticsAndSystemSoundsPlayback
+      onSessionConfigSelected={(config: CameraSessionConfig) => {
+        try {
+          lensDiag.set("format", `${config.selectedFPS ?? "?"} fps ${String(config.nativePixelFormat)}`);
+        } catch {
+          // diagnostics only
+        }
       }}
-      onAvailableLensesChanged={({ lenses: next }) => setLenses(next)}
-      onMountError={({ message }) => {
-        // A 4K preset the device cannot run: fall back to 1080p once, otherwise surface the error.
-        if (quality === "4K") {
-          setQuality("1080p");
+      onConfigured={() => {
+        configuredAudio.current = audioOnRef.current;
+        lensDiag.stage("configured", audioOnRef.current ? "mic" : "no mic");
+        if (started.current) setPhase((p) => (p === "starting" ? "ready" : p));
+        const r = rec.current;
+        if (r.pending && configuredAudio.current && phaseRef.current === "ready") void startClipRef.current();
+        if (photoPending.current && phaseRef.current === "ready") {
+          photoPending.current = false;
+          void takePhotoRef.current();
+        }
+      }}
+      onStarted={() => {
+        started.current = true;
+        lensDiag.stage("started");
+        setFailure(undefined);
+        setPhase((p) => (p === "error" ? p : "ready"));
+      }}
+      onStopped={() => {
+        started.current = false;
+        lensDiag.stage("stopped");
+        lensDiag.healthy(false);
+      }}
+      onPreviewStarted={() => {
+        previewLive.current = true;
+        setPreviewOn(true);
+        lensDiag.stage("preview");
+        lensDiag.healthy(true);
+      }}
+      onPreviewStopped={() => {
+        previewLive.current = false;
+        setPreviewOn(false);
+        lensDiag.stage("preview-stopped");
+        lensDiag.healthy(false);
+      }}
+      onError={(error) => {
+        const message = errorText(error, "Camera error");
+        // Zoom requests outside the momentary range (thermal limits) are clamped by iOS; not worth a card.
+        if (/`zoom`/.test(message)) {
+          lensDiag.error(message);
           return;
         }
-        fail(message || "The camera could not start.");
+        fail(describeRef.current("ERR_CAMERA_SESSION", error, "The camera stopped."));
+      }}
+      onInterruptionStarted={(reason) => {
+        lensDiag.stage("interrupted", String(reason));
+        lensDiag.healthy(false);
+        const r = rec.current;
+        r.pending = false;
+        if (r.active) {
+          r.backgrounded = true;
+          r.stopWanted = true;
+          void r.recorder?.stopRecording().catch(() => undefined);
+        }
+        if (reason === "audio-device-in-use-by-another-client" && configuredAudio.current) {
+          // The mic could not join (another audio client holds the session): keep the camera, drop the mic.
+          lensDiag.error("audio interruption with the mic attached: dropping the mic for this open (silent clips)");
+          setAudioBlocked(true);
+        }
+        if (reason !== "video-device-not-available-in-background") setPhase((p) => (p === "error" ? p : "starting"));
+      }}
+      onInterruptionEnded={() => {
+        lensDiag.stage("interruption-ended");
+        setPhase((p) => (p === "starting" && started.current ? "ready" : p));
       }}
     />
   );

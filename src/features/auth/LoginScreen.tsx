@@ -56,6 +56,14 @@ export function LoginScreen() {
                 variant="accent"
                 className="w-full"
                 disabled={busy}
+                onClick={() => run(() => auth.signInApple())}
+              >
+                Sign in with Apple
+              </Button>
+              <Button
+                variant="outline"
+                className="w-full"
+                disabled={busy}
                 onClick={() => run(() => auth.signInGoogle())}
               >
                 Continue with Google

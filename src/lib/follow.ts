@@ -29,7 +29,7 @@ export async function toggleFollow(opts: {
     type: "follow",
     fromUserId: opts.me,
     fromName: opts.fromName || "Someone",
-    fromPhoto: opts.fromPhoto || "/mode-mark.png",
+    fromPhoto: opts.fromPhoto || "",
     text: "started following you",
     createdAt: Date.now(),
     read: false,

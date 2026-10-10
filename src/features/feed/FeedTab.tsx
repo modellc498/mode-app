@@ -213,7 +213,8 @@ export function StoryTray({
       return;
     }
     // Your reel first, then everyone else's, so the end of yours turns to the next house.
-    push({ type: "story", userIds: [user.uid, ...others], index: 0, mode: "full" });
+    // Build 30: open on the newest clip - the one the card and the profile header are looping.
+    push({ type: "story", userIds: [user.uid, ...others], index: 0, mode: "full", startLatest: true });
   }
 
   function openBook(index: number) {
@@ -875,7 +876,7 @@ export function CommentsSheet({ postId, onClose }: { postId: string; onClose: ()
       id: uid("c"),
       userId: user.uid,
       userName: profile?.displayName || "You",
-      userPhoto: profile?.photoURL || "/mode-logo.png",
+      userPhoto: profile?.photoURL || "",
       text: text.trim(),
       createdAt: Date.now(),
     };

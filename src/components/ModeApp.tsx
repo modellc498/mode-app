@@ -292,6 +292,7 @@ function Gate({
         <StoryViewer
           userIds={storyOverlay.userIds}
           index={storyOverlay.index}
+          startLatest={storyOverlay.startLatest}
           presentation={storyOverlay.mode === "banner" && labs.bannerControls ? "banner" : "full"}
           onClose={dismissStory}
           onCollapse={() => {

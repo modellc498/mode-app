@@ -16,6 +16,16 @@ const CACHE_MAX_FILE = 4 * 1024 * 1024;
 
 type Index = Map<string, { file: File; size: number }>;
 
+/**
+ * Build 29: camera captures are served to the WebView from the app cache at /__mode-capture/<name> instead of
+ * being base64-encoded through injectJavaScript (a 4K clip is tens of MB: build 28 pushed it through the bridge
+ * as hundreds of 180 KB script injections, which could stall or kill the app). Only files registered by the app
+ * itself are reachable here; nothing else in the cache is exposed.
+ */
+export const CAPTURE_PREFIX = "__mode-capture/";
+const CAPTURES_KEPT = 4;
+type Captures = Map<string, { file: File; size: number }>;
+
 function indexDir(dir: Directory, prefix: string, out: Index) {
   for (const entry of dir.list()) {
     if (entry instanceof Directory) {
@@ -38,15 +48,27 @@ export function bundledWebRoot(): Directory | null {
   }
 }
 
-function makeSource(root: Directory): FileSource {
+function makeSource(root: Directory, captures: Captures): FileSource {
   const index: Index = new Map();
   indexDir(root, "", index);
   const cache = new Map<string, Uint8Array>();
   return {
     size(rel) {
+      if (rel.startsWith(CAPTURE_PREFIX)) return captures.get(rel)?.size ?? null;
       return index.get(rel)?.size ?? null;
     },
     read(rel, start, length) {
+      if (rel.startsWith(CAPTURE_PREFIX)) {
+        const shot = captures.get(rel);
+        if (!shot) return new Uint8Array(0);
+        const handle = shot.file.open(FileMode.ReadOnly);
+        try {
+          handle.offset = start;
+          return handle.readBytes(length);
+        } finally {
+          handle.close();
+        }
+      }
       const hit = index.get(rel);
       if (!hit) return new Uint8Array(0);
       let whole = cache.get(rel);
@@ -81,10 +103,38 @@ type Server = ReturnType<typeof TcpSocket.createServer>;
 export class LocalWebServer {
   private server: Server | null = null;
   private readonly source: FileSource;
+  private readonly captures: Captures = new Map();
   port = WEB_PORT;
 
   constructor(root: Directory) {
-    this.source = makeSource(root);
+    this.source = makeSource(root, this.captures);
+  }
+
+  /**
+   * Build 29: expose one camera capture (a file:// URI in the app cache) at a same-origin URL for the WebView.
+   * Keeps the newest CAPTURES_KEPT and deletes older ones from the cache. Returns null if the file is unreadable.
+   */
+  addCapture(uri: string): string | null {
+    try {
+      const file = new File(uri);
+      if (!file.exists) return null;
+      const ext = (/\.([a-z0-9]+)$/i.exec(file.name)?.[1] ?? "bin").toLowerCase();
+      const rel = `${CAPTURE_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+      this.captures.set(rel, { file, size: file.size ?? 0 });
+      while (this.captures.size > CAPTURES_KEPT) {
+        const oldest = this.captures.keys().next().value as string;
+        const gone = this.captures.get(oldest);
+        this.captures.delete(oldest);
+        try {
+          gone?.file.delete();
+        } catch {
+          // already removed
+        }
+      }
+      return `${this.url}${rel}`;
+    } catch {
+      return null;
+    }
   }
 
   get url() {

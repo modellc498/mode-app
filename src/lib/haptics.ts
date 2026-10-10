@@ -1,4 +1,5 @@
 import { loadControls } from "@/lib/controls";
+import { splashAudioContext } from "@/lib/splash-audio";
 
 type NativeBridge = {
   postMessage: (message: string) => void;
@@ -10,13 +11,12 @@ function bridge(): NativeBridge | null {
   return host.ReactNativeWebView ?? null;
 }
 
-let audio: AudioContext | null = null;
-
+// Build 29: share the splash AudioContext (made in a quiet iframe, see splash-audio.ts) so the page-turn whoosh
+// never registers the app as iOS "Now Playing" (a page-level context does, once audioSession.type is "playback").
 function context() {
   if (typeof window === "undefined") return null;
-  const Ctx = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return null;
-  if (!audio) audio = new Ctx();
+  const audio = splashAudioContext();
+  if (!audio) return null;
   if (audio.state === "suspended") void audio.resume();
   return audio;
 }

@@ -3,6 +3,11 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 
+/** Old app-icon art is never shown in the app; treat it as "no photo" so the gold initial shows. */
+function realPhoto(src?: string | null) {
+  return src && !/\/(mode-logo|mode-mark|mode-logo-color|logo|icon|apple-touch-icon)[\w-]*\.png/.test(src) ? src : null;
+}
+
 export function ProfileHalo({
   src,
   name,
@@ -34,10 +39,10 @@ export function ProfileHalo({
     >
       <span className="profile-halo-ring" aria-hidden />
       <span className="profile-halo-spin" aria-hidden />
-      {src && !broken ? (
+      {realPhoto(src) && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src}
+          src={realPhoto(src) ?? undefined}
           alt={name}
           className="profile-halo-photo"
           onError={() => setBroken(true)}
@@ -85,10 +90,10 @@ export function Avatar({
       {ring && !unread && (
         <span className="glow-ring absolute -inset-[2px] rounded-full" />
       )}
-      {src && !broken ? (
+      {realPhoto(src) && !broken ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          src={src}
+          src={realPhoto(src) ?? undefined}
           alt={name}
           className="relative h-full w-full rounded-full object-cover"
           onError={() => setBroken(true)}

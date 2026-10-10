@@ -4,10 +4,11 @@ import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { Compass, House, Inbox, Orbit, Plus, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { useLabsPrefs } from "@/components/LabsOrb";
+import { loadLabsPrefs, useLabsPrefs } from "@/components/LabsOrb";
 import { useAppNav, type TabId } from "@/contexts/app-nav-context";
 import { playShiftWhoosh, shiftHaptic, warmShiftWhoosh } from "@/lib/haptics";
-import { PAGE_TURN_EASE, PAGE_TURN_MS, armLiveCurl, clearLiveCurl, liveCurl, pageTurnEase, startPageShot, writeLiveCurl } from "@/lib/page-curl";
+import { flushSync } from "react-dom";
+import { PAGE_SETTLE_MIN_MS, PAGE_TURN_MS, armLiveCurl, cancelLiveCurl, clearLiveCurl, pageTurnEase, primeNeighbours, unprimeNeighbours, writeLiveCurl } from "@/lib/page-curl";
 import { cn } from "@/lib/utils";
 
 const ALL_TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
@@ -39,6 +40,17 @@ function homeSpin(index: number, from: number, count: number) {
   const want = HOME_SEAT - (12 + DETENT * index);
   const d = (((want - from) % period) + period) % period;
   return from + (d > period / 2 ? d - period : d);
+}
+/** Build 29 dial "Gold Bezel" (option B, picked by the user): icons ride in an engraved bezel band, seats shifted 3°
+ *  so the three on-screen seats sit symmetric in the visible quarter (9°, 45°, 81°). */
+const ICON_K = 0.84;
+const SEAT_SHIFT = -3;
+const SEAT_WINDOW: [number, number] = [-2, 92];
+/** 1 inside the on-screen window, fading to 0 within 14° outside it, so no half-clipped icon peeks. */
+function seatVis(deg: number, win: [number, number] | null) {
+  if (!win) return 1;
+  const out = deg < win[0] ? win[0] - deg : deg > win[1] ? deg - win[1] : 0;
+  return Math.max(0, Math.min(1, 1 - out / 14));
 }
 const HUB_SIZE = 52;
 const HUB_EDGE = 8;
@@ -78,56 +90,44 @@ function reduceMotion() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/**
+ * Build 31 (PC GPU diagnosis G1-G4): one clock drives both the page and the icons. `p` (0..1 of one turn) is
+ * the page progress and the icon travel at the same time, so the icons always ride the circle in the
+ * direction of the turn (forward or back), the gold highlight and the engraved name move at the commit notch,
+ * and nothing waits for a second animation to finish.
+ */
 type Gesture = {
-  phase: "drag" | "spring";
+  phase: "drag" | "auto";
+  origin: TabId;
+  dest: TabId;
+  /** +1 next (icons travel counterclockwise), -1 previous. 0 while a drag has not picked a side. */
+  sign: number;
+  steps: number;
+  originSpin: number;
+  /** Drag: finger angle bookkeeping (degrees, signed, clamped to one notch). */
   lastAngle: number;
   sampleAngle: number;
-  t: number;
   raw: number;
-  shown: number;
-  /** Degrees per second. */
   vel: number;
-  origin: TabId;
+  t: number;
   moved: boolean;
-  intent: "commit" | "cancel";
-  target: number;
-  sign: number;
-  latched: boolean;
-  originSpin: number;
-  didWhoosh: boolean;
   downLabel: string | null;
-  /** Direction switch: icons stay in the circle and the active end flips. */
-  reverse: boolean;
-  /** Icon tap: land on this tab, however many seats away it is. */
-  jump?: TabId;
-  curl: number;
-  curlVel: number;
-  curlFrom: number;
-  curlTo: number;
-  curlT0: number;
-  curlDur: number;
+  armed: boolean;
+  latched: boolean;
+  didWhoosh: boolean;
+  intent: "commit" | "cancel";
+  p: number;
+  /** Auto clock. */
+  pFrom: number;
+  pTo: number;
+  t0: number;
+  dur: number;
+  ease: (t: number) => number;
 };
 
-function armCurlClock(g: Gesture, from: number, to: number) {
-  g.curlFrom = from;
-  g.curlTo = to;
-  g.curl = from;
-  g.curlT0 = performance.now();
-  const dist = Math.min(1, Math.abs(to - from) / DETENT);
-  // A finger that already finished the peel should not sit through another full second.
-  // A tap, or a release with the page still on screen, always uses the full duration.
-  g.curlDur = g.intent === "commit" ? (dist < 0.04 ? 0 : PAGE_TURN_MS) : Math.max(320, PAGE_TURN_MS * dist);
-}
-
-function curlNow(g: Gesture, now: number) {
-  if (g.curlDur <= 0) return g.curl;
-  return g.curlFrom + (g.curlTo - g.curlFrom) * pageTurnEase((now - g.curlT0) / g.curlDur);
-}
-
-function curlSettled(g: Gesture, now: number) {
-  // curlT0 stays 0 until the clock is armed. A frame in that gap must not commit.
-  if (!g.curlT0) return false;
-  return g.curlDur <= 0 || now - g.curlT0 >= g.curlDur;
+function easeOutCubic(t: number) {
+  const x = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - x, 3);
 }
 
 function clampPill(x: number) {
@@ -148,6 +148,9 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   const [facing, setFacing] = useState<"left" | "right">("left");
   const facingRef = useRef<"left" | "right">("left");
   const [gliding, setGliding] = useState(false);
+  /** Tab the highlight and engraved name show. Moves at the commit notch, before the tab itself changes. */
+  const [litId, setLitId] = useState<TabId | null>(null);
+  const litRef = useRef<TabId | null>(null);
   const [dragging, setDragging] = useState(false);
   const spinTimer = useRef(0);
   const turnsRef = useRef(0);
@@ -163,9 +166,9 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   const pendingLabel = useRef<string | null>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const radius = dialRadius(viewport);
-  const iconR = Math.round(radius * 0.64);
+  const iconR = Math.round(radius * ICON_K);
   const hub = radius;
-  const layoutRef = useRef({ angles: ARC, hubX: hub, hubY: hub, iconR });
+  const layoutRef = useRef({ angles: ARC, hubX: hub, hubY: hub, iconR, shift: 0, win: null as [number, number] | null });
   setTabRef.current = setTab;
   const spaceRight = viewport - (pillLeft + PILL_W);
   const side: "right" | "left" = spaceRight >= pillLeft ? "right" : "left";
@@ -187,7 +190,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     );
   const currentId: TabId = createOpen ? "create" : tab;
   tabRef.current = currentId;
-  layoutRef.current = { angles, hubX: hub, hubY: hub, iconR };
+  layoutRef.current = { angles, hubX: hub, hubY: hub, iconR, shift: SEAT_SHIFT, win: SEAT_WINDOW };
   const arcStartDeg = Math.min(...angles);
   const paintOrbit = gesture.current ? orbitRef.current : orbit;
   const queueSeats = TABS.map((item, index) => ({
@@ -213,11 +216,14 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     };
   }, []);
 
+  // diag30: open the dial only when it is switched on in Labs (to show it), not on every launch - an
+  // open dial's scrim swallowed the first tap on any button of the screen behind it.
+  const dialWas = useRef<boolean | null>(null);
   useEffect(() => {
-    if (rotaryDial) {
-      setOpen(true);
-      warmShiftWhoosh();
-    }
+    if (dialWas.current === null) dialWas.current = loadLabsPrefs().rotaryDial; // the stored value at launch
+    if (rotaryDial) warmShiftWhoosh();
+    if (rotaryDial && dialWas.current === false) setOpen(true);
+    dialWas.current = rotaryDial;
   }, [rotaryDial]);
 
   // Whatever changed the tab (dial, tap, deep link, push), rest it on the middle seat so it and
@@ -234,8 +240,9 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   }, [currentId, open]);
 
   if (fullscreen) return null;
+  const shownId: TabId = litId ?? currentId;
 
-  function publishOrbit(absolute: number, curlDelta: number | null) {
+  function publishOrbit(absolute: number) {
     orbitRef.current = absolute;
     const stage = stageRef.current;
     const layout = layoutRef.current;
@@ -243,27 +250,27 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     const period = DETENT * layout.angles.length;
     if (stage) {
       stage.dataset.orbit = absolute.toFixed(1);
-      const fold = curlDelta == null ? 0 : Math.min(1, Math.abs(curlDelta) / DETENT);
-      stage.dataset.fold = fold.toFixed(3);
       const live = gesture.current;
       stage.dataset.turns = String(turnsRef.current);
+      stage.dataset.fold = live ? live.p.toFixed(3) : "0";
       if (live) {
         stage.dataset.origin = live.origin;
         stage.dataset.commit = live.latched ? "latched" : "open";
         stage.dataset.gesture = live.phase;
-        stage.dataset.span = Math.abs(live.shown).toFixed(1);
-        stage.dataset.capped = Math.abs(live.raw) >= DETENT - 0.4 ? "1" : "0";
+        stage.dataset.span = (live.p * DETENT).toFixed(1);
       }
       const buttons = stage.querySelectorAll<HTMLElement>(".corner-tab");
       const seats: { label: string; angle: number }[] = [];
       buttons.forEach((button, index) => {
         const angle = wrapDeg(layout.angles[index] + absolute, start, period);
-        const point = arcPoint(angle, layout.iconR, layout.hubX, layout.hubY);
-        button.style.transform = `translate3d(${point.x}px, ${point.y}px, 0) translate(-50%, -50%)`;
+        const point = arcPoint(angle + layout.shift, layout.iconR, layout.hubX, layout.hubY);
+        button.style.transform = `translate3d(${point.x.toFixed(2)}px, ${point.y.toFixed(2)}px, 0) translate(-50%, -50%)`;
+        const vis = seatVis(angle + layout.shift, layout.win);
+        button.style.opacity = vis < 1 ? vis.toFixed(3) : "";
+        button.style.pointerEvents = vis < 0.5 ? "none" : "";
+        button.style.setProperty("--seat-deg", `${(angle + layout.shift).toFixed(2)}deg`);
         seats.push({ label: button.getAttribute("aria-label") || "", angle });
       });
-      // Front → back. Left/next keeps the back on the right. Right/prev mirrors
-      // that, so the back is the left end of the same circle.
       seats.sort((a, b) => (facingRef.current === "right" ? b.angle - a.angle : a.angle - b.angle));
       stage.dataset.queue = seats.map((seat) => seat.label).join(">");
       stage.dataset.facing = facingRef.current;
@@ -272,7 +279,12 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     if (!gesture.current) {
       setOrbit((prev) => (Math.abs(prev - absolute) < 0.04 ? prev : absolute));
     }
-    if (curlDelta != null && !reduceMotion()) writeLiveCurl(curlDelta, DETENT);
+  }
+
+  function light(id: TabId | null) {
+    if (litRef.current === id) return;
+    litRef.current = id;
+    setLitId(id);
   }
 
   function stopGesture() {
@@ -303,45 +315,39 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     return Math.max(-DETENT, Math.min(DETENT, value));
   }
 
-  /** One-notch ease. It approaches the stop and does not cross it or ring. */
-  function easeNotch(current: number, target: number, dtSec: number) {
-    const next = current + (target - current) * (1 - Math.exp(-PAGE_TURN_EASE * dtSec));
-    if ((target - current) * (target - next) <= 0) return target;
-    return clampNotch(next);
-  }
-
+  /** Whoosh + haptic once, and the highlight/name, when the turn crosses the commit notch (either way). */
   function notch(g: Gesture) {
-    if (g.latched && Math.sign(g.shown || g.sign) !== g.sign && Math.abs(g.shown) > 4) {
-      g.latched = false;
-      g.didWhoosh = false;
-    }
-    if (!g.latched && Math.abs(g.shown) / DETENT >= COMMIT_RATIO) {
+    const past = g.p >= COMMIT_RATIO;
+    if (past && !g.latched) {
       g.latched = true;
-      g.sign = Math.sign(g.shown) || 1;
       if (!g.didWhoosh) {
         g.didWhoosh = true;
         playShiftWhoosh();
         shiftHaptic();
       }
+    } else if (!past && g.latched && g.phase === "drag") {
+      g.latched = false;
     }
+    light(g.latched ? g.dest : g.origin);
   }
 
-  function iconPlan(sign: number) {
-    const nextFacing = sign > 0 ? "left" : "right";
-    const reverse = facingRef.current !== nextFacing;
-    return { reverse, shown: reverse ? 0 : sign * DETENT };
+  function ringSteps(from: TabId, to: TabId) {
+    const a = ORDER.indexOf(from);
+    const b = ORDER.indexOf(to);
+    const forward = (b - a + ORDER.length) % ORDER.length;
+    const backward = (a - b + ORDER.length) % ORDER.length;
+    return forward <= backward ? { sign: 1, steps: forward } : { sign: -1, steps: backward };
   }
 
   function finishCommit(g: Gesture) {
     const nextFacing = g.sign > 0 ? "left" : "right";
     facingRef.current = nextFacing;
     setFacing(nextFacing);
-    const next = g.jump ?? shiftTab(g.origin, g.sign);
-    tabRef.current = next;
+    tabRef.current = g.dest;
     turnsRef.current += 1;
     const stage = stageRef.current;
     if (stage) stage.dataset.turns = String(turnsRef.current);
-    setTabRef.current(next);
+    setTabRef.current(g.dest);
     setMotion(g.sign > 0 ? "right" : "left");
     window.clearTimeout(spinTimer.current);
     spinTimer.current = window.setTimeout(() => setMotion(""), 900);
@@ -350,11 +356,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   function signForLabel(label: string): 1 | -1 | null {
     const item = TABS.find((entry) => entry.label === label);
     if (!item || item.id === tabRef.current) return null;
-    const from = ORDER.indexOf(tabRef.current);
-    const to = ORDER.indexOf(item.id);
-    const forward = (to - from + ORDER.length) % ORDER.length;
-    const backward = (from - to + ORDER.length) % ORDER.length;
-    return forward <= backward ? 1 : -1;
+    return ringSteps(tabRef.current, item.id).sign > 0 ? 1 : -1;
   }
 
   function flushQueuedTurn() {
@@ -371,170 +373,146 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     if (sign) turnOne(sign);
   }
 
-  /** Paint the settled curl, then change the tab on the next frame so the sheet cannot rewind. */
-  function releaseSettled(g: Gesture, commit: boolean) {
-    glideRaf.current = window.requestAnimationFrame(() => {
-      if (commit) finishCommit(g);
-      publishOrbit(spinRef.current, null);
-      clearLiveCurl();
-      stopGesture();
-      flushQueuedTurn();
-    });
+  /** Icons for progress p of the current gesture: one clock, along the circle, in the turn's direction. */
+  function iconsAt(g: Gesture) {
+    return g.originSpin - g.sign * g.steps * DETENT * g.p;
   }
 
-  /** Icon tap and drag share this: shot, curl, snap, then the tab changes. One notch only. */
+  /** Land the turn: commit swaps the tab in the same task (no frame of the old page or of Create), then clears. */
+  function land(g: Gesture) {
+    if (g.intent === "commit") {
+      g.p = 1;
+      const absolute = g.originSpin - g.sign * g.steps * DETENT;
+      spinRef.current = absolute;
+      publishOrbit(absolute);
+      writeLiveCurl(1, 1);
+      flushSync(() => finishCommit(g));
+      clearLiveCurl();
+    } else {
+      g.p = 0;
+      publishOrbit(g.originSpin);
+      if (g.armed) cancelLiveCurl();
+      else unprimeNeighbours();
+    }
+    light(null);
+    stopGesture();
+    flushQueuedTurn();
+  }
+
+  function startAuto(g: Gesture, to: number, dur: number, ease: (t: number) => number, now: number) {
+    g.phase = "auto";
+    g.pFrom = g.p;
+    g.pTo = to;
+    g.dur = dur;
+    g.ease = ease;
+    g.t0 = now;
+    g.intent = to >= 1 ? "commit" : "cancel";
+  }
+
+  function newGesture(origin: TabId, angle: number, label: string | null): Gesture {
+    return {
+      phase: "drag",
+      origin,
+      dest: origin,
+      sign: 0,
+      steps: 1,
+      originSpin: spinRef.current,
+      lastAngle: angle,
+      sampleAngle: angle,
+      raw: 0,
+      vel: 0,
+      t: performance.now(),
+      moved: false,
+      downLabel: label,
+      armed: false,
+      latched: false,
+      didWhoosh: false,
+      intent: "cancel",
+      p: 0,
+      pFrom: 0,
+      pTo: 0,
+      t0: 0,
+      dur: 0,
+      ease: pageTurnEase,
+    };
+  }
+
+  /** Icon tap (or queued turn): the page and the icons start on the very next frame (diagnosis G4). */
   function turnOne(sign: 1 | -1, jump?: TabId) {
     if (gesture.current) {
       if (pendingSign.current == null && !pendingLabel.current) pendingSign.current = sign;
       return;
     }
     const origin = tabRef.current;
-    const plan = iconPlan(sign);
+    const dest = jump ?? shiftTab(origin, sign);
+    const steps = jump ? Math.max(1, ringSteps(origin, jump).steps) : 1;
+    const g = newGesture(origin, 0, null);
+    g.sign = sign;
+    g.dest = dest;
+    g.steps = steps;
+    g.moved = true;
     if (reduceMotion()) {
-      if (!plan.reverse) spinRef.current -= sign * DETENT;
-      finishCommit({
-        phase: "spring",
-        lastAngle: 0,
-        sampleAngle: 0,
-        t: 0,
-        raw: 0,
-        shown: 0,
-        vel: 0,
-        origin,
-        moved: true,
-        intent: "commit",
-        target: plan.shown,
-        sign,
-        latched: true,
-        originSpin: spinRef.current,
-        didWhoosh: true,
-        downLabel: null,
-        reverse: plan.reverse,
-        jump,
-        curl: 0,
-        curlVel: 0,
-        curlFrom: 0,
-        curlTo: 0,
-        curlT0: 0,
-        curlDur: 0,
-      });
-      publishOrbit(spinRef.current, null);
+      g.intent = "commit";
+      land(g);
       return;
     }
-    stopGesture();
-    startPageShot();
-    armLiveCurl(origin, sign > 0 ? "next" : "prev");
+    window.cancelAnimationFrame(glideRaf.current);
+    armLiveCurl(origin, sign > 0 ? "next" : "prev", dest);
+    g.armed = true;
     playShiftWhoosh();
     shiftHaptic();
-    gesture.current = {
-      phase: "spring",
-      lastAngle: 0,
-      sampleAngle: 0,
-      t: performance.now(),
-      raw: 0,
-      shown: 0,
-      vel: 0,
-      origin,
-      moved: true,
-      intent: "commit",
-      target: plan.shown,
-      sign,
-      latched: true,
-      originSpin: spinRef.current,
-      didWhoosh: true,
-      downLabel: null,
-      reverse: plan.reverse,
-      jump,
-      curl: 0,
-      curlVel: 0,
-      curlFrom: 0,
-      curlTo: 0,
-      curlT0: 0,
-      curlDur: 0,
-    };
+    g.didWhoosh = true;
+    gesture.current = g;
     setGliding(true);
     stageRef.current?.classList.add("is-gliding");
-    // The sheet is cloned inside armLiveCurl. Give it a frame to rasterize
-    // before the clock starts, or the first painted frame skips ahead.
-    const kick = () => {
-      const g = gesture.current;
-      if (!g) return;
-      armCurlClock(g, 0, sign * DETENT);
-      glideRaf.current = window.requestAnimationFrame(frame);
-    };
-    glideRaf.current = window.requestAnimationFrame(() => {
-      glideRaf.current = window.requestAnimationFrame(kick);
-    });
+    // Clock starts one frame back, so the first painted frame already shows the turn under way.
+    const now = performance.now();
+    startAuto(g, 1, PAGE_TURN_MS, pageTurnEase, now - 16.7);
+    frame(now);
   }
 
-  function frame() {
+  function frame(stamp?: number) {
     const g = gesture.current;
     if (!g) return;
-    const now = performance.now();
+    const now = typeof stamp === "number" ? Math.max(stamp, performance.now()) : performance.now();
     const dtSec = Math.max(0.001, Math.min(0.034, (now - g.t) / 1000));
     g.t = now;
-
     if (g.phase === "drag") {
-      // Negate so the icons travel with the finger. A leftward drag (counterclockwise
-      // on the corner hub) is the existing next direction.
+      // Negate so the icons travel with the finger. A leftward drag (counterclockwise on the corner hub) is next.
       const delta = -shortestTurn(g.lastAngle, g.sampleAngle);
       g.lastAngle = g.sampleAngle;
       if (Math.abs(delta) > 0.15) {
-        const next = clampNotch(g.raw + delta);
-        const applied = next - g.raw;
-        g.raw = next;
-        // Overflow past one detent is discarded. Velocity cannot bank a second notch.
-        g.vel = Math.max(-120, Math.min(120, applied / dtSec));
+        const nextRaw = clampNotch(g.raw + delta);
+        const applied = nextRaw - g.raw;
+        g.raw = nextRaw;
+        g.vel = Math.max(-140, Math.min(140, applied / dtSec));
         if (Math.abs(g.raw) > 3) g.moved = true;
       } else {
         g.vel *= 0.5;
       }
-      // Finger position, 1:1. No spring and no acceleration while the pointer is down.
-      g.shown = g.raw;
-      g.curl = g.shown;
-      notch(g);
-      if (!reduceMotion() && !liveCurl.active && Math.abs(g.raw) > 1.5) {
-        startPageShot();
-        armLiveCurl(g.origin, g.raw >= 0 ? "next" : "prev");
+      const side = Math.sign(g.raw);
+      if (!reduceMotion() && Math.abs(g.raw) > 1.5 && side !== 0 && side !== g.sign) {
+        // First pick of a side, or the finger crossed back over the start: (re)arm toward that side.
+        if (g.armed) cancelLiveCurl();
+        g.sign = side;
+        g.dest = shiftTab(g.origin, side);
+        armLiveCurl(g.origin, side > 0 ? "next" : "prev", g.dest);
+        g.armed = true;
+        g.latched = false;
       }
-      publishOrbit(g.originSpin - g.shown, liveCurl.active ? g.shown : null);
-    } else if (g.reverse && g.intent === "commit") {
-      g.shown = easeNotch(g.shown, 0, dtSec);
-      g.curl = curlNow(g, now);
-      g.vel = 0;
-      g.curlVel = 0;
-      publishOrbit(g.originSpin - g.shown, g.curl);
-      const iconsHome = Math.abs(g.shown) < 0.35;
-      if (iconsHome && curlSettled(g, now)) {
-        g.shown = 0;
-        g.curl = g.curlTo;
-        spinRef.current = g.originSpin;
-        publishOrbit(g.originSpin, g.curl);
-        releaseSettled(g, true);
-        return;
-      }
+      // Finger position, 1:1, for the page and the icons alike.
+      g.p = g.sign !== 0 && Math.sign(g.raw) === g.sign ? Math.abs(g.raw) / DETENT : 0;
+      if (g.armed) notch(g);
+      publishOrbit(g.sign ? iconsAt(g) : g.originSpin);
+      if (g.armed) writeLiveCurl(g.p, 1);
     } else {
-      g.shown = easeNotch(g.shown, g.target, dtSec);
-      g.vel = 0;
-      if (g.curlDur > 0) g.curl = curlNow(g, now);
-      const curlDelta = liveCurl.active ? (g.curlDur > 0 ? g.curl : g.shown) : null;
-      publishOrbit(g.originSpin - g.shown, curlDelta);
-      const iconsSettled = Math.abs(g.target - g.shown) < 0.35;
-      const curlDone = !liveCurl.active || curlSettled(g, now);
-      if (iconsSettled && curlDone) {
-        g.shown = g.target;
-        if (g.intent === "commit") {
-          g.curl = g.curlTo;
-          const absolute = g.originSpin - g.target;
-          spinRef.current = absolute;
-          publishOrbit(absolute, liveCurl.active ? g.curl : null);
-        } else if (liveCurl.active) {
-          g.curl = 0;
-          publishOrbit(g.originSpin, 0);
-        } else {
-          publishOrbit(g.originSpin, null);
-        }
-        releaseSettled(g, g.intent === "commit");
+      const k = g.dur <= 0 ? 1 : Math.min(1, (now - g.t0) / g.dur);
+      g.p = g.pFrom + (g.pTo - g.pFrom) * g.ease(k);
+      notch(g);
+      publishOrbit(iconsAt(g));
+      if (g.armed) writeLiveCurl(g.p, 1);
+      if (k >= 1) {
+        land(g);
         return;
       }
     }
@@ -545,53 +523,39 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     const g = gesture.current;
     if (!g || g.phase !== "drag") return;
     if (Math.abs(g.raw) < 6 && !g.latched) {
-      const label = g.downLabel;
-      clearLiveCurl();
+      const item = TABS.find((tab) => tab.label === g.downLabel);
+      const turning = !!item && item.id !== g.origin;
+      if (g.armed) cancelLiveCurl();
+      else if (!turning) unprimeNeighbours(); // a turn keeps the primed page painted until it reveals it
+      publishOrbit(g.originSpin);
+      light(null);
       stopGesture();
-      const item = TABS.find((tab) => tab.label === label);
-      if (item && item.id !== tabRef.current) {
-        const from = ORDER.indexOf(tabRef.current);
-        const to = ORDER.indexOf(item.id);
-        const forward = (to - from + ORDER.length) % ORDER.length;
-        const backward = (from - to + ORDER.length) % ORDER.length;
-        // A tap goes straight to the tapped tab (one page turn), not one seat toward it.
-        turnOne(forward <= backward ? 1 : -1, item.id);
-      }
+      // A tap goes straight to the tapped tab (one page turn), not one seat toward it.
+      if (item && turning) turnOne(ringSteps(tabRef.current, item.id).sign > 0 ? 1 : -1, item.id);
       return;
     }
-    g.phase = "spring";
     // A flick can finish the one open notch. It cannot add another.
     const flick = Math.max(-DETENT * 0.34, Math.min(DETENT * 0.34, g.vel * 0.05));
-    const projected = clampNotch(g.shown + flick);
-    g.vel = 0;
-    g.curlVel = 0;
-    if (!g.latched && Math.abs(projected) / DETENT >= COMMIT_RATIO) {
-      g.latched = true;
-      g.sign = Math.sign(projected) || 1;
+    const projected = g.sign ? (Math.sign(g.raw + flick) === g.sign ? Math.abs(clampNotch(g.raw + flick)) / DETENT : 0) : 0;
+    const now = performance.now();
+    if (g.armed && (g.latched || projected >= COMMIT_RATIO)) {
       if (!g.didWhoosh) {
         g.didWhoosh = true;
         playShiftWhoosh();
         shiftHaptic();
       }
-    }
-    if (g.latched) {
-      g.intent = "commit";
-      const plan = iconPlan(g.sign);
-      g.reverse = plan.reverse;
-      g.target = plan.shown;
-      g.curlVel = 0;
-      armCurlClock(g, g.shown, g.sign * DETENT);
+      g.latched = true;
+      startAuto(g, 1, Math.max(PAGE_SETTLE_MIN_MS, PAGE_TURN_MS * (1 - g.p) * 0.85), easeOutCubic, now);
     } else {
-      g.intent = "cancel";
-      g.reverse = false;
-      g.target = 0;
-      g.curlVel = 0;
-      armCurlClock(g, g.shown, 0);
+      startAuto(g, 0, Math.max(PAGE_SETTLE_MIN_MS, PAGE_TURN_MS * g.p * 0.85), easeOutCubic, now);
+      g.latched = false;
     }
     setDragging(false);
     setGliding(true);
     stageRef.current?.classList.remove("is-dragging");
     stageRef.current?.classList.add("is-gliding");
+    window.cancelAnimationFrame(glideRaf.current);
+    glideRaf.current = window.requestAnimationFrame(frame);
   }
 
   function onDialDown(event: PointerEvent<HTMLDivElement>) {
@@ -607,32 +571,10 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
       }
       return;
     }
+    // Paint both neighbouring pages now, before anything moves, so the turn never waits on a first paint.
+    primeNeighbours(tabRef.current);
     const angle = hubAngle(event.clientX, event.clientY);
-    gesture.current = {
-      phase: "drag",
-      lastAngle: angle,
-      sampleAngle: angle,
-      t: performance.now(),
-      raw: 0,
-      shown: 0,
-      vel: 0,
-      origin: tabRef.current,
-      moved: false,
-      intent: "cancel",
-      target: 0,
-      sign: 1,
-      latched: false,
-      originSpin: spinRef.current,
-      didWhoosh: false,
-      downLabel: label,
-      reverse: false,
-      curl: 0,
-      curlVel: 0,
-      curlFrom: 0,
-      curlTo: 0,
-      curlT0: 0,
-      curlDur: 0,
-    };
+    gesture.current = newGesture(tabRef.current, angle, label);
     setDragging(true);
     setGliding(false);
     stageRef.current?.classList.add("is-dragging");
@@ -710,6 +652,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
         data-queue={queue}
         data-facing={facing}
         data-back-side={facing === "right" ? "left" : "right"}
+        data-dial="B"
         style={{
           left: open ? stageLeft : pillLeft,
           ...(open
@@ -727,27 +670,27 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
       >
         {open && (
           <div className="dial-glass" aria-hidden>
-            <svg className="dial-arc" viewBox="0 0 200 200">
-              <circle cx="100" cy="100" r="99.2" fill="none" stroke="rgba(230,197,106,0.92)" strokeWidth="0.7" />
-            </svg>
+            <DialFace trackK={ICON_K} homeDeg={HOME_SEAT + SEAT_SHIFT} activeLabel={TABS.find((t) => t.id === shownId)?.label ?? ""} />
           </div>
         )}
         {open &&
           TABS.map((item, i) => {
             const arcStartDeg = Math.min(...angles);
-            const p = arcPoint(
-              wrapDeg(angles[i] + paintOrbit, arcStartDeg, DETENT * angles.length),
-              iconR,
-              hub,
-              hub,
-            );
-            const active = item.id === currentId;
+            const seatDeg = wrapDeg(angles[i] + paintOrbit, arcStartDeg, DETENT * angles.length) + SEAT_SHIFT;
+            const p = arcPoint(seatDeg, iconR, hub, hub);
+            const vis = seatVis(seatDeg, SEAT_WINDOW);
+            const active = item.id === shownId;
             return (
               <button
                 key={item.id}
                 type="button"
                 className={cn("corner-tab", active && "is-on")}
-                style={{ transform: `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)` }}
+                style={{
+                  transform: `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -50%)`,
+                  opacity: vis < 1 ? vis : undefined,
+                  pointerEvents: vis < 0.5 ? "none" : undefined,
+                  ["--seat-deg" as string]: `${seatDeg.toFixed(2)}deg`,
+                }}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
                 onClick={(event) => {
@@ -758,7 +701,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
                   }
                 }}
               >
-                <item.Icon strokeWidth={1.25} />
+                <item.Icon strokeWidth={active ? 1.25 : 1.5} />
                 <span>{item.label}</span>
                 {item.id === "inbox" && unread > 0 && <i className="corner-unread" />}
               </button>
@@ -782,4 +725,54 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
 
   if (!mounted || typeof document === "undefined") return node;
   return createPortal(node, document.body);
+}
+
+
+/** Gold Bezel face. viewBox 0..200 maps the full dial circle; (100,100) is the MODE hub. */
+function DialFace({ trackK, homeDeg, activeLabel }: { trackK: number; homeDeg: number; activeLabel: string }) {
+  void trackK;
+  const pt = (deg: number, r: number) => {
+    const t = (deg * Math.PI) / 180;
+    return [100 + Math.sin(t) * r, 100 - Math.cos(t) * r] as const;
+  };
+  const arc = (a0: number, a1: number, r: number) => {
+    const [x0, y0] = pt(a0, r);
+    const [x1, y1] = pt(a1, r);
+    return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+  };
+  const ticks = (step: number, r0: number, r1: number, majorEvery: number, r0Major: number) =>
+    Array.from({ length: Math.round(360 / step) }, (_, i) => {
+      const d = i * step;
+      const major = i % majorEvery === 0;
+      const [x0, y0] = pt(d, major ? r0Major : r0);
+      const [x1, y1] = pt(d, r1);
+      return <line key={i} x1={x0} y1={y0} x2={x1} y2={y1} className={major ? "dial-tick is-major" : "dial-tick"} />;
+    });
+  const label = activeLabel.toUpperCase();
+  const [px, py] = pt(homeDeg, 100);
+  const [qx, qy] = pt(homeDeg, 91.5);
+  const lr = 56;
+  return (
+    <svg className="dial-face" viewBox="0 0 200 200">
+      <defs>
+        <radialGradient id="dB-band" cx="100" cy="100" r="100" gradientUnits="userSpaceOnUse">
+          <stop offset="0.7" stopColor="rgba(0,0,0,0)" />
+          <stop offset="0.71" stopColor="rgba(22,17,10,0.92)" />
+          <stop offset="0.97" stopColor="rgba(10,8,5,0.96)" />
+          <stop offset="1" stopColor="rgba(60,46,20,0.9)" />
+        </radialGradient>
+        <path id="dB-label" d={arc(homeDeg - 40, homeDeg + 40, lr)} />
+      </defs>
+      <circle cx="100" cy="100" r="100" fill="url(#dB-band)" />
+      <g>{ticks(6, 96, 98.6, 5, 94.5)}</g>
+      <circle cx="100" cy="100" r="99.3" className="dial-rim is-thick" />
+      <circle cx="100" cy="100" r="71" className="dial-rim" />
+      <circle cx="100" cy="100" r="68" className="dial-hair" />
+      <path d={arc(homeDeg - 16, homeDeg + 16, 71)} className="dial-track-lit" />
+      <path d={`M ${px} ${py} L ${qx} ${qy}`} className="dial-pointer" />
+      <text className="dial-caption">
+        <textPath href="#dB-label" startOffset="50%" textAnchor="middle">{label}</textPath>
+      </text>
+    </svg>
+  );
 }
