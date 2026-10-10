@@ -4,7 +4,7 @@ import { GENESIS_GUESS_LINE, GENESIS_LOCKUP, GENESIS_PRIVACY_LINE } from "@/lib/
 import { colorName } from "@/lib/genesis/palette";
 import { cn } from "@/lib/utils";
 
-/** "Genesis · Fashion Sense" lockup with the on-device privacy line. */
+/** "Genesis · Fashion Sense" lockup with the Gemini privacy line. */
 export function GenesisBadge({ className, compact = false }: { className?: string; compact?: boolean }) {
   return (
     <p

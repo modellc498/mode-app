@@ -210,7 +210,7 @@ export function ExploreTab() {
           <section className="ai-atelier" aria-label={GENESIS_LOCKUP}>
             <header>
               <p>{GENESIS_LOCKUP}</p>
-              <span>On-device. Photos stay on your phone.</span>
+              <span>Powered by Google Gemini. Photos are sent to Gemini.</span>
             </header>
             <button type="button" onClick={() => push({ type: "create", view: "digitize" })}>
               <ScanLine />

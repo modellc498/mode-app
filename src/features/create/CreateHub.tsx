@@ -124,7 +124,7 @@ export function CreateHub() {
           <img src="/looks/post-silk-2.jpg" alt="" />
           <span className="create-tile-copy">
             <strong>Closet Scan</strong>
-            <em>Fashion Sense · on-device</em>
+            <em>Fashion Sense · Google Gemini</em>
           </span>
         </button>
 
@@ -269,7 +269,7 @@ export function DigitizeFlow() {
     setNameTouched(false);
     try {
       setPreview(image);
-      // Genesis reads the pixels in this page — the photo is never uploaded.
+      // Fashion Sense Digitize: the photo goes to Google Gemini (on-device fallback offline).
       const dig = await apiFetch("/api/gemini/digitize", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

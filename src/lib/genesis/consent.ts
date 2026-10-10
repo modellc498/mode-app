@@ -1,4 +1,4 @@
-/** One-time opt-in for the Genesis conversation (texts + voice to xAI; photos stay on the phone). */
+/** One-time opt-in for the Genesis conversation (texts + voice go to Google Gemini via Firebase AI Logic). */
 const KEY = "mode.genesis.chatConsent.v1";
 
 export function hasGenesisConsent(): boolean {
