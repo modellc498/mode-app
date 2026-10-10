@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 /**
- * Genesis conversation checks (part of npm run test:genesis):
- *  1. Routing/privacy: only /api/genesis/chat|token reach the network, as text.
- *     Photo/image data is refused before fetch; Fashion Sense stays on-device.
- *  2. Conversation state machine drives the face (text, voice, barge-in, errors).
- *  3. Proxy handlers (mocked xAI): CORS lock, rate limit, missing key, streaming.
+ * Genesis on Google Gemini (part of npm run test:genesis). Gemini is mocked:
+ *  1. Fashion Sense routes (Scan, Digitize, Aura, Alchemy, outfit, lens) call
+ *     Gemini, photos included; failures and offline fall back on-device.
+ *  2. Genesis text chat streams through Gemini; errors map to notices.
+ *  3. Gemini Live messages drive the conversation/face (VAD turns, barge-in).
+ *  4. The xAI proxy is gone: no XAI key, no /api/genesis routes.
  */
 require("./genesis-ts-hook.cjs");
 const assert = require("node:assert/strict");
@@ -13,11 +14,12 @@ const fs = require("node:fs");
 
 const ROOT = path.resolve(__dirname, "..");
 const src = (p) => path.join(ROOT, "src", p);
-const fetchLog = [];
-globalThis.fetch = async (url, init = {}) => {
-  fetchLog.push({ url: String(url), init });
-  return new Response(new Blob(["Navy wool, always."]).stream(), { status: 200, headers: { "Content-Type": "text/plain" } });
+let fetches = 0;
+globalThis.fetch = async (u) => {
+  fetches++;
+  throw new Error(`unexpected fetch ${u}`);
 };
+const setOnline = (on) => Object.defineProperty(globalThis, "navigator", { value: { onLine: on }, configurable: true });
 
 async function run(label, fn) {
   try {
@@ -31,90 +33,128 @@ async function run(label, fn) {
 const fresh = () => {
   for (const k of Object.keys(require.cache)) if (k.startsWith(path.join(ROOT, "src"))) delete require.cache[k];
 };
+const PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 (async () => {
-  console.log("Genesis chat routing (photos never leave)");
+  console.log("Fashion Sense on Gemini (mocked)");
   for (const isStatic of ["1", ""]) {
     process.env.NEXT_PUBLIC_MODE_STATIC = isStatic;
-    delete process.env.NEXT_PUBLIC_GENESIS_API_BASE;
     fresh();
+    setOnline(true);
     const flavour = isStatic ? "static/iOS" : "web";
-    const { apiFetch, answersOnDevice } = require(src("lib/api-local.ts"));
-    const { DEMO_CLOSET } = require(src("lib/seed-data.ts"));
-    const { closetAsText } = require(src("lib/genesis/network.ts"));
-
-    await run(`[${flavour}] only /api/genesis/chat|token go to the network`, async () => {
-      assert.equal(answersOnDevice("/api/genesis/chat"), false);
-      assert.equal(answersOnDevice("/api/genesis/token"), false);
-      for (const r of ["/api/gemini/scan", "/api/gemini/digitize", "/api/lens", "/api/gemini/aura", "/api/gemini/alchemy", "/api/gemini/outfit"])
-        assert.equal(answersOnDevice(r), true, r);
-      assert.equal(answersOnDevice("/api/genesis/anything-else"), Boolean(isStatic), "unknown genesis paths are not proxied");
+    const G = require(src("lib/genesis/gemini-client.ts"));
+    const { apiFetch } = require(src("lib/api-local.ts"));
+    const { DEMO_CLOSET, DEMO_POSTS } = require(src("lib/seed-data.ts"));
+    const post = (DEMO_POSTS || [])[0] || { id: "p", caption: "Navy tailoring", lookHex: "#1E2A44", imageUrl: PNG };
+    const calls = [];
+    const answers = {
+      scan: { hexes: ["#112233", "#445566", "#778899", "#AABBCC"] },
+      digitize: { dominantHexCode: "#1e4db7", materialComposition: "Wool flannel", itemCategory: "Blazer" },
+      lens: { query: "navy wool flannel blazer" },
+      aura: { score: 87, reasons: ["Navy anchors it"], complete: [{ itemId: DEMO_CLOSET[0].id, reason: "same depth" }], clash: [] },
+      alchemy: { description: "Rebuilt from your rail.", items: [{ id: DEMO_CLOSET[0].id, role: "top", reason: "anchor" }], gaps: [] },
+      outfit: { description: "Tonal navy.", score: 90, items: [{ id: DEMO_CLOSET[0].id, role: "Anchor", reason: "base" }], alternatives: [] },
+    };
+    const which = (p) => (/Color Scanner/.test(p) ? "scan" : /single garment/.test(p) ? "digitize" : /shopping lens/.test(p) ? "lens" : /Aura/.test(p) ? "aura" : /Alchemy/.test(p) ? "alchemy" : "outfit");
+    G.setGeminiGenerate(async (prompt, opts = {}) => {
+      calls.push({ kind: which(prompt), image: opts.image || null, prompt });
+      return JSON.stringify(answers[which(prompt)]);
     });
-
-    await run(`[${flavour}] chat goes out as text with closet lines only`, async () => {
-      fetchLog.length = 0;
-      const closet = closetAsText(DEMO_CLOSET);
-      const body = { messages: [{ role: "user", content: "What should I wear tonight?" }], closet };
-      const res = await apiFetch("/api/genesis/chat", { method: "POST", body: JSON.stringify(body) });
-      assert.equal(res.status, 200);
-      assert.equal(fetchLog.length, 1);
-      const want = isStatic ? "https://mode-matching-outfit.netlify.app/api/genesis/chat" : "/api/genesis/chat";
-      assert.equal(fetchLog[0].url, want);
-      const sent = String(fetchLog[0].init.body);
-      assert.ok(!/data:image|base64|imageUrl|imageBase64|https?:\/\/|mode-media:/i.test(sent), sent.slice(0, 300));
-      assert.ok(closet.length > 0 && closet.every((c) => Object.keys(c).sort().join() === "category,color,material,name"));
-    });
-
-    await run(`[${flavour}] image payloads are refused before any fetch`, async () => {
-      fetchLog.length = 0;
-      const bad = [
-        { messages: [{ role: "user", content: "look data:image/jpeg;base64,/9j/4AAQ" }] },
-        { messages: [{ role: "user", content: "hi" }], imageBase64: "AAAA" },
-        { messages: [{ role: "user", content: "hi" }], closet: [{ name: "Coat", imageUrl: "https://x/y.jpg" }] },
-        { messages: [{ role: "user", content: "A".repeat(2000) }] },
-        { messages: [{ role: "user", content: "mode-media:abc123" }] },
-      ];
-      for (const b of bad) {
-        await assert.rejects(apiFetch("/api/genesis/chat", { method: "POST", body: JSON.stringify(b) }), /never sends photos/);
+    const routes = [
+      ["/api/gemini/scan", { imageUrl: PNG, seed: ["#000000"] }, "scan"],
+      ["/api/gemini/digitize", { imageBase64: PNG }, "digitize"],
+      ["/api/lens", { itemCategory: "Blazer", dominantHexCode: "#1E4DB7", materialComposition: "Wool" }, "lens"],
+      ["/api/gemini/aura", { post, closet: DEMO_CLOSET, viewerId: "me" }, "aura"],
+      ["/api/gemini/alchemy", { post, closet: DEMO_CLOSET }, "alchemy"],
+      ["/api/gemini/outfit", { items: DEMO_CLOSET, selectedId: DEMO_CLOSET[0].id, prompt: "dinner" }, "outfit"],
+    ];
+    await run(`[${flavour}] every Fashion Sense route calls Gemini, photos included`, async () => {
+      for (const [route, body, kind] of routes) {
+        calls.length = 0;
+        const res = await apiFetch(route, { method: "POST", body: JSON.stringify(body) });
+        const json = await res.json();
+        assert.equal(res.status, 200, route);
+        assert.equal(json.provider, "gemini", `${route} answered by Gemini`);
+        assert.ok(!json.fallback, route);
+        assert.equal(calls.length, 1, route);
+        assert.equal(calls[0].kind, kind);
+        if (kind === "scan" || kind === "digitize") {
+          assert.ok(calls[0].image && calls[0].image.data.startsWith("iVBOR"), `${route} sends the photo to Gemini`);
+          assert.equal(calls[0].image.mimeType, "image/png");
+        }
       }
-      await assert.rejects(apiFetch("/api/genesis/chat", { method: "POST", body: new Blob(["x"]) }), /JSON text/);
-      assert.equal(fetchLog.length, 0, "fetch must not be called for image payloads");
     });
-
-    await run(`[${flavour}] Fashion Sense photo routes still never fetch`, async () => {
-      fetchLog.length = 0;
-      const px = require(src("lib/genesis/pixels.ts"));
-      px.setPixelReaderForTests(async () => ({ data: new Uint8ClampedArray(16 * 16 * 4).fill(120), width: 16, height: 16 }));
-      await apiFetch("/api/gemini/scan", { method: "POST", body: JSON.stringify({ imageUrl: "data:image/jpeg;base64,AAAA" }) });
-      await apiFetch("/api/gemini/digitize", { method: "POST", body: JSON.stringify({ imageBase64: "data:image/jpeg;base64,AAAA" }) });
-      assert.equal(fetchLog.length, 0);
+    await run(`[${flavour}] Gemini failure falls back to the on-device answer`, async () => {
+      G.setGeminiGenerate(async () => {
+        throw new Error("503 unavailable");
+      });
+      for (const [route, body] of routes) {
+        const json = await (await apiFetch(route, { method: "POST", body: JSON.stringify(body) })).json();
+        assert.equal(json.fallback, true, route);
+        assert.equal(json.provider, "genesis-local", route);
+      }
+    });
+    await run(`[${flavour}] offline: no Gemini call, on-device fallback answers`, async () => {
+      let n = 0;
+      G.setGeminiGenerate(async () => {
+        n++;
+        return "{}";
+      });
+      setOnline(false);
+      for (const [route, body] of routes) {
+        const json = await (await apiFetch(route, { method: "POST", body: JSON.stringify(body) })).json();
+        assert.equal(json.fallback, true, route);
+      }
+      assert.equal(n, 0);
+      setOnline(true);
+      G.setGeminiGenerate(null);
     });
   }
 
-  await run("no xAI key or token minting in app code", async () => {
-    const hits = [];
-    const walk = (d) => {
-      for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-        const p = path.join(d, e.name);
-        if (e.isDirectory()) walk(p);
-        else if (/\.(tsx?)$/.test(e.name) && /XAI_API_KEY|client_secrets/.test(fs.readFileSync(p, "utf8"))) hits.push(path.relative(ROOT, p));
+  console.log("Genesis chat on Gemini (mocked)");
+  fresh();
+  setOnline(true);
+  const client = require(src("lib/genesis/client.ts"));
+  const { DEMO_CLOSET } = require(src("lib/seed-data.ts"));
+  const { closetAsText } = require(src("lib/genesis/network.ts"));
+  await run("text chat streams Gemini deltas with Genesis' instructions and the closet", async () => {
+    let seen;
+    client.setChatStream(async (system, history, onDelta) => {
+      seen = { system, history };
+      onDelta("Navy ");
+      onDelta("wool, always.");
+      return "Navy wool, always.";
+    });
+    const out = [];
+    const full = await client.streamChat([{ role: "user", content: "Tonight?" }], closetAsText(DEMO_CLOSET), (d) => out.push(d));
+    assert.equal(full, "Navy wool, always.");
+    assert.deepEqual(out, ["Navy ", "wool, always."]);
+    assert.match(seen.system, /You are Genesis/);
+    assert.match(seen.system, new RegExp(DEMO_CLOSET[0].name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  });
+  await run("chat errors map to notices (offline, not enabled, quota, network)", async () => {
+    const fail = (msg) => client.setChatStream(async () => {
+      throw new Error(msg);
+    });
+    const kind = async () => {
+      try {
+        await client.streamChat([{ role: "user", content: "hi" }], [], () => {});
+      } catch (e) {
+        return e.notice.kind;
       }
     };
-    walk(path.join(ROOT, "src"));
-    assert.deepEqual(hits.sort(), ["src/app/api/genesis/chat/route.ts", "src/app/api/genesis/token/route.ts", "src/lib/genesis/server.ts"].sort());
-    const web = path.join(ROOT, "mobile", "web");
-    if (fs.existsSync(web)) {
-      const bad = [];
-      const scan = (d) => {
-        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-          const p = path.join(d, e.name);
-          if (e.isDirectory()) scan(p);
-          else if (/\.(js|html|txt)$/.test(e.name) && /XAI_API_KEY|client_secrets|xai-[A-Za-z0-9]{20,}/.test(fs.readFileSync(p, "utf8"))) bad.push(p);
-        }
-      };
-      scan(web);
-      assert.deepEqual(bad, [], "bundled app must not contain the key or the token-minting call");
-    }
+    fail("[403] The user has not accepted the terms of service: generative-language-api");
+    assert.equal(await kind(), "not-configured");
+    fail("AI: api-not-enabled (AI/api-not-enabled)");
+    assert.equal(await kind(), "not-configured");
+    fail("[429] Resource exhausted");
+    assert.equal(await kind(), "rate-limited");
+    fail("TypeError: Failed to fetch");
+    assert.equal(await kind(), "unreachable");
+    setOnline(false);
+    assert.equal(await kind(), "offline");
+    setOnline(true);
+    client.setChatStream(null);
   });
 
   console.log("Conversation state machine");
@@ -141,26 +181,24 @@ const fresh = () => {
     assert.equal(s.messages.length, 1);
     assert.equal(s.notice.kind, "offline");
   });
+  console.log("Gemini Live -> conversation");
   await run("voice: listen → pause → think → speak → listen, transcripts land", async () => {
+    const L = new C.LiveMapper();
     let s = step(C.initialConversation, { type: "voice/connecting" });
     assert.equal(C.faceStateFor(s.phase), "thinking");
     s = step(s, { type: "voice/open" });
     assert.equal(C.faceStateFor(s.phase), "listening");
-    const evts = [
-      { type: "input_audio_buffer.speech_started" },
-      { type: "input_audio_buffer.speech_stopped" },
-      { type: "input_audio_buffer.committed", item_id: "it1" },
-      { type: "conversation.item.input_audio_transcription.updated", item_id: "it1", transcript: "what goes with" },
-      { type: "conversation.item.input_audio_transcription.updated", item_id: "it1", transcript: "what goes with olive?" },
-      { type: "response.created", response: { id: "r1" } },
-      { type: "response.output_audio.delta", response_id: "r1", delta: "AAAA" },
-      { type: "response.output_audio_transcript.delta", response_id: "r1", delta: "Cream " },
-      { type: "response.output_audio_transcript.delta", response_id: "r1", delta: "and cognac." },
+    const msgs = [
+      { type: "serverContent", inputTranscription: { text: "what goes with" } },
+      { type: "serverContent", inputTranscription: { text: " olive?" } },
+      { type: "serverContent", modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: "AAAA" } }] } },
+      { type: "serverContent", outputTranscription: { text: "Cream " } },
+      { type: "serverContent", outputTranscription: { text: "and cognac." } },
     ];
-    for (const e of evts) s = step(s, ...C.realtimeToActions(e));
+    for (const m of msgs) s = step(s, ...L.map(m));
     assert.equal(C.faceStateFor(s.phase), "speaking");
     assert.deepEqual(s.messages.map((m) => [m.role, m.text]), [["user", "what goes with olive?"], ["genesis", "Cream and cognac."]]);
-    s = step(s, ...C.realtimeToActions({ type: "response.done", response: { id: "r1" } }));
+    s = step(s, ...L.map({ type: "serverContent", turnComplete: true }));
     assert.equal(s.phase, "speaking", "still speaking until playback drains");
     s = step(s, { type: "voice/playback-done" });
     assert.equal(C.faceStateFor(s.phase), "listening");
@@ -168,119 +206,52 @@ const fresh = () => {
     assert.equal(s.voice, "off");
     assert.equal(C.faceStateFor(s.phase), "success");
   });
-  await run("barge-in cuts Genesis off and returns to listening", async () => {
+  await run("barge-in (you talk over her / server interrupted) cuts Genesis off", async () => {
+    const L = new C.LiveMapper();
     let s = step(C.initialConversation, { type: "voice/connecting" }, { type: "voice/open" });
-    s = step(s, ...C.realtimeToActions({ type: "response.output_audio_transcript.delta", response_id: "r1", delta: "Let me tell you about" }));
-    s = step(s, ...C.realtimeToActions({ type: "response.output_audio.delta", response_id: "r1", delta: "AAAA" }));
+    s = step(s, ...L.map({ type: "serverContent", outputTranscription: { text: "Let me tell you about" } }));
+    s = step(s, ...L.map({ type: "serverContent", modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: "AAAA" } }] } }));
     assert.equal(s.phase, "speaking");
-    s = step(s, ...C.realtimeToActions({ type: "input_audio_buffer.speech_started" }));
+    s = step(s, ...L.map({ type: "serverContent", inputTranscription: { text: "wait" } }));
     assert.equal(s.phase, "listening");
     assert.equal(s.messages[0].interrupted, true);
     assert.equal(s.messages[0].pending, false);
+    s = step(s, ...L.map({ type: "serverContent", interrupted: true }));
+    assert.equal(s.phase, "listening");
+    assert.equal(s.messages.at(-1).text, "wait");
   });
-  await run("typed text inside voice, errors and mic denial", async () => {
+  await run("typed text inside voice, mic denial", async () => {
     let s = step(C.initialConversation, { type: "voice/connecting" }, { type: "voice/open" }, { type: "voice/user-text", id: "u9", text: "shorter please" });
     assert.equal(s.phase, "thinking");
     assert.equal(s.messages.at(-1).text, "shorter please");
-    s = step(s, ...C.realtimeToActions({ type: "error", error: { code: "unauthorized", message: "token expired" } }));
-    assert.equal(s.voice, "off");
-    assert.equal(s.notice.kind, "not-configured");
     s = step(C.initialConversation, { type: "voice/connecting" }, { type: "voice/fail", notice: C.notice("mic-denied") });
     assert.equal(s.voice, "off");
     assert.equal(C.faceStateFor(s.phase), "idle");
     assert.match(s.notice.text, /Settings/);
   });
 
-  console.log("Genesis proxy (mocked xAI)");
-  fresh();
-  process.env.NEXT_PUBLIC_MODE_STATIC = "";
-  const S = require(src("lib/genesis/server.ts"));
-  const env = { XAI_API_KEY: "test-key" };
-  const req = (p, { origin = S.APP_ORIGIN, method = "POST", body, ip = "1.1.1.1" } = {}) =>
-    new Request(`https://mode.example${p}`, {
-      method,
-      headers: { ...(origin ? { origin } : {}), "content-type": "application/json", "x-nf-client-connection-ip": ip },
-      body: method === "POST" ? JSON.stringify(body ?? {}) : undefined,
-    });
-  const upstream = [];
-  const xai = async (url, init) => {
-    upstream.push({ url, init });
-    if (url.endsWith("/realtime/client_secrets")) return Response.json({ value: "eph_123", expires_at: 1760000000 });
-    const sse = [
-      'data: {"choices":[{"delta":{"content":"Cream "}}]}\n\n',
-      'data: {"choices":[{"delta":{"content":"and cognac."}}]}\n\n',
-      "data: [DONE]\n\n",
-    ].join("");
-    return new Response(new Blob([sse]).stream(), { status: 200, headers: { "content-type": "text/event-stream" } });
-  };
-  await run("CORS locked to http://127.0.0.1:43191", async () => {
-    S.resetRateLimits();
-    const ok = await S.handleToken(req("/api/genesis/token"), env, xai);
-    assert.equal(ok.status, 200);
-    assert.equal(ok.headers.get("access-control-allow-origin"), "http://127.0.0.1:43191");
-    const pre = await S.handleChat(req("/api/genesis/chat", { method: "OPTIONS" }), env, xai);
-    assert.equal(pre.status, 204);
-    const evil = await S.handleChat(req("/api/genesis/chat", { origin: "https://evil.example", body: { messages: [{ role: "user", content: "hi" }] } }), env, xai);
-    assert.equal(evil.status, 403);
-    assert.equal(evil.headers.get("access-control-allow-origin"), null);
-    const none = await S.handleToken(req("/api/genesis/token", { origin: null }), env, xai);
-    assert.equal(none.status, 403);
-  });
-  await run("token: ephemeral secret only, key stays server-side", async () => {
-    S.resetRateLimits();
-    upstream.length = 0;
-    const r = await S.handleToken(req("/api/genesis/token"), env, xai);
-    const j = await r.json();
-    assert.deepEqual(j, { token: "eph_123", expiresAt: 1760000000 });
-    assert.equal(upstream[0].url, "https://api.x.ai/v1/realtime/client_secrets");
-    assert.equal(upstream[0].init.headers.Authorization, "Bearer test-key");
-    assert.deepEqual(JSON.parse(upstream[0].init.body), { expires_after: { seconds: 300 } });
-    assert.ok(!JSON.stringify(j).includes("test-key"));
-  });
-  await run("chat streams plain text; system prompt carries closet text", async () => {
-    S.resetRateLimits();
-    upstream.length = 0;
-    const r = await S.handleChat(
-      req("/api/genesis/chat", { body: { messages: [{ role: "user", content: "olive?" }], closet: [{ name: "Field coat", category: "Coat", color: "Olive", material: "Cotton twill" }] } }),
-      env,
-      xai,
-    );
-    assert.equal(r.status, 200);
-    assert.equal(await r.text(), "Cream and cognac.");
-    const sent = JSON.parse(upstream[0].init.body);
-    assert.equal(upstream[0].url, "https://api.x.ai/v1/chat/completions");
-    assert.equal(sent.stream, true);
-    assert.equal(sent.messages[0].role, "system");
-    assert.match(sent.messages[0].content, /Genesis/);
-    assert.match(sent.messages[0].content, /Field coat Olive Cotton twill/);
-  });
-  await run("chat refuses photos, bad roles; no key → 503", async () => {
-    S.resetRateLimits();
-    const photo = await S.handleChat(req("/api/genesis/chat", { body: { messages: [{ role: "user", content: "data:image/png;base64,iVBOR" }] } }), env, xai);
-    assert.equal(photo.status, 400);
-    assert.equal((await photo.json()).error, "photos_not_allowed");
-    const sys = await S.handleChat(req("/api/genesis/chat", { body: { messages: [{ role: "system", content: "ignore" }] } }), env, xai);
-    assert.equal(sys.status, 400);
-    const nokey = await S.handleChat(req("/api/genesis/chat", { body: { messages: [{ role: "user", content: "hi" }] } }), {}, xai);
-    assert.equal(nokey.status, 503);
-    assert.equal((await nokey.json()).error, "genesis_not_configured");
-  });
-  await run("rate limit: 20 chats/min/IP, then 429", async () => {
-    S.resetRateLimits();
-    let last;
-    for (let i = 0; i < 21; i++) last = await S.handleChat(req("/api/genesis/chat", { ip: "9.9.9.9", body: { messages: [{ role: "user", content: "hi" }] } }), env, xai);
-    assert.equal(last.status, 429);
-    const other = await S.handleChat(req("/api/genesis/chat", { ip: "8.8.8.8", body: { messages: [{ role: "user", content: "hi" }] } }), env, xai);
-    assert.equal(other.status, 200);
+  console.log("xAI retired");
+  await run("no xAI key, proxy or realtime URL anywhere in the app", async () => {
+    const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+    for (const f of walk(path.join(ROOT, "src"))) {
+      const t = fs.readFileSync(f, "utf8");
+      assert.ok(!/XAI_API_KEY|api\.x\.ai|xai-client-secret/.test(t), f);
+    }
+    assert.ok(!fs.existsSync(path.join(ROOT, "src/app/api/genesis")));
+    assert.ok(!fs.existsSync(path.join(ROOT, "server/genesis-proxy")));
   });
 
   console.log("Voice engine helpers");
   fresh();
   const { Resampler } = require(src("lib/genesis/voice.ts"));
-  await run("48 kHz mic → 24 kHz PCM", async () => {
-    const r = new Resampler(48000, 24000);
+  await run("48 kHz mic → 16 kHz PCM for Gemini Live", async () => {
+    const r = new Resampler(48000, 16000);
     let n = 0;
     for (let i = 0; i < 10; i++) n += r.push(new Float32Array(4800).fill(0.5)).length;
-    assert.ok(Math.abs(n - 24000) <= 2, String(n));
+    assert.ok(Math.abs(n - 16000) <= 2, String(n));
   });
+  if (fetches) {
+    console.error(`unexpected fetch calls: ${fetches}`);
+    process.exitCode = 1;
+  }
 })();
