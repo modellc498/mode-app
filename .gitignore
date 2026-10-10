@@ -47,3 +47,5 @@ assets/
 # native static export
 /.next-export/
 /out/
+.netlify/
+tailwindcss-*.log

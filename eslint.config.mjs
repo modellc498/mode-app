@@ -28,6 +28,7 @@ const eslintConfig = defineConfig([
     "mobile/ios/**",
     "mobile/android/**",
     "out/**",
+    ".netlify/**",
     "build/**",
     "next-env.d.ts",
   ]),

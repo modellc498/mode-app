@@ -239,10 +239,7 @@
 .story-cam-genesis-face .genesis-face.is-badge {
   width: 52px;
   height: 52px;
-  box-shadow:
-    0 0 0 0.5px rgba(230, 197, 106, 0.75),
-    0 6px 18px rgba(0, 0, 0, 0.45),
-    0 0 16px rgba(90, 140, 255, calc(var(--glow) * 0.55));
+  box-shadow: none;
 }
 .story-cam-genesis-ring {
   position: absolute;
