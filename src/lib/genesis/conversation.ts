@@ -66,7 +66,7 @@ export const NOTICES: Record<NoticeKind, string> = {
   "mic-denied": "Microphone is off for MODE. Turn it on in Settings › MODE › Microphone, or type to her.",
   "no-mic": "No microphone is available here. You can still type to Genesis.",
   "rate-limited": "Genesis needs a moment. Try again in a minute.",
-  blocked: "Genesis only takes words, never photos. Fashion Sense reads photos on your phone.",
+  blocked: "Gemini couldn't answer that one. Try saying it another way.",
   error: "Something interrupted Genesis. Try again.",
 };
 
@@ -267,46 +267,65 @@ export function statusLabel(s: ConvState): string {
   }
 }
 
-/** xAI realtime server event -> conversation actions. Audio bytes are handled by the voice engine. */
-export function realtimeToActions(evt: { type?: string; [k: string]: unknown }): ConvAction[] {
-  const str = (v: unknown) => (typeof v === "string" ? v : "");
-  const rid = (e: Record<string, unknown>) =>
-    str(e.response_id) || str((e.response as { id?: string } | undefined)?.id) || str(e.item_id) || "reply";
-  switch (evt.type) {
-    case "input_audio_buffer.speech_started":
-      return [{ type: "voice/speech-started" }];
-    case "input_audio_buffer.speech_stopped":
-      return [{ type: "voice/speech-stopped" }];
-    case "input_audio_buffer.committed":
-      return evt.item_id ? [{ type: "voice/user-committed", itemId: str(evt.item_id) }] : [];
-    case "conversation.item.input_audio_transcription.updated":
-    case "conversation.item.input_audio_transcription.completed": {
-      const text = str(evt.transcript) || str(evt.text);
-      return evt.item_id && text ? [{ type: "voice/user-transcript", itemId: str(evt.item_id), text }] : [];
+/** A Gemini Live server message (firebase/ai LiveSession.receive()), minus audio bytes. */
+export type LiveMessage = {
+  type?: string;
+  modelTurn?: { parts?: { text?: string; inlineData?: { mimeType?: string; data?: string } }[] };
+  turnComplete?: boolean;
+  interrupted?: boolean;
+  inputTranscription?: { text?: string };
+  outputTranscription?: { text?: string };
+};
+
+/**
+ * Gemini Live -> conversation actions. Gemini's server VAD has no explicit
+ * "speech started" event: the first input transcription of a turn is the
+ * user speaking (and is barge-in if she was talking); `interrupted` is the
+ * server confirming the barge-in; `turnComplete` ends her reply.
+ */
+export class LiveMapper {
+  private turn = 0;
+  private userId: string | null = null;
+  private userText = "";
+  private replyId: string | null = null;
+
+  map(m: LiveMessage): ConvAction[] {
+    if (m.type && m.type !== "serverContent") return [];
+    const out: ConvAction[] = [];
+    const heard = m.inputTranscription?.text;
+    if (heard) {
+      if (!this.userId) {
+        this.userId = `vu${++this.turn}`;
+        this.userText = "";
+        out.push({ type: "voice/speech-started" });
+        if (this.replyId) {
+          out.push({ type: "voice/response-done", responseId: this.replyId });
+          this.replyId = null;
+        }
+      }
+      this.userText += heard;
+      out.push({ type: "voice/user-transcript", itemId: this.userId, text: this.userText.trim() });
     }
-    case "response.created":
-      return [{ type: "voice/response-created", responseId: rid(evt) }];
-    case "response.output_audio_transcript.delta":
-    case "response.audio_transcript.delta":
-    case "response.output_text.delta":
-    case "response.text.delta":
-      return str(evt.delta) ? [{ type: "voice/reply-delta", responseId: rid(evt), delta: str(evt.delta) }] : [];
-    case "response.output_audio_transcript.done":
-    case "response.audio_transcript.done":
-      return [{ type: "voice/reply-final", responseId: rid(evt), text: str(evt.transcript) }];
-    case "response.output_audio.delta":
-    case "response.audio.delta":
-      return [{ type: "voice/audio" }];
-    case "response.done":
-      return [{ type: "voice/response-done", responseId: rid(evt) }];
-    case "error": {
-      const e = (evt.error ?? {}) as { message?: string; code?: string };
-      const msg = `${e.code ?? ""} ${e.message ?? ""}`.toLowerCase();
-      if (/auth|token|unauthor|expired/.test(msg)) return [{ type: "voice/fail", notice: notice("not-configured") }];
-      return [{ type: "notice/set", notice: notice("error") }];
+    const audio = m.modelTurn?.parts?.some((p) => p.inlineData?.mimeType?.startsWith("audio/"));
+    const said = m.outputTranscription?.text;
+    if ((audio || said) && !this.replyId) {
+      this.replyId = `vg${++this.turn}`;
+      if (this.userId) out.push({ type: "voice/speech-stopped" });
+      this.userId = null;
+      out.push({ type: "voice/response-created", responseId: this.replyId });
     }
-    default:
-      return [];
+    if (audio) out.push({ type: "voice/audio" });
+    if (said && this.replyId) out.push({ type: "voice/reply-delta", responseId: this.replyId, delta: said });
+    if (m.interrupted && this.replyId) {
+      out.push({ type: "voice/response-done", responseId: this.replyId });
+      this.replyId = null;
+    }
+    if (m.turnComplete) {
+      if (this.replyId) out.push({ type: "voice/response-done", responseId: this.replyId });
+      this.replyId = null;
+      this.userId = null;
+    }
+    return out;
   }
 }
 

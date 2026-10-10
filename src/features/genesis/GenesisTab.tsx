@@ -6,7 +6,8 @@ import { GenesisFace, useGenesisQueryOverride, type GenesisFaceState } from "@/c
 import { useAuth } from "@/contexts/auth-context";
 import { useAppNav } from "@/contexts/app-nav-context";
 import { useLiveCollection } from "@/hooks/use-collection";
-import { fetchVoiceToken, GenesisNetError, streamChat } from "@/lib/genesis/client";
+import { GenesisNetError, noticeForError, streamChat } from "@/lib/genesis/client";
+import { connectGeminiLive } from "@/lib/genesis/gemini-client";
 import { hasGenesisConsent, setGenesisConsent } from "@/lib/genesis/consent";
 import {
   conversationReducer,
@@ -127,15 +128,14 @@ export function GenesisTab() {
   const startVoice = useCallback(() => {
     if (voiceRef.current) return;
     const v = new GenesisVoice({
-      getToken: () => fetchVoiceToken(),
-      instructions: `${GENESIS_INSTRUCTIONS} ${closetPrompt(closetLines)} You are speaking out loud in a live voice conversation.`,
+      connect: () => connectGeminiLive(`${GENESIS_INSTRUCTIONS} ${closetPrompt(closetLines)} You are speaking out loud in a live voice conversation.`),
       dispatch,
       level,
     });
     voiceRef.current = v;
     v.start().catch((err) => {
       if (voiceRef.current === v) voiceRef.current = null;
-      const n = err instanceof VoiceError || err instanceof GenesisNetError ? err.notice : makeNotice("error");
+      const n = err instanceof VoiceError || err instanceof GenesisNetError ? err.notice : noticeForError(err);
       dispatch({ type: "voice/fail", notice: n });
     });
   }, [closetLines, dispatch]);

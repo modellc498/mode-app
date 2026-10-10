@@ -1,23 +1,30 @@
 /**
- * Genesis live voice: xAI realtime speech-to-speech over one WebSocket.
- * Mic -> 24 kHz PCM16 (100 ms chunks) -> input_audio_buffer.append; server VAD
- * finds the pauses; response audio deltas play back-to-back with a small lead;
- * input_audio_buffer.speech_started stops playback (barge-in).
- * Auth: short-lived token from /api/genesis/token, sent as the
- * `xai-client-secret.<token>` WebSocket subprotocol. No key in the app.
+ * Genesis live voice: Google Gemini Live API through Firebase AI Logic.
+ * Mic -> 16 kHz PCM16 (100 ms chunks) -> LiveSession.sendAudioRealtime;
+ * Gemini's server VAD finds the pauses; her 24 kHz PCM audio plays back-to-back
+ * with a small lead; an `interrupted` message (or you starting to talk) stops
+ * playback (barge-in). Transcripts both ways feed the conversation.
+ * No key in the app: Firebase AI Logic proxies Gemini for this Firebase app.
  */
-import { notice, realtimeToActions, type ConvAction, type Notice } from "@/lib/genesis/conversation";
-import { GENESIS_VOICE } from "@/lib/genesis/persona";
+import { LiveMapper, notice, type ConvAction, type LiveMessage, type Notice } from "@/lib/genesis/conversation";
 
-export const REALTIME_URL =
-  (process.env.NEXT_PUBLIC_GENESIS_REALTIME_URL || "").trim() || "wss://api.x.ai/v1/realtime?model=grok-voice-latest";
-const RATE = 24000;
-const CHUNK = RATE / 10; // 100 ms
+const IN_RATE = 16000;
+const OUT_RATE = 24000;
+const CHUNK = IN_RATE / 10; // 100 ms
 const LEAD = 0.15;
 
+/** The bits of firebase/ai's LiveSession the engine uses (tests pass a fake). */
+export type LiveSessionLike = {
+  sendAudioRealtime(blob: { mimeType: string; data: string }): Promise<void>;
+  send(request: string, turnComplete?: boolean): Promise<void>;
+  receive(): AsyncGenerator<LiveMessage | { type: string }>;
+  close(): Promise<void>;
+  isClosed?: boolean;
+};
+
 export type VoiceOptions = {
-  getToken: () => Promise<string>;
-  instructions: string;
+  /** Opens the Gemini Live session with Genesis' instructions (connectGeminiLive). */
+  connect: () => Promise<LiveSessionLike>;
   dispatch: (a: ConvAction) => void;
   /** 0..1, written every frame: her output level while speaking, your mic level otherwise. */
   level: { current: number };
@@ -90,7 +97,8 @@ registerProcessor("genesis-mic", GenesisMic);
 
 export class GenesisVoice {
   private ctx: AudioContext | null = null;
-  private ws: WebSocket | null = null;
+  private session: LiveSessionLike | null = null;
+  private mapper = new LiveMapper();
   private stream: MediaStream | null = null;
   private nodes: AudioNode[] = [];
   private outGain: GainNode | null = null;
@@ -134,24 +142,30 @@ export class GenesisVoice {
           throw new VoiceError(micNotice(err));
         },
       );
-    const tokenP = this.o.getToken();
+    const sessionP = this.o.connect();
     let stream: MediaStream;
-    let token: string;
+    let session: LiveSessionLike;
     try {
-      [stream, token] = await Promise.all([micP, tokenP]);
+      [stream, session] = await Promise.all([micP, sessionP]);
     } catch (err) {
       void micP.then((s) => s.getTracks().forEach((t) => t.stop())).catch(() => undefined);
+      void sessionP.then((s) => s.close()).catch(() => undefined);
       this.teardown();
       throw err;
     }
     if (this.ended) {
       stream.getTracks().forEach((t) => t.stop());
+      void session.close().catch(() => undefined);
       return;
     }
     this.stream = stream;
+    this.session = session;
     await this.startCapture(stream);
     this.startPlaybackGraph();
-    this.connect(token);
+    this.open = true;
+    this.o.dispatch({ type: "voice/open" });
+    for (const b64 of this.early.splice(0)) this.sendAudio(b64);
+    void this.listen(session);
     this.meter();
   }
 
@@ -161,7 +175,7 @@ export class GenesisVoice {
     this.inMeter = ctx.createAnalyser();
     this.inMeter.fftSize = 512;
     src.connect(this.inMeter);
-    this.resampler = new Resampler(ctx.sampleRate, RATE);
+    this.resampler = new Resampler(ctx.sampleRate, IN_RATE);
     const onFrame = (f: Float32Array) => this.onMic(f);
     let node: AudioNode | null = null;
     if (ctx.audioWorklet && typeof AudioWorkletNode !== "undefined") {
@@ -220,74 +234,55 @@ export class GenesisVoice {
       }
       this.pendingLen -= CHUNK;
       const b64 = toBase64(new Uint8Array(out.buffer));
-      if (this.open && this.ws?.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: b64 }));
+      if (this.open && this.session) {
+        this.sendAudio(b64);
       } else if (this.early.length < 30) {
         this.early.push(b64); // up to 3 s buffered before the socket opens
       }
     }
   }
 
-  private connect(token: string) {
-    const ws = new WebSocket(REALTIME_URL, [`xai-client-secret.${token}`]);
-    this.ws = ws;
-    ws.onopen = () => {
-      if (this.ended) return ws.close();
-      ws.send(
-        JSON.stringify({
-          type: "session.update",
-          session: {
-            voice: GENESIS_VOICE,
-            instructions: this.o.instructions,
-            turn_detection: { type: "server_vad" },
-            audio: {
-              input: { format: { type: "audio/pcm", rate: RATE }, transcription: { model: "grok-transcribe", keyterms: ["MODE", "Genesis", "Fashion Sense"] } },
-              output: { format: { type: "audio/pcm", rate: RATE } },
-            },
-          },
-        }),
-      );
-      for (const b64 of this.early.splice(0)) ws.send(JSON.stringify({ type: "input_audio_buffer.append", audio: b64 }));
-      this.open = true;
-      this.o.dispatch({ type: "voice/open" });
-    };
-    ws.onmessage = (ev) => {
-      if (typeof ev.data !== "string") return;
-      let evt: { type?: string; [k: string]: unknown };
-      try {
-        evt = JSON.parse(ev.data);
-      } catch {
-        return;
-      }
-      if (evt.type === "input_audio_buffer.speech_started") this.stopPlayback();
-      if (evt.type === "response.created") this.responseDone = false;
-      if ((evt.type === "response.output_audio.delta" || evt.type === "response.audio.delta") && typeof evt.delta === "string") {
-        this.play(fromBase64Pcm16(evt.delta));
-      }
-      for (const a of realtimeToActions(evt)) this.o.dispatch(a);
-      if (evt.type === "response.done") {
-        this.responseDone = true;
-        this.checkIdle();
-      }
-    };
-    ws.onerror = () => {
-      if (!this.open && !this.ended) {
-        this.o.dispatch({ type: "voice/fail", notice: notice(navigator.onLine === false ? "offline" : "unreachable") });
-        this.teardown();
-      }
-    };
-    ws.onclose = () => {
-      if (this.ended) return;
-      const wasOpen = this.open;
-      this.teardown();
-      this.o.dispatch(wasOpen ? { type: "voice/end" } : { type: "voice/fail", notice: notice("error") });
-    };
+  private sendAudio(b64: string) {
+    this.session?.sendAudioRealtime({ mimeType: `audio/pcm;rate=${IN_RATE}`, data: b64 }).catch(() => undefined);
   }
 
-  private play(samples: Float32Array) {
+  /** Reads Gemini Live messages until the session ends. */
+  private async listen(session: LiveSessionLike) {
+    try {
+      for await (const raw of session.receive()) {
+        if (this.ended) return;
+        const m = raw as LiveMessage;
+        if (m.type === "goingAwayNotice") continue;
+        // You started talking over her, or the server says she was interrupted: barge-in.
+        if (m.interrupted || (m.inputTranscription?.text && this.playing.size)) this.stopPlayback();
+        for (const p of m.modelTurn?.parts ?? []) {
+          if (p.inlineData?.data && p.inlineData.mimeType?.startsWith("audio/")) {
+            this.responseDone = false;
+            const rate = Number(p.inlineData.mimeType.match(/rate=(\d+)/)?.[1]) || OUT_RATE;
+            this.play(fromBase64Pcm16(p.inlineData.data), rate);
+          }
+        }
+        for (const a of this.mapper.map(m)) this.o.dispatch(a);
+        if (m.turnComplete || m.interrupted) {
+          this.responseDone = true;
+          this.checkIdle();
+        }
+      }
+      if (!this.ended) {
+        this.teardown();
+        this.o.dispatch({ type: "voice/end" });
+      }
+    } catch {
+      if (this.ended) return;
+      this.teardown();
+      this.o.dispatch({ type: "voice/fail", notice: notice(navigator.onLine === false ? "offline" : "unreachable") });
+    }
+  }
+
+  private play(samples: Float32Array, rate = OUT_RATE) {
     const ctx = this.ctx;
     if (!ctx || !this.outGain || !samples.length) return;
-    const buf = ctx.createBuffer(1, samples.length, RATE);
+    const buf = ctx.createBuffer(1, samples.length, rate);
     buf.getChannelData(0).set(samples);
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -323,10 +318,9 @@ export class GenesisVoice {
 
   /** Typed text inside a live voice session. */
   sendText(text: string): boolean {
-    if (!this.open || this.ws?.readyState !== WebSocket.OPEN) return false;
+    if (!this.open || !this.session) return false;
     this.stopPlayback();
-    this.ws.send(JSON.stringify({ type: "conversation.item.create", item: { type: "message", role: "user", content: [{ type: "input_text", text }] } }));
-    this.ws.send(JSON.stringify({ type: "response.create" }));
+    this.session.send(text, true).catch(() => undefined);
     return true;
   }
 
@@ -363,12 +357,8 @@ export class GenesisVoice {
     cancelAnimationFrame(this.raf);
     this.o.level.current = 0;
     this.stopPlayback();
-    try {
-      this.ws?.close();
-    } catch {
-      /* closed */
-    }
-    this.ws = null;
+    void this.session?.close().catch(() => undefined);
+    this.session = null;
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
     for (const n of this.nodes) {

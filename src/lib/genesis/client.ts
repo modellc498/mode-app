@@ -1,7 +1,8 @@
-/** App side of /api/genesis/* (through apiFetch, which enforces text-only bodies). */
-import { apiFetch } from "@/lib/api-local";
+/** Genesis text chat on Google Gemini (Firebase AI Logic), with notices for every failure. */
 import { notice, type Notice } from "@/lib/genesis/conversation";
-import { PhotoPayloadError, type ClosetLine } from "@/lib/genesis/network";
+import { geminiChatStream, GeminiUnavailable } from "@/lib/genesis/gemini-client";
+import { closetPrompt, type ClosetLine } from "@/lib/genesis/network";
+import { GENESIS_INSTRUCTIONS } from "@/lib/genesis/persona";
 
 export class GenesisNetError extends Error {
   constructor(public readonly notice: Notice) {
@@ -10,39 +11,27 @@ export class GenesisNetError extends Error {
   }
 }
 
-export function noticeForStatus(status: number): Notice {
-  if (status === 503 || status === 404) return notice("not-configured");
-  if (status === 429) return notice("rate-limited");
-  if (status === 400) return notice("blocked");
-  if (status === 403) return notice("error");
-  return notice("error");
-}
-
 function offline(): boolean {
   return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
-async function post(path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
-  if (offline()) throw new GenesisNetError(notice("offline"));
-  let res: Response;
-  try {
-    res = await apiFetch(path, { method: "POST", body: JSON.stringify(body), signal });
-  } catch (err) {
-    if (err instanceof PhotoPayloadError) throw new GenesisNetError(notice("blocked"));
-    if ((err as { name?: string })?.name === "AbortError") throw err;
-    // Online but the request failed (server down, CORS, DNS): not the user's connection.
-    throw new GenesisNetError(notice(offline() ? "offline" : "unreachable"));
-  }
-  if (!res.ok) throw new GenesisNetError(noticeForStatus(res.status));
-  return res;
+/** Maps a Firebase AI / Gemini error to the notice the user sees. */
+export function noticeForError(err: unknown): Notice {
+  if (err instanceof GeminiUnavailable) return notice("not-configured");
+  if (offline()) return notice("offline");
+  const msg = `${(err as { code?: string })?.code ?? ""} ${(err as { message?: string })?.message ?? ""}`.toLowerCase();
+  if (/429|quota|resource.?exhausted|rate/.test(msg)) return notice("rate-limited");
+  if (/safety|blocked|prohibited/.test(msg)) return notice("blocked");
+  if (/api-not-enabled|not.?enabled|terms of service|permission|403|404|api.?key|billing/.test(msg)) return notice("not-configured");
+  if (/fetch|network|failed to fetch|load failed|unavailable|503|timeout/.test(msg)) return notice("unreachable");
+  return notice("error");
 }
 
-/** Short-lived realtime token minted by the proxy. The xAI key never reaches the app. */
-export async function fetchVoiceToken(signal?: AbortSignal): Promise<string> {
-  const res = await post("/api/genesis/token", {}, signal);
-  const data = (await res.json()) as { token?: string };
-  if (!data.token) throw new GenesisNetError(notice("not-configured"));
-  return data.token;
+type Stream = typeof geminiChatStream;
+let streamImpl: Stream = geminiChatStream;
+/** Tests only. */
+export function setChatStream(fn: Stream | null) {
+  streamImpl = fn ?? geminiChatStream;
 }
 
 /** Streams Genesis' text reply; calls onDelta per chunk. Resolves with the full text. */
@@ -52,23 +41,11 @@ export async function streamChat(
   onDelta: (delta: string) => void,
   signal?: AbortSignal,
 ): Promise<string> {
-  const res = await post("/api/genesis/chat", { messages, closet }, signal);
-  const reader = res.body?.getReader?.();
-  if (!reader) {
-    const text = await res.text();
-    if (text) onDelta(text);
-    return text;
+  if (offline()) throw new GenesisNetError(notice("offline"));
+  try {
+    return await streamImpl(`${GENESIS_INSTRUCTIONS} ${closetPrompt(closet)}`, messages, onDelta, signal);
+  } catch (err) {
+    if ((err as { name?: string })?.name === "AbortError" || signal?.aborted) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+    throw new GenesisNetError(noticeForError(err));
   }
-  const dec = new TextDecoder();
-  let full = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    const chunk = dec.decode(value, { stream: true });
-    if (chunk) {
-      full += chunk;
-      onDelta(chunk);
-    }
-  }
-  return full;
 }
