@@ -19,3 +19,21 @@ test("wildfire refuses without credentials and sends TrackingCode", async () => 
   assert.equal(await p.deepLink("https://x.co/p", "cid1"), "https://wild.link/x/abc");
   assert.equal(sent.body.TrackingCode, "cid1"); assert.match(sent.auth, /^WFAV1 1:[0-9a-f]{64}:d:$/);
 });
+test("matchPieces: top 3 eligible only, exact only on brand match", async () => {
+  const { matchPieces } = require("../lib/match.js");
+  const { MockProvider } = require("../lib/providers/mock.js");
+  const [a, b] = await matchPieces(new MockProvider(), [
+    { id: "p1", category: "bag", query: "black leather shoulder bag", brandText: "Atelier North" },
+    { id: "p2", category: "pants", query: "wide leg cargo pants" },
+  ]);
+  assert.equal(a.matches.length, 3); assert.ok(a.matches.every((m) => m.brand !== "Off-Network Co"));
+  assert.equal(a.matches[0].match, "exact"); assert.equal(a.matches[0].brand, "Atelier North");
+  assert.ok(a.matches.slice(1).every((m) => m.match === "similar"));
+  assert.ok(b.matches.every((m) => m.match === "similar"));
+});
+test("matchPieces: provider without search -> no matches, searchAvailable=false", async () => {
+  const { matchPieces } = require("../lib/match.js");
+  const { WildfireProvider } = require("../lib/providers/wildfire.js");
+  const [r] = await matchPieces(new WildfireProvider({}), [{ id: "p", category: "top", query: "white tee" }]);
+  assert.equal(r.searchAvailable, false); assert.equal(r.matches.length, 0); assert.equal(r.query, "white tee");
+});

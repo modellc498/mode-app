@@ -10,6 +10,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getProvider } from "./providers";
 import { createClick as createClickCore, resolveClick, ingestConversion, approveDue, recomputeSummary, exportPayoutBatch } from "./core";
 import { P } from "./config";
+import { matchPieces, type DetectedPiece } from "./match";
 
 initializeApp();
 const db = () => getFirestore();
@@ -68,4 +69,13 @@ export const lockConversions = onSchedule({ ...opts, schedule: "every day 04:00"
 export const exportPayouts = onCall(opts, async (req) => {
   if (req.auth?.token?.admin !== true) throw new HttpsError("permission-denied", "admin only");
   return exportPayoutBatch(db());
+});
+
+/** Genesis auto-tag: product matches for detected pieces (signed-in users only; text only, no photo). */
+export const matchProducts = onCall(opts, async (req) => {
+  if (!req.auth) throw new HttpsError("unauthenticated", "sign in");
+  const pieces = (req.data?.pieces ?? []) as DetectedPiece[];
+  if (!Array.isArray(pieces) || pieces.length > 8) throw new HttpsError("invalid-argument", "1-8 pieces");
+  const provider = getProvider(process.env.AFFILIATE_SEARCH_PROVIDER || undefined);
+  return { results: await matchPieces(provider, pieces) };
 });

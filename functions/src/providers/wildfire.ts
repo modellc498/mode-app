@@ -8,6 +8,8 @@ import { genericRow, rows } from "./normalize";
  * MODE uses ONE server device for all links and passes the clickId as the TrackingCode, which Wildfire
  * returns on each commission record. Endpoint paths follow the public wildlink-api clients; confirm them
  * against the docs Wildfire issues at onboarding before go-live.
+ * Wildfire exposes merchant/domain feeds, not product search: no searchProducts. Use `isEligibleUrl` (active-domain feed)
+ * to check that a pasted or matched link is trackable.
  */
 export class WildfireProvider implements AffiliateProvider {
   name = "wildfire";
@@ -24,6 +26,19 @@ export class WildfireProvider implements AffiliateProvider {
     const sig = createHmac("sha256", key).update(`${date}\n${dt}\n\n`).digest("hex");
     return { "Content-Type": "application/json", "X-WF-DateTime": date, Authorization: `WFAV1 ${id}:${sig}:${dt}:` };
   }
+  /** Is this URL's domain in Wildfire's active-domain feed (affiliate-eligible)? Feed refreshes ~6h. */
+  async isEligibleUrl(url: string) {
+    const id = this.env.WILDFIRE_APP_ID; if (!id) return false;
+    const host = new URL(url).hostname.replace(/^www\./, "");
+    if (!this.domains || Date.now() - this.domainsAt > 6 * 3600_000) {
+      const r = await this.fetchImpl(`https://www.wildlink.me/data/${id}/active-domain/1`);
+      const rows = (r.ok ? await r.json() : []) as { Domain?: string }[];
+      this.domains = new Set(rows.map((d) => String(d.Domain ?? "").replace(/^www\./, "")));
+      this.domainsAt = Date.now();
+    }
+    return this.domains.has(host);
+  }
+  private domains?: Set<string>; private domainsAt = 0;
   async deepLink(productUrl: string, subId: string) {
     const res = await this.fetchImpl(`${this.base}/v2/vanity`, {
       method: "POST", headers: this.headers(), body: JSON.stringify({ URL: productUrl, TrackingCode: subId }),

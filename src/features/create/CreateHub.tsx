@@ -1,5 +1,6 @@
 "use client";
 import { ProductTagEditor } from "@/features/affiliate/ProductTagEditor";
+import { AutoTagPanel } from "@/features/affiliate/AutoTagPanel";
 import type { ProductTag } from "@/lib/types";
 
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
@@ -641,6 +642,7 @@ export function NewPostFlow() {
             Use sample editorial
           </button>
         )}
+        {image && <AutoTagPanel key={image} image={image} used={productTags.length} onAdd={(t) => setProductTags((cur) => [...cur, ...t])} />}
         {image && <ProductTagEditor image={image} tags={productTags} onChange={setProductTags} />}
         <Textarea
           placeholder="Caption — use #tags for Explore"

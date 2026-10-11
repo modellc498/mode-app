@@ -168,6 +168,11 @@ export type ProductTag = {
   url: string;
   x: number;
   y: number;
+  /** How the tag was made. Genesis matches are labeled honestly: exact (brand read on the photo) or similar. */
+  source?: "manual" | "genesis";
+  match?: "exact" | "similar";
+  imageUrl?: string;
+  category?: string;
 };
 
 /** Server-maintained earnings summary (artifacts/{app}/users/{uid}/earnings/summary). Read-only for the owner. */

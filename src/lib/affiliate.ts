@@ -6,6 +6,8 @@ import type { Post, ProductTag } from "./types";
 /** Default creator share; the server snapshot (summary.creatorSplit) wins when present. */
 export const DEFAULT_CREATOR_SPLIT = 0.85;
 export const MAX_TAGS = 10;
+/** Set NEXT_PUBLIC_AFFILIATE_LIVE=1 once the Cloud Functions are deployed (Blaze). Until then tracking is off. */
+export const AFFILIATE_LIVE = process.env.NEXT_PUBLIC_AFFILIATE_LIVE === "1";
 export const pct = (split?: number) => `${Math.round((split ?? DEFAULT_CREATOR_SPLIT) * 100)}%`;
 export const money = (n = 0, cur = "USD") =>
   new Intl.NumberFormat("en-US", { style: "currency", currency: cur }).format(n);
@@ -48,7 +50,10 @@ export async function shopTag(post: Post, tag: ProductTag) {
     try {
       const fn = httpsCallable<{ postId: string; tagId: string }, { clickId: string; url: string }>(
         getFunctions(fb.app, "us-central1"), "createClick");
-      const { data } = await fn({ postId: post.id, tagId: tag.id });
+      const { data } = await Promise.race([
+        fn({ postId: post.id, tagId: tag.id }),
+        new Promise<never>((_, rej) => setTimeout(() => rej(new Error("timeout")), 4000)),
+      ]);
       const goBase = process.env.NEXT_PUBLIC_AFFILIATE_GO_BASE?.trim();
       target = goBase ? `${goBase.replace(/\/$/, "")}/go/${data.clickId}` : data.url;
     } catch {

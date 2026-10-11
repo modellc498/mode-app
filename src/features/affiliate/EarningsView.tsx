@@ -1,13 +1,14 @@
 "use client";
 import { ChevronLeft } from "lucide-react";
-import { money, pct } from "@/lib/affiliate";
+import { AFFILIATE_LIVE, money, pct } from "@/lib/affiliate";
 import type { AffiliateSummary } from "@/lib/types";
 
 const card = "rounded-2xl border border-[#e8c46a]/35 bg-white/[0.05] p-3.5";
 const statusChip: Record<string, string> = { pending: "Pending", approved: "Approved", reversed: "Returned", unattributed: "Pending" };
 
 /** Earnings dashboard. No affiliate code anywhere: attribution is automatic. */
-export function EarningsView({ s, names, onClose, onPayout, hasPayoutMethod }: {
+export function EarningsView({ s, names, onClose, onPayout, hasPayoutMethod, live = AFFILIATE_LIVE }: {
+  live?: boolean;
   s: AffiliateSummary; names?: Record<string, string>; onClose: () => void; onPayout: () => void; hasPayoutMethod: boolean;
 }) {
   const cur = s.currency ?? "USD";
@@ -25,6 +26,13 @@ export function EarningsView({ s, names, onClose, onPayout, hasPayoutMethod }: {
         <p className="mt-1 text-[16px] font-semibold text-[#f2d98a]">✦ Links in your posts are tracked automatically</p>
         <p className="mt-1 text-[12px] text-[#a99f88]">You keep {pct(s.creatorSplit)} of every commission MODE earns from your posts.</p>
       </div>
+      {!live && (
+        <div className={`${card} mt-3 text-center`}>
+          <p className="text-[15px] font-semibold text-[#f2d98a]">Tracking activates soon</p>
+          <p className="mt-1 text-[12px] text-[#a99f88]">Keep tagging products on your posts. Clicks and sales will appear here once MODE&apos;s partner stores go live.</p>
+        </div>
+      )}
+      {live && <>
       <div className="mt-3 grid grid-cols-3 gap-2">
         {[["Clicks", clicks.toLocaleString()], ["Sales", String(sales)], ["Conv.", conv]].map(([k, v]) => (
           <div key={k} className={card}><p className="text-[12px] text-[#a99f88]">{k}</p><p className="text-[20px] font-bold text-[#f2d98a]">{v}</p></div>
@@ -43,8 +51,9 @@ export function EarningsView({ s, names, onClose, onPayout, hasPayoutMethod }: {
           <span className="ml-2 shrink-0 rounded-full border border-[#e8c46a] px-2 py-0.5 text-[11px] text-[#e8c46a]">{statusChip[r.status] ?? r.status} {money(r.amount, cur)}</span>
         </div>
       ))}
+      </>}
       <button type="button" onClick={onPayout} className="mt-4 w-full rounded-2xl bg-gradient-to-r from-[#c9a24a] to-[#f2d98a] py-3.5 text-[15px] font-bold text-black">
-        {hasPayoutMethod ? (approved >= min ? `Next payout · ${money(approved, cur)}` : `Payout at ${money(min, cur)} approved`) : "Set up payouts"}
+        {!live ? (hasPayoutMethod ? "Payout method saved" : "Set up payouts") : hasPayoutMethod ? (approved >= min ? `Next payout · ${money(approved, cur)}` : `Payout at ${money(min, cur)} approved`) : "Set up payouts"}
       </button>
       <p className="mt-2 text-center text-[11px] text-[#a99f88]">Paid monthly once approved earnings reach {money(min, cur)}. Returns are deducted.</p>
     </div>

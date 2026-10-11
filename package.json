@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start --hostname 0.0.0.0 --port 43123",
     "lint": "eslint",
-    "test:genesis": "node scripts/test-genesis.cjs && node scripts/test-genesis-chat.cjs"
+    "test:genesis": "node scripts/test-genesis.cjs && node scripts/test-genesis-chat.cjs",
+    "test:autotag": "node scripts/test-autotag.cjs"
   },
   "dependencies": {
     "@radix-ui/react-avatar": "^1.2.6",

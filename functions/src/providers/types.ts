@@ -12,7 +12,14 @@ export interface NetworkConversion {
   networkStatus: "pending" | "locked" | "reversed";
   occurredAt: number;
 }
+/** A product candidate from a provider's catalog/search. Only `eligible` (affiliate-trackable) merchants are kept. */
+export interface ProductCandidate {
+  id: string; name: string; brand: string; merchant: string; price: number; currency: string;
+  url: string; imageUrl?: string; eligible: boolean;
+}
 export interface AffiliateProvider {
+  /** Product search. Providers without a search API omit it; MODE then falls back to a search query + pasted link. */
+  searchProducts?(query: string, opts?: { brand?: string; limit?: number }): Promise<ProductCandidate[]>;
   name: string;
   /** Wrap a merchant product URL into a tracked network deep link carrying subId (= clickId). */
   deepLink(productUrl: string, subId: string): Promise<string>;
