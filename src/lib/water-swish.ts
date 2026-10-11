@@ -19,8 +19,10 @@
 import { loadControls } from "@/lib/controls";
 import { duckAmbienceTo, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
-const SWISH_URL = "/splash-swish.wav";
-const TAILS_URL = "/splash-swish-tails.wav";
+/** Oct 11: HW4 drag: 2.4 s seamless loop from the same Higgsfield render + the same short dark room + a soft
+ *  120-500 Hz cosmic air bed at -21 dB (drag only); tails are decaying cuts of it with the room. */
+const SWISH_URL = "/splash-swish-hw4.wav";
+const TAILS_URL = "/splash-swish-hw4-tails.wav";
 const TAIL_SEG = 2.4;
 const TAIL_COUNT = 4;
 /** Tail level relative to the drag level at release (the tail files start at the loop's full-speed level). */
@@ -33,7 +35,7 @@ const LOOP_RELEASE_TAU = 0.08;
  * Gain at full drag speed. Build 27: full level (was 0.3). The file is -16 LUFS / -1.3 dBTP (gain only);
  * a slow drag is still quieter and darker because speed drives the level and the lowpass.
  */
-const SWISH_MAX = 0.85;
+const SWISH_MAX = 0.87; // HW4: normal drag ~-14.2 phone LUFS, fast-drag limiter GR <= 1.13 dB (offline chain sim)
 /**
  * Swish32 ("rubbing in the water is way too low"). Offline render of the real chain (scripts/splash-swish-sim.py,
  * hum + swish -> splash bus, phone sim = 300 Hz HPF): a normal circling drag (0.2-0.5 px/ms) was -22.4 LUFS
