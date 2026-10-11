@@ -22,6 +22,7 @@ export type Overlay =
   | { type: "followers"; userId: string; mode: "followers" | "following" }
   | { type: "outfit"; itemId: string }
   | { type: "earnings" }
+  | { type: "payoutSetup" }
   | { type: "settings" }
   | { type: "chat"; threadId: string; peerId: string }
       | { type: "create"; view: "hub" | "post" | "story" | "digitize" | "atelier"; video?: boolean }

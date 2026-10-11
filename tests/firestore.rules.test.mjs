@@ -43,3 +43,40 @@ test("stories: viewers only add self", async () => {
   await assertSucceeds(updateDoc(doc(b, s), { viewedBy: ["bob"] }));
   await assertFails(updateDoc(doc(b, s), { expiresAt: 0 }));
 });
+test("affiliate: server-only money docs, owner reads own", async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const d = ctx.firestore();
+    await setDoc(doc(d, `${R}/affiliateClicks/c1`), { posterUid: "alice" });
+    await setDoc(doc(d, `${R}/affiliateConversions/v1`), { posterUid: "alice", status: "pending" });
+    await setDoc(doc(d, `${R}/affiliateLedger/l1`), { uid: "alice", amount: 6.38 });
+    await setDoc(doc(d, `${R}/affiliatePayouts/p1`), { uid: "alice", amount: 30 });
+    await setDoc(doc(d, `${R}/users/alice/earnings/summary`), { pending: 6.38 });
+  });
+  await assertFails(getDoc(doc(a, `${R}/affiliateClicks/c1`)));
+  await assertFails(setDoc(doc(a, `${R}/affiliateClicks/c2`), { posterUid: "alice" }));
+  await assertSucceeds(getDoc(doc(a, `${R}/affiliateConversions/v1`)));
+  await assertFails(getDoc(doc(b, `${R}/affiliateConversions/v1`)));
+  await assertFails(updateDoc(doc(a, `${R}/affiliateConversions/v1`), { status: "approved" }));
+  await assertSucceeds(getDoc(doc(a, `${R}/affiliateLedger/l1`)));
+  await assertFails(getDoc(doc(b, `${R}/affiliateLedger/l1`)));
+  await assertFails(setDoc(doc(a, `${R}/affiliateLedger/l2`), { uid: "alice", amount: 999 }));
+  await assertSucceeds(getDoc(doc(a, `${R}/affiliatePayouts/p1`)));
+  await assertFails(setDoc(doc(a, `${R}/affiliatePayouts/p2`), { uid: "alice", amount: 1 }));
+  await assertSucceeds(getDoc(doc(a, `${R}/users/alice/earnings/summary`)));
+  await assertFails(getDoc(doc(b, `${R}/users/alice/earnings/summary`)));
+  await assertFails(setDoc(doc(a, `${R}/users/alice/earnings/summary`), { approved: 1e6 }));
+  await assertFails(getDoc(doc(a, `${R}/affiliateConfig/main`)));
+});
+test("affiliate: payout settings owner-only + validated; post tags capped", async () => {
+  const ps = `${R}/users/alice/payoutSettings/main`;
+  await assertSucceeds(setDoc(doc(a, ps), { method: "paypal", paypalEmail: "a@x.co", updatedAt: 1 }));
+  await assertFails(setDoc(doc(a, ps), { method: "paypal", paypalEmail: "nope" }));
+  await assertFails(setDoc(doc(a, ps), { method: "wire", paypalEmail: "a@x.co" }));
+  await assertFails(setDoc(doc(a, ps), { method: "paypal", paypalEmail: "a@x.co", balance: 5 }));
+  await assertFails(getDoc(doc(b, ps)));
+  await assertFails(setDoc(doc(b, ps), { method: "paypal", paypalEmail: "b@x.co" }));
+  const tag = { id: "t", name: "Jacket", url: "https://x.co/j", x: 50, y: 50 };
+  await assertSucceeds(setDoc(doc(a, `${R}/public/data/posts/pt`), { userId: "alice", likes: [], comments: [], productTags: [tag] }));
+  await assertFails(setDoc(doc(a, `${R}/public/data/posts/pt2`), { userId: "alice", productTags: Array(11).fill(tag) }));
+  await assertFails(updateDoc(doc(b, `${R}/public/data/posts/pt`), { productTags: [] }));
+});

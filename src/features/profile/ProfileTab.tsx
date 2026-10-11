@@ -46,17 +46,20 @@ import { paths } from "@/lib/paths";
 import { FashionImg } from "@/components/FashionImg";
 import { ProfileReel } from "@/components/ProfileReel";
 import { PortraitPicker } from "@/features/camera/PortraitPicker";
+import { EarningsView } from "@/features/affiliate/EarningsView";
+import { PayoutSetupView } from "@/features/affiliate/PayoutSetupView";
 import { HeaderReelPicker } from "@/features/profile/HeaderReelPicker";
 import { liveStoriesFor } from "@/lib/story-sync";
 import { ConflictRadarOverlay } from "@/features/radar/ConflictRadar";
 import { SONIC_PALETTES, detectConflicts, estimateClimate, softenOutfit, sonicById } from "@/lib/fashion-engine";
 import { GENESIS_LOCKUP, GENESIS_NAME, GENESIS_PRIVACY_LINE } from "@/lib/genesis/persona";
 import type {
+  AffiliateSummary,
+  PayoutSettings,
   BannerStyle,
   ClimateEstimate,
   ClosetItem,
   ConflictRadarResult,
-  EarningsSummary,
   OutfitMatchResult,
   PageAccent,
   Post,
@@ -1123,51 +1126,42 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
 export function EarningsScreen({ onClose }: { onClose: () => void }) {
   const { user } = useAuth();
-  const { doc, ready } = useLiveDoc<EarningsSummary>(
-    user ? paths.earnings(user.uid) : null,
-  );
+  const { push } = useAppNav();
+  const { doc, ready } = useLiveDoc<AffiliateSummary>(user ? paths.earnings(user.uid) : null);
+  const { doc: payout } = useLiveDoc<PayoutSettings>(user ? paths.payoutSettings(user.uid) : null);
+  const { docs: posts } = useLiveCollection<Post>(paths.posts());
+  const names = useMemo(() => {
+    const m: Record<string, string> = {};
+    for (const p of posts) if (p.userId === user?.uid) for (const t of p.productTags ?? []) m[t.id] = t.name;
+    return m;
+  }, [posts, user?.uid]);
   if (!ready) return <MagSpinner />;
   return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg">Earnings</h2>
-        <button type="button" onClick={onClose}>
-          <ChevronLeft />
-        </button>
-      </div>
-      <p className="mt-2 text-sm text-[var(--text-muted)]">
-        /artifacts/…/users/{user?.uid}/earnings
-      </p>
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        <div className="rounded-[24px] border border-[var(--line)] p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
-            Clicks
-          </p>
-          <p className="mt-2 text-3xl">{doc?.totalClicks ?? 0}</p>
-        </div>
-        <div className="rounded-[24px] border border-[var(--line)] p-4">
-          <p className="text-[10px] uppercase tracking-[0.2em] text-[var(--text-muted)]">
-            Est. commission
-          </p>
-          <p className="mt-2 text-3xl">
-            ${(doc?.estimatedCommission ?? 0).toFixed(2)}
-          </p>
-        </div>
-      </div>
-      <div className="mt-6 space-y-2">
-        {(doc?.events ?? []).map((e) => (
-          <div key={e.id} className="flex items-center justify-between rounded-2xl border border-[var(--line)] px-3 py-2 text-sm">
-            <div>
-              <p>{e.label}</p>
-              <p className="text-[10px] text-[var(--text-muted)]">{timeAgo(e.at)}</p>
-            </div>
-            <p className="text-[var(--accent-gold)]">${e.amount.toFixed(2)}</p>
-          </div>
-        ))}
-        {(doc?.events ?? []).length === 0 && (
-          <EmptyState title="No clicks yet" body="Shop Now on a tagged editorial to accrue estimated commission." />
-        )}
-      </div>
-    </div>
+    <EarningsView
+      s={doc ?? {}}
+      names={names}
+      onClose={onClose}
+      hasPayoutMethod={!!payout?.paypalEmail}
+      onPayout={() => push({ type: "payoutSetup" })}
+    />
+  );
+}
+
+export function PayoutSetupScreen({ onClose }: { onClose: () => void }) {
+  const { user } = useAuth();
+  const { profile, push } = useAppNav();
+  const { doc: summary } = useLiveDoc<AffiliateSummary>(user ? paths.earnings(user.uid) : null);
+  const { doc: current, ready } = useLiveDoc<PayoutSettings>(user ? paths.payoutSettings(user.uid) : null);
+  if (!ready || !user) return <MagSpinner />;
+  return (
+    <PayoutSetupView
+      current={current}
+      verified={identityApproved(profile?.identityVerification, profile?.badge)}
+      split={summary?.creatorSplit}
+      minPayout={summary?.minPayout}
+      onClose={onClose}
+      onVerify={() => push({ type: "verification", view: "paywall" })}
+      onSave={(v) => getDataLayer().setDoc(paths.payoutSettings(user.uid), v)}
+    />
   );
 }

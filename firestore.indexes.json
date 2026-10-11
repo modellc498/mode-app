@@ -1,5 +1,9 @@
 {"indexes":[
  {"collectionGroup":"posts","queryScope":"COLLECTION","fields":[{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
  {"collectionGroup":"stories","queryScope":"COLLECTION","fields":[{"fieldPath":"userId","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
- {"collectionGroup":"relationships","queryScope":"COLLECTION","fields":[{"fieldPath":"followerId","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]}
+ {"collectionGroup":"relationships","queryScope":"COLLECTION","fields":[{"fieldPath":"followerId","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+ {"collectionGroup":"affiliateConversions","queryScope":"COLLECTION","fields":[{"fieldPath":"posterUid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+ {"collectionGroup":"affiliateConversions","queryScope":"COLLECTION","fields":[{"fieldPath":"status","order":"ASCENDING"},{"fieldPath":"lockUntil","order":"ASCENDING"}]},
+ {"collectionGroup":"affiliateLedger","queryScope":"COLLECTION","fields":[{"fieldPath":"uid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]},
+ {"collectionGroup":"affiliatePayouts","queryScope":"COLLECTION","fields":[{"fieldPath":"uid","order":"ASCENDING"},{"fieldPath":"createdAt","order":"DESCENDING"}]}
 ],"fieldOverrides":[]}

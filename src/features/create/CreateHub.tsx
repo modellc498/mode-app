@@ -1,4 +1,6 @@
 "use client";
+import { ProductTagEditor } from "@/features/affiliate/ProductTagEditor";
+import type { ProductTag } from "@/lib/types";
 
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { GENESIS_NAME } from "@/lib/genesis/persona";
@@ -509,6 +511,7 @@ export function NewPostFlow() {
   const [itemId, setItemId] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [radar, setRadar] = useState<ConflictRadarResult | null>(null);
+  const [productTags, setProductTags] = useState<ProductTag[]>([]);
 
   async function commitPublish() {
     if (!user || !image) return;
@@ -533,6 +536,7 @@ export function NewPostFlow() {
       ...(scan.length ? { scanHexes: scan.map((c) => c.hex) } : {}),
       lookMaterial: item?.materialComposition,
       lookCategory: item?.itemCategory,
+      ...(productTags.length ? { productTags } : {}),
       ...(item
         ? {
             shoppable: {
@@ -637,6 +641,7 @@ export function NewPostFlow() {
             Use sample editorial
           </button>
         )}
+        {image && <ProductTagEditor image={image} tags={productTags} onChange={setProductTags} />}
         <Textarea
           placeholder="Caption — use #tags for Explore"
           value={caption}

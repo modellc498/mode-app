@@ -14,6 +14,11 @@ service cloud.firestore {
       return isSelf(uid) && (resource == null ? noServerFieldsOnCreate() : noServerFieldsOnUpdate());
     }
 
+    // Product tags live on the post (owner-written); max 10, each needs an http(s) url.
+    function validTags(d) {
+      return !('productTags' in d) || (d.productTags is list && d.productTags.size() <= 10);
+    }
+
     // ---- private per-user data ----
     match /artifacts/{appId}/users/{userId}/profile/{docId} {
       allow read: if signedIn();
@@ -23,6 +28,16 @@ service cloud.firestore {
     match /artifacts/{appId}/users/{userId}/closetItems/{id} { allow read, write: if isSelf(userId); }
     match /artifacts/{appId}/users/{userId}/savedOutfits/{id} { allow read, write: if isSelf(userId); }
     match /artifacts/{appId}/users/{userId}/earnings/{id} { allow read: if isSelf(userId); allow write: if false; }
+    // Affiliate payout preferences (PayPal email now, Stripe later). Owner only.
+    match /artifacts/{appId}/users/{userId}/payoutSettings/{id} {
+      allow read: if isSelf(userId);
+      allow create, update: if isSelf(userId) && id == 'main'
+        && request.resource.data.keys().hasOnly(['method', 'paypalEmail', 'updatedAt'])
+        && request.resource.data.method in ['paypal', 'stripe']
+        && (!('paypalEmail' in request.resource.data) || (request.resource.data.paypalEmail is string
+            && request.resource.data.paypalEmail.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')));
+      allow delete: if isSelf(userId);
+    }
     match /artifacts/{appId}/users/{userId}/verificationRequests/{id} { allow read, write: if isSelf(userId); }
 
     // Notifications: owner reads/marks read/deletes; others may only create one "from" themselves.
@@ -52,11 +67,12 @@ service cloud.firestore {
     }
     match /artifacts/{appId}/public/data/posts/{postId} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid && noServerFieldsOnCreate();
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid && noServerFieldsOnCreate()
+        && validTags(request.resource.data);
       allow delete: if signedIn() && resource.data.userId == request.auth.uid;
       // owner edits anything; others may only toggle their own like or append their own comment
       allow update: if signedIn() && (
-        resource.data.userId == request.auth.uid
+        (resource.data.userId == request.auth.uid && validTags(request.resource.data))
         || (changed().hasOnly(['likes'])
             && request.resource.data.likes.toSet().difference(resource.data.get('likes', []).toSet())
                  .union(resource.data.get('likes', []).toSet().difference(request.resource.data.likes.toSet()))
@@ -100,6 +116,22 @@ service cloud.firestore {
       allow create: if signedIn() && request.resource.data.get('ownerId', request.auth.uid) == request.auth.uid;
       allow update, delete: if signedIn() && resource.data.get('ownerId', request.auth.uid) == request.auth.uid
         || (signedIn() && request.auth.uid in resource.data.get('members', []));
+    }
+  
+    // ---- affiliate (server-only writes via Cloud Functions / Admin SDK) ----
+    match /artifacts/{appId}/affiliateClicks/{id} { allow read, write: if false; }
+    match /artifacts/{appId}/affiliateConfig/{id} { allow read, write: if false; }
+    match /artifacts/{appId}/affiliateConversions/{id} {
+      allow read: if signedIn() && resource.data.posterUid == request.auth.uid;
+      allow write: if false;
+    }
+    match /artifacts/{appId}/affiliateLedger/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+    match /artifacts/{appId}/affiliatePayouts/{id} {
+      allow read: if signedIn() && resource.data.uid == request.auth.uid;
+      allow write: if false;
     }
   }
 }

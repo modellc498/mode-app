@@ -12,6 +12,8 @@ import { ModeWordmark } from "@/components/ModeWordmark";
 import { ProfileReel } from "@/components/ProfileReel";
 import { editorialCopy } from "@/lib/editorial";
 import { PhotoSlot } from "@/components/PhotoSlot";
+import { CommissionChip, TagPins } from "@/features/affiliate/TagPins";
+import { TaggedShopSheet } from "@/features/affiliate/ShopSheet";
 import { computeAura, withLookColor } from "@/lib/fashion-engine";
 import { likePost } from "@/lib/like-post";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -678,6 +680,12 @@ function PhotoPost({
         onLike={onLike}
         overlay={
           <>
+            {!!post.productTags?.length && (
+              <>
+                <CommissionChip className="absolute left-3 top-3 z-[3]" />
+                <TagPins tags={post.productTags} onPin={onOpenShop} />
+              </>
+            )}
             <button type="button" className="post-expand" onClick={onTheater} aria-label="Open fullscreen">
               <Maximize2 />
             </button>
@@ -722,7 +730,7 @@ function PhotoPost({
           <button type="button" className="mag-shop" onClick={() => void onComments()}>
             Notes
           </button>
-          {post.shoppable && (
+          {(post.shoppable || !!post.productTags?.length) && (
             <button type="button" className="mag-shop" onClick={onOpenShop}>
               Shop the page
             </button>
@@ -796,7 +804,7 @@ function MagCard({
           <span className="name-with-mark-text">{author?.displayName}</span>
           <VerifiedMark badge={entitledBadge(author)} />
         </button>
-        {post.shoppable && (
+        {(post.shoppable || !!post.productTags?.length) && (
           <span className="mag-shops">
             <button type="button" className="mag-shop" onClick={onOpenShop}>
               Shop the page
@@ -944,8 +952,13 @@ export function ShopSheet({ postId, onClose }: { postId: string; onClose: () => 
   const { doc: earnings } = useLiveDoc<EarningsSummary>(
     user ? paths.earnings(user.uid) : null,
   );
+  const { docs: creators } = useLiveCollection<UserProfile>(paths.creators());
   const post = docs.find((p) => p.id === postId);
   const tag = post?.shoppable;
+  if (post?.productTags?.length) {
+    const poster = creators.find((c) => c.userId === post.userId);
+    return <TaggedShopSheet post={post} posterName={poster?.handle || poster?.displayName || "creator"} onClose={onClose} />;
+  }
   if (!tag) return null;
 
   async function shop() {

@@ -158,6 +158,34 @@ export type ShoppableTag = {
   y: number;
 };
 
+/** A product pinned on a post photo. x/y are % of the photo. Attribution is added server-side; no codes. */
+export type ProductTag = {
+  id: string;
+  name: string;
+  brand: string;
+  price: number;
+  currency: string;
+  url: string;
+  x: number;
+  y: number;
+};
+
+/** Server-maintained earnings summary (artifacts/{app}/users/{uid}/earnings/summary). Read-only for the owner. */
+export type AffiliateSummary = {
+  clicks?: number;
+  sales?: number;
+  pending?: number;
+  approved?: number;
+  paid?: number;
+  reversed?: number;
+  currency?: string;
+  creatorSplit?: number;
+  minPayout?: number;
+  recent?: { id: string; productId: string; postId: string; amount: number; status: string; at: number }[];
+};
+
+export type PayoutSettings = { method: "paypal" | "stripe"; paypalEmail?: string; updatedAt?: number };
+
 export type Post = {
   id: string;
   userId: string;
@@ -167,6 +195,8 @@ export type Post = {
   likes: string[];
   comments: Comment[];
   shoppable?: ShoppableTag;
+  /** Shoppable product pins (max 10). Tapping one goes through the createClick function. */
+  productTags?: ProductTag[];
   createdAt: number;
   lookHex?: string;
   lookMaterial?: string;

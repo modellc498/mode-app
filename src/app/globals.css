@@ -7788,3 +7788,11 @@ html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
     linear-gradient(100deg, rgba(255, 240, 200, 0.28), rgba(255, 240, 200, 0) 38%),
     linear-gradient(160deg, #6d5424 0%, #3a2b10 48%, #1c1408 100%);
 }
+
+/* Affiliate screens: obsidian + galaxy */
+.mode-galaxy {
+  background:
+    radial-gradient(circle at 20% 10%, #3b1d5e 0, transparent 45%),
+    radial-gradient(circle at 90% 80%, #0d4d55 0, transparent 45%),
+    #07060b;
+}

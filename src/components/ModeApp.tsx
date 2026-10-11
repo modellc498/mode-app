@@ -30,6 +30,7 @@ import { InboxTab, ChatScreen } from "@/features/inbox/InboxTab";
 import { GenesisTab } from "@/features/genesis/GenesisTab";
 import {
   EarningsScreen,
+  PayoutSetupScreen,
   FollowList,
   OutfitMatchScreen,
   EditProfileScreen,
@@ -318,6 +319,7 @@ function Gate({
       )}
       {overlay?.type === "settings" && <SettingsScreen onClose={pop} />}
       {overlay?.type === "earnings" && <EarningsScreen onClose={pop} />}
+      {overlay?.type === "payoutSetup" && <PayoutSetupScreen onClose={pop} />}
       {overlay?.type === "chat" && (
         <ChatScreen threadId={overlay.threadId} peerId={overlay.peerId} onClose={pop} />
       )}

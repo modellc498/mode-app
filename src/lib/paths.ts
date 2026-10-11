@@ -9,6 +9,7 @@ export const paths = {
   closetItem: (uid: string, id: string) =>
     `artifacts/${APP_ID}/users/${uid}/closetItems/${id}`,
   earnings: (uid: string) => `artifacts/${APP_ID}/users/${uid}/earnings/summary`,
+  payoutSettings: (uid: string) => `artifacts/${APP_ID}/users/${uid}/payoutSettings/main`,
   notifications: (uid: string) =>
     `artifacts/${APP_ID}/users/${uid}/notifications`,
   notification: (uid: string, id: string) =>

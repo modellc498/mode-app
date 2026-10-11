@@ -260,6 +260,12 @@ export default function App() {
       void Haptics.impactAsync(style).catch(() => undefined);
       return;
     }
+    if (parsed.kind === "open-url") {
+      // Affiliate product links open in Safari (App Store: physical goods leave the app). https only.
+      const url = String((parsed as { url?: string }).url ?? "");
+      if (/^https:\/\//i.test(url)) void Linking.openURL(url).catch(() => undefined);
+      return;
+    }
     if (parsed.kind === "haptic") {
       if (parsed.style === "heavy") Vibration.vibrate([0, 16, 42, 22]);
       else Vibration.vibrate(14);
