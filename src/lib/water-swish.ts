@@ -19,8 +19,8 @@
 import { loadControls } from "@/lib/controls";
 import { duckAmbienceTo, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
-/** Oct 11: HW4 drag: 2.4 s seamless loop from the same Higgsfield render + the same short dark room + a soft
- *  120-500 Hz cosmic air bed at -21 dB (drag only); tails are decaying cuts of it with the room. */
+/** Oct 11: HW4 drag: 2.4 s seamless loop from the same Higgsfield render + the same short dark room (-23 dB wet) + a soft
+ *  120-500 Hz cosmic air bed at -29 dB (drag only); tails are decaying cuts of it with the room. */
 const SWISH_URL = "/splash-swish-hw4.wav";
 const TAILS_URL = "/splash-swish-hw4-tails.wav";
 const TAIL_SEG = 2.4;
