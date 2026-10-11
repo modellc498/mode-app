@@ -3,6 +3,7 @@
 import { useEffect, useRef, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { splashHaptic } from "@/lib/haptics";
 import { createSplashWind } from "@/lib/splash-wind";
+import { driveWindLap, playRippleSound, stopWaterRipple, warmWaterRipple } from "@/lib/water-ripple";
 import { cancelEnterSound, commitEnterSound, fadeSplashHum, resetSplashHum, splashCuePhase, startEnterSound, startSplashHum, warmEnterSound, warmSplashAudio } from "@/lib/splash-audio";
 import { mountGlass, type GlassField, type SingularityInput } from "@/components/splash-glass";
 import { signalNativeReadyAfterPaint } from "@/lib/native-ready";
@@ -469,7 +470,7 @@ export function SplashScreen({
     const beginPortal = () => { // Pass 49: hold the centre (or swipe up) -> sucked into the sphere, then dark into the login
       if (entered || triggered) return;
       triggered = true; holding = false;
-      haltWaterSwish();
+      haltWaterSwish(); stopWaterRipple();
       pokeLift(); haltPokeSound(); // Pass 53: the drag swish stops when the enter starts
       if (reduced) { startIris(); return; }
       // Build 29: approved enter SG3 "singularity" replaces the Pass 52 lens. Sound + ambience fade + hand-off
@@ -491,7 +492,7 @@ export function SplashScreen({
       if (entered) return;
       entered = true;
       holding = false;
-      haltWaterSwish();
+      haltWaterSwish(); stopWaterRipple();
       pokeLift(); haltPokeSound();
       frame.dataset.phase = "portal";
       shockStart = sim;
@@ -547,9 +548,10 @@ export function SplashScreen({
       return { zone: "bg" as const, ring: -1, cx, cy, dist };
     };
 
-    const spawnRipple = (x: number, y: number) => {
+    const spawnRipple = (x: number, y: number, sound = 1) => {
       const layer = rippleLayerRef.current;
       if (!layer) return;
+      if (sound > 0 && !reduced) { try { playRippleSound(x / Math.max(1, frame.clientWidth), sound); } catch { /* sound never throws */ } } // Oct 11: ripple wash
       const el = document.createElement("i");
       el.className = "splash-ripple";
       el.style.left = `${x}px`;
@@ -724,7 +726,7 @@ export function SplashScreen({
         return;
       }
       if (pointer.moved < 16 && dt < 340 && !entered) {
-        if (pointer.zone !== "sphere") spawnRipple(point.x, point.y);
+        if (pointer.zone !== "sphere") spawnRipple(point.x, point.y, 0.55); // Oct 11: the release ring laps softer
         safeVibrate(8);
       }
     };
@@ -807,7 +809,7 @@ export function SplashScreen({
       tiltS.y += (clamp(srcY, -0.8, 0.8) - tiltS.y) * Math.min(1, dt / 220);
       px += (tiltS.x * 0.6 - px) * Math.min(1, dt / 80);
       py += (tiltS.y * 0.6 - py) * Math.min(1, dt / 80);
-      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmWaterSwish(); warmEnterSound(); warmPokeSound(); glass.warm?.(); } catch { /* ignore */ } }
+      if (!warmed && sim > 40) { warmed = true; /* Pass 48: compile on the black first frames, never mid-animation */ try { warmSplashAudio(); warmWaterTouch(); warmWaterSwish(); warmWaterRipple(); warmEnterSound(); warmPokeSound(); glass.warm?.(); } catch { /* ignore */ } }
       // Pass 49: suck-in timeline (real time): dolly zoom accelerates into the sphere, radial stretch peaks mid-way, fades to dark
       const su = suckAt > 0 ? clamp((performance.now() - suckAt) / (SUCK_MS * XS), 0, 1) : 0;
       const suE = Math.pow(su, 1.9);
@@ -826,6 +828,9 @@ export function SplashScreen({
         sgIn = sgParams(lensOn ? 1 : charge, lensOn ? lu : -1);
         if (lensOn && lu < SG_BLK + 0.1) sgIn.fgCanvas = drawFg();
       }
+      // Oct 11: wind ripples get a faint lap that follows the same gust envelope
+      const windNow = reduced ? undefined : splashWind.step(performance.now());
+      if (windNow && !entered && !triggered) { try { driveWindLap((windNow[0] + windNow[1] + windNow[2] + windNow[3]) / 4); } catch { /* sound never throws */ } }
       if (!(lensOn && lW >= 0.999)) glass.draw({ // the galaxy is fully dissolved into the app - stop drawing it
         time: motionTime,
         intro: reduced ? 1 : intro,
@@ -843,7 +848,7 @@ export function SplashScreen({
         poke: pokeVec,
         bgScale: bgScale,
         sg: sgIn,
-        wind: reduced ? undefined : splashWind.step(performance.now()), // Wind32: gusts across the water with the GH5-B wind
+        wind: reduced ? undefined : windNow, // Wind32: gusts across the water with the GH5-B wind
       });
       if (modeWordRef.current) { // Pass 49: MODE gently expands and fades as we pass through the glass (enter only)
         const m = smooth(clamp((su - 0.22) / 0.45, 0, 1));
@@ -1130,7 +1135,7 @@ export function SplashScreen({
     const onVis = () => {
       if (!alive || paused) return;
       window.cancelAnimationFrame(raf);
-      if (document.hidden) stopWaterSwish(); // quick stop, no ring-out tail in the background
+      if (document.hidden) { stopWaterSwish(); stopWaterRipple(); } // quick stop, no ring-out tail in the background
       if (!document.hidden) {
         lastNow = 0;
         raf = window.requestAnimationFrame(loop);
@@ -1270,7 +1275,7 @@ export function SplashScreen({
       window.removeEventListener("deviceorientation", onTilt);
       if (window.__splash === api) delete window.__splash;
       glass.dispose();
-      haltWaterSwish();
+      haltWaterSwish(); stopWaterRipple();
       haltPokeSound();
       resetSplashHum();
     };

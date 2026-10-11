@@ -17,7 +17,8 @@
 import { loadControls } from "@/lib/controls";
 import { duckAmbience, splashAudioContext, splashOutput } from "@/lib/splash-audio";
 
-/** Oct 11: HW4 (Alexander's pick): 4 hits cut from a Higgsfield Kling 3.0 "churning nebula water" render, cleaned
+/** Oct 11 R2: real splash + modelled plop/bubble ring-down + real bubbles, half HW4 cosmic (scripts/hw4/real.py,
+ *  sources in scripts/hw4/SOURCES.md); phone-sim -11.2..-12.6 LUFS per tap, limiter GR <= 1.2 dB. Before R2 - HW4 (Alexander's pick): 4 hits cut from a Higgsfield Kling 3.0 "churning nebula water" render, cleaned
  *  (60 Hz HPF, de-noise, +3 dB @320 / +2 dB @700, 4.5 kHz top), short dark room (1.0 s, -23 dB wet, 20 ms pre-delay,
  *  3 kHz cut). Phone-sim -11.8..-12.8 LUFS per tap through the bus, limiter GR <= 0.75 dB (WT5 hit ~4 dB). */
 const SPRITE = "/splash-water-hw4.wav";
