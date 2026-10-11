@@ -10,7 +10,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { VerificationFlow } from "@/features/verification/VerificationFlow";
 import { StoryClockDirector } from "@/components/StoryClockDirector";
 import { AuthProvider, useAuth } from "@/contexts/auth-context";
-import { ThemeProvider, useTheme } from "@/contexts/theme-context";
+import { ThemeProvider, readSavedTheme, useTheme } from "@/contexts/theme-context";
 import { ModalProvider } from "@/contexts/modal-context";
 import { AppNavProvider, useAppNav, type TabId } from "@/contexts/app-nav-context";
 import { LoginScreen } from "@/features/auth/LoginScreen";
@@ -44,6 +44,7 @@ import { setVerificationLock } from "@/lib/verification";
 import { PaperTurn } from "@/components/PaperTurn";
 import { applyControls } from "@/lib/controls";
 import { paths } from "@/lib/paths";
+import { getDataLayer } from "@/lib/data-layer";
 import type { NotificationItem, ThreadMeta } from "@/lib/types";
 
 function Gate({
@@ -113,9 +114,20 @@ function Gate({
     return () => window.removeEventListener("mode-splash-done", onDone);
   }, []);
 
+  // Theme: this device's saved choice wins (it's applied before first paint); a profile value is
+  // adopted only when the device has none, and the device choice is written back to the profile.
+  const { preference: themePref } = useTheme();
   useEffect(() => {
-    if (profile?.themePreference) setPreference(profile.themePreference);
-  }, [profile?.themePreference, setPreference]);
+    if (!profile) return;
+    const local = readSavedTheme();
+    if (!local && profile.themePreference) {
+      setPreference(profile.themePreference);
+      return;
+    }
+    if (local && profile.themePreference !== local && user) {
+      void getDataLayer().setDoc(paths.profile(user.uid), { themePreference: local }).catch(() => undefined);
+    }
+  }, [profile, user, setPreference, themePref]);
 
   useEffect(() => {
     if (!preview || preview === "splash" || previewBoot.current) return;

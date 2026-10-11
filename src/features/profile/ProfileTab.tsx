@@ -1,5 +1,6 @@
 "use client";
 
+import { LOG_OUT_CONFIRM, logOut } from "@/lib/logout";
 import { apiFetch } from "@/lib/api-local";
 
 import {
@@ -437,9 +438,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
       )}
       {isOwner && !userId && (
         <div className="px-5 pt-6">
-          <Button variant="ghost" className="w-full" onClick={() => void auth.signOut()}>
-            Sign out
-          </Button>
+          <ProfileLogOut />
         </div>
       )}
     </div>
@@ -1098,6 +1097,16 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "earnings" })}>
         Affiliate & earnings
       </Button>
+      <button
+        type="button"
+        data-logout=""
+        className="mt-6 w-full rounded-full border border-[#c0392b] bg-[rgba(192,57,43,0.12)] py-3 text-[12px] font-semibold uppercase tracking-[0.24em] text-[var(--danger-text)]"
+        onClick={async () => {
+          if (await show(LOG_OUT_CONFIRM)) await logOut(auth);
+        }}
+      >
+        Log out
+      </button>
       <p className="mt-6 text-xs text-[var(--text-muted)]">
         Data layer: {dataMode()} · Auth: {mode}
       </p>
@@ -1163,5 +1172,22 @@ export function PayoutSetupScreen({ onClose }: { onClose: () => void }) {
       onVerify={() => push({ type: "verification", view: "paywall" })}
       onSave={(v) => getDataLayer().setDoc(paths.payoutSettings(user.uid), v)}
     />
+  );
+}
+
+function ProfileLogOut() {
+  const { auth } = useAuth();
+  const { show } = useModal();
+  return (
+    <button
+      type="button"
+      data-logout=""
+      className="w-full rounded-full border border-[#c0392b] bg-[rgba(192,57,43,0.12)] py-3 text-[12px] font-semibold uppercase tracking-[0.24em] text-[var(--danger-text)]"
+      onClick={async () => {
+        if (await show(LOG_OUT_CONFIRM)) await logOut(auth);
+      }}
+    >
+      Log out
+    </button>
   );
 }

@@ -58,7 +58,8 @@ export function applyControls(controls: ModeControls = loadControls()) {
   root.dataset.grid = controls.grid;
   root.dataset.sound = controls.sound ? "1" : "0";
   root.dataset.haptics = controls.haptics ? "1" : "0";
-  root.style.setProperty("--accent-gold", ACCENTS[controls.accent]);
+  root.style.setProperty("--accent-gold-base", ACCENTS[controls.accent]);
+  root.style.removeProperty("--accent-gold");
   root.style.setProperty("--motion", String(controls.motion));
   root.style.setProperty("--grid-scale", String(GRID_SCALE[controls.grid]));
 }

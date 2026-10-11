@@ -285,7 +285,7 @@ export function AtelierSyncScreen({
             className="pointer-events-none absolute"
             style={{ left: `${c.x}%`, top: `${c.y}%` }}
           >
-            <span className="block h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-sm bg-[var(--accent-gold)]" />
+            <span className="block h-3 w-3 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-sm bg-[var(--accent-gold-base,#c9a227)]" />
             <span className="ml-2 text-[10px] text-[var(--accent-gold)]">{c.name}</span>
           </div>
         ))}

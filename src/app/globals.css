@@ -12,7 +12,7 @@
   --metal: linear-gradient(165deg, #f7f4ee 0%, #c8c2b6 28%, #8d8880 52%, #ece7de 78%, #6f6b64 100%);
   --accent-blue: #1e4db7;
   --accent-teal: #2ec4b6;
-  --accent-gold: #c9a227;
+  --accent-gold: var(--accent-gold-base, #c9a227);
   --accent-orange: #f26a3a;
   --accent-magenta: #e23e8c;
   --jewel: rgba(201, 162, 39, 0.55);
@@ -20,6 +20,7 @@
 }
 
 html[data-theme="dark"] {
+  --danger-text: #ff9b8f;
   --bg: #000000;
   --bg-elevated: #141416;
   --text: #f6f3ee;
@@ -34,6 +35,7 @@ html[data-theme="dark"] {
 }
 
 html[data-theme="light"] {
+  --danger-text: #a3241a;
   --bg: #f3f2ef;
   --bg-elevated: #ffffff;
   --text: #161513;
@@ -3214,7 +3216,7 @@ html[data-native-lens="1"] .corner-nav {
   height: 5px;
   width: 5px;
   border-radius: 99px;
-  background: var(--accent-gold);
+  background: var(--accent-gold-base, #c9a227);
 }
 
 .profile-masthead {
@@ -3559,7 +3561,7 @@ html[data-native-lens="1"] .corner-nav {
   justify-content: center;
   border-radius: 99px;
   border: 1.5px solid rgba(255, 255, 255, 0.88);
-  background: var(--accent-gold);
+  background: var(--accent-gold-base, #c9a227);
   color: #111;
 }
 
@@ -7796,3 +7798,39 @@ html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
     radial-gradient(circle at 90% 80%, #0d4d55 0, transparent 45%),
     #07060b;
 }
+
+/* ---- Contrast pass (WCAG AA) ---- */
+.inbox-row time { color: rgba(246, 243, 238, 0.62); }
+html[data-theme="light"] {
+  --accent-gold: #7a5c00;
+  --accent-teal: #0b6e66;
+  --text-muted: #5a554e;
+}
+html[data-theme="light"] .mode-type { color: #7a5c00; -webkit-text-fill-color: #7a5c00; }
+html[data-theme="light"] .inbox-copy em.is-gold { color: #7a5c00; }
+html[data-theme="light"] .inbox-row time { color: #5a554e; }
+html[data-theme="light"] .profile-rail.tf-goldline { color: #161513; -webkit-text-stroke: 0; }
+html[data-theme="light"] .profile-rail.tf-goldline.is-on { color: #7a5c00; }
+html[data-theme="light"] .genesis-mast p { color: #7a5c00; }
+html[data-theme="light"] .genesis-chip { color: #161513; border-color: rgba(122, 92, 0, 0.45); background: rgba(255, 255, 255, 0.7); }
+html[data-theme="light"] .genesis-empty,
+html[data-theme="light"] .genesis-empty p { color: #3d3a35; }
+html[data-theme="light"] .explore-title-row h1 { color: #f6f3ee; }
+html[data-theme="light"] .explore-title-row p { color: rgba(246, 243, 238, 0.78); }
+/* Explore mast stays on obsidian in light mode: keep the light gold wordmark there. */
+html[data-theme="light"] .explore-mast-top .mode-type { color: #f0d78c; -webkit-text-fill-color: #f0d78c; }
+/* Login / verify are obsidian surfaces in every theme: keep the light gold wordmark. */
+html[data-theme="light"] .login-atelier .mode-type,
+html[data-theme="light"] .folio-night .mode-type { color: #f0d78c; -webkit-text-fill-color: #f0d78c; }
+html[data-theme="light"] .post-metrics,
+html[data-theme="light"] .post-metrics * { color: #2a2724; }
+html[data-theme="light"] .explore-card-copy,
+html[data-theme="light"] .explore-card-copy * { color: #f6f3ee; }
+html[data-theme="light"] .inbox-seg { color: #5a554e; }
+html[data-theme="light"] .inbox-copy span { color: #5a554e; }
+html[data-theme="light"] .tf-create-row p { color: #5a554e; }
+html[data-theme="light"] .genesis-status { color: #7a5c00; }
+html[data-theme="light"] .inbox-copy em { color: #5a554e; }
+html[data-theme="light"] .inbox-copy em.is-gold { color: #7a5c00; }
+html[data-theme="light"] .genesis-composer textarea { color: #161513; background: #ffffff; border-color: rgba(122, 92, 0, 0.35); }
+html[data-theme="light"] .genesis-composer textarea::placeholder { color: #6a655e; }

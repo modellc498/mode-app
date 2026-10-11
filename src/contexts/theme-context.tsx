@@ -22,19 +22,25 @@ type ThemeCtx = {
 const ThemeContext = createContext<ThemeCtx | null>(null);
 const LS = "mode-theme-preference";
 
+export function readSavedTheme(): ThemePreference | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const saved = localStorage.getItem(LS);
+    return saved === "dark" || saved === "light" || saved === "auto" ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
 function computeAuto(): Resolved {
   if (typeof window === "undefined") return "dark";
   return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [preference, setPref] = useState<ThemePreference>("auto");
+  // Read the saved choice synchronously so the first apply already uses it (no light/dark flash).
+  const [preference, setPref] = useState<ThemePreference>(() => readSavedTheme() ?? "auto");
   const [resolved, setResolved] = useState<Resolved>("dark");
-
-  useEffect(() => {
-    const saved = localStorage.getItem(LS) as ThemePreference | null;
-    if (saved === "dark" || saved === "light" || saved === "auto") setPref(saved);
-  }, []);
 
   useEffect(() => {
     const apply = () => {

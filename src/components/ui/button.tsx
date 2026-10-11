@@ -13,12 +13,12 @@ const buttonVariants = cva(
         default:
           "bg-[var(--text)] text-[var(--bg)] hover:opacity-90 shadow-[0_10px_30px_rgba(0,0,0,0.18)]",
         accent:
-          "text-[#14110c] bg-[var(--accent-gold)] hover:brightness-105 shadow-[0_0_24px_rgba(201,162,39,0.22)]",
+          "text-[#14110c] bg-[var(--accent-gold-base,#c9a227)] hover:brightness-105 shadow-[0_0_24px_rgba(201,162,39,0.22)]",
         ghost:
           "bg-transparent text-[var(--text)] hover:bg-[var(--text)]/6",
         outline:
           "border border-[var(--line)] bg-[var(--glass)] text-[var(--text)] backdrop-blur-xl hover:border-[var(--text)]/25",
-        gold: "bg-[var(--accent-gold)] text-[#1a1408] hover:brightness-105",
+        gold: "bg-[var(--accent-gold-base,#c9a227)] text-[#1a1408] hover:brightness-105",
       },
       size: {
         default: "h-11 px-5",
