@@ -33,6 +33,7 @@ import {
 import { DEMO_USER_ID } from "./constants";
 import { withDemoVerification } from "./verification";
 import { paths } from "./paths";
+import { investorDemoOn } from "./investor-demo";
 
 let cached: DataLayer | null = null;
 let seedPromise: Promise<void> | null = null;
@@ -161,10 +162,11 @@ function getFirebaseLayer(): DataLayer {
 
 export function getDataLayer(): DataLayer {
   if (cached) return cached;
-  cached = isFirebaseConfigured() ? getFirebaseLayer() : getDemoDataLayer();
+  // Investor demo: local sample universe only, never Firestore.
+  cached = isFirebaseConfigured() && !investorDemoOn() ? getFirebaseLayer() : getDemoDataLayer();
   return cached;
 }
 
 export function dataMode(): "firebase" | "demo" {
-  return isFirebaseConfigured() ? "firebase" : "demo";
+  return isFirebaseConfigured() && !investorDemoOn() ? "firebase" : "demo";
 }

@@ -1,6 +1,7 @@
 "use client";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { getFirebase, inNativeShell } from "./firebase";
+import { investorDemoOn } from "./investor-demo";
 import type { Post, ProductTag } from "./types";
 
 /** Default creator share; the server snapshot (summary.creatorSplit) wins when present. */
@@ -44,7 +45,8 @@ export async function shopTag(post: Post, tag: ProductTag) {
   // Open the tab synchronously (popup blockers), then point it at the tracked link.
   const pending = inNativeShell() ? null : window.open("about:blank", "_blank");
   if (pending) pending.opener = null;
-  const fb = getFirebase();
+  // Investor demo: open the product, but never record a real affiliate click.
+  const fb = investorDemoOn() ? null : getFirebase();
   let target = tag.url;
   if (fb) {
     try {

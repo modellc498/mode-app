@@ -20,7 +20,7 @@ import {
   User,
   Video,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -117,8 +117,75 @@ function ProfileGallery({ posts, onOpen }: { posts: Post[]; onOpen: (post: Post)
   );
 }
 
+/** Owner-only: Settings switch between the real account and the Investor demo. */
+function InvestorDemoSwitch() {
+  const { isOwner, investorDemo, setInvestorDemo } = useAuth();
+  const { show } = useModal();
+  if (!isOwner) return null;
+  return (
+    <div data-investor-switch="" className="mt-8 rounded-2xl border border-[var(--accent-gold)] p-4">
+      <p className="text-[10px] uppercase tracking-[0.24em] text-[var(--text-muted)]">Owner · Presentation</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {([false, true] as const).map((on) => (
+          <button
+            key={String(on)}
+            type="button"
+            data-investor-option={on ? "demo" : "real"}
+            onClick={async () => {
+              if (on === investorDemo) return;
+              const ok = await show(investorDemoConfirm(on));
+              if (ok) setInvestorDemo(on);
+            }}
+            className={cn(
+              "rounded-2xl border py-3 text-[11px] uppercase tracking-[0.16em] text-[var(--text)]",
+              investorDemo === on ? "border-[var(--accent-gold)] bg-[rgba(201,169,97,0.14)]" : "border-[var(--line)]",
+            )}
+          >
+            {on ? "Investor demo" : "My account"}
+          </button>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-[var(--text-muted)]">
+        {investorDemo
+          ? "Showing the MVP demo with sample creators, shop tags and earnings. Nothing here is saved to MODE or posted publicly."
+          : "Showing your real MODE account with live data. Tip: long-press your name on your profile to switch."}
+      </p>
+    </div>
+  );
+}
+
+function investorDemoConfirm(on: boolean) {
+  return on
+    ? {
+        title: "Switch to Investor demo?",
+        message: "MODE shows the full demo with sample content. Nothing you do in the demo is saved to your account or posted.",
+        variant: "confirm" as const,
+        confirmLabel: "Show demo",
+      }
+    : {
+        title: "Back to your account?",
+        message: "MODE returns to your real account and live data.",
+        variant: "confirm" as const,
+        confirmLabel: "My account",
+      };
+}
+
 export function ProfileTab({ userId }: { userId?: string }) {
-  const { user, auth } = useAuth();
+  const { user, auth, isOwner: isOwnerAcct, investorDemo, setInvestorDemo } = useAuth();
+  const { show: showModal } = useModal();
+  const pressTimer = useRef<number | null>(null);
+  const clearPress = () => {
+    if (pressTimer.current) window.clearTimeout(pressTimer.current);
+    pressTimer.current = null;
+  };
+  const startPress = () => {
+    if (!isOwnerAcct || userId) return;
+    clearPress();
+    pressTimer.current = window.setTimeout(async () => {
+      pressTimer.current = null;
+      if (await showModal(investorDemoConfirm(!investorDemo))) setInvestorDemo(!investorDemo);
+    }, 650);
+  };
   const { profile, push, pop, setTab } = useAppNav();
   const viewingId = userId || user?.uid || "";
   const isOwner = viewingId === user?.uid;
@@ -254,7 +321,14 @@ export function ProfileTab({ userId }: { userId?: string }) {
             </button>
           </div>
 
-          <h1 className="tf-modest tf-goldline">
+          <h1
+            className="tf-modest tf-goldline"
+            onPointerDown={startPress}
+            onPointerUp={clearPress}
+            onPointerLeave={clearPress}
+            onPointerCancel={clearPress}
+            onContextMenu={isOwnerAcct && !userId ? (e) => e.preventDefault() : undefined}
+          >
             <span className="name-with-mark">
               {modest}
               <VerifiedMark badge={entitledBadge(person)} />
@@ -1082,6 +1156,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       <p className="mt-2 text-xs text-[var(--text-muted)]">
         Auto follows your system appearance ({resolved} now). Dark is editorial black; light is gallery stone.
       </p>
+      <InvestorDemoSwitch />
       <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "editProfile" })}>
         Edit Profile
       </Button>
@@ -1133,8 +1208,27 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   );
 }
 
+const DAY = 86400000;
+/** Investor demo only: sample affiliate dashboard (85% creator split). Never stored. */
+function investorEarnings(): { s: AffiliateSummary; names: Record<string, string> } {
+  const t = Date.now();
+  return {
+    s: {
+      clicks: 1284, sales: 61, pending: 212.4, approved: 486.75, paid: 1320.1, currency: "USD",
+      creatorSplit: 0.85, minPayout: 25,
+      recent: [
+        { id: "r1", productId: "d1", postId: "p1", amount: 42.5, status: "approved", at: t - DAY },
+        { id: "r2", productId: "d2", postId: "p2", amount: 18.7, status: "pending", at: t - DAY * 2 },
+        { id: "r3", productId: "d3", postId: "p3", amount: 63.9, status: "approved", at: t - DAY * 3 },
+        { id: "r4", productId: "d4", postId: "p4", amount: 11.05, status: "pending", at: t - DAY * 5 },
+      ],
+    },
+    names: { d1: "Ivory column dress", d2: "Charcoal merino knit", d3: "Gold-hardware loafer", d4: "Silk square scarf" },
+  };
+}
+
 export function EarningsScreen({ onClose }: { onClose: () => void }) {
-  const { user } = useAuth();
+  const { user, investorDemo } = useAuth();
   const { push } = useAppNav();
   const { doc, ready } = useLiveDoc<AffiliateSummary>(user ? paths.earnings(user.uid) : null);
   const { doc: payout } = useLiveDoc<PayoutSettings>(user ? paths.payoutSettings(user.uid) : null);
@@ -1145,6 +1239,10 @@ export function EarningsScreen({ onClose }: { onClose: () => void }) {
     return m;
   }, [posts, user?.uid]);
   if (!ready) return <MagSpinner />;
+  if (investorDemo) {
+    const demo = investorEarnings();
+    return <EarningsView live s={demo.s} names={demo.names} onClose={onClose} hasPayoutMethod onPayout={() => push({ type: "payoutSetup" })} />;
+  }
   return (
     <EarningsView
       s={doc ?? {}}
