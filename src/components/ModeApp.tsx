@@ -43,6 +43,7 @@ import { dataMode } from "@/lib/data-layer";
 import { DEMO_USER_ID } from "@/lib/constants";
 import { setVerificationLock } from "@/lib/verification";
 import { PaperTurn } from "@/components/PaperTurn";
+import { HoldAndSwipe } from "@/components/HoldAndSwipe";
 import { applyControls } from "@/lib/controls";
 import { paths } from "@/lib/paths";
 import { getDataLayer } from "@/lib/data-layer";
@@ -64,6 +65,8 @@ function Gate({
   const { setPreference } = useTheme();
   const [splash, setSplash] = useState(!skipSplash);
   const [demoChip, setDemoChip] = useState(true);
+  // Hidden menu (Labs orb + nav arc) only after a long hold; another hold hides it.
+  const [hiddenMenu, setHiddenMenu] = useState(false);
   const labs = useLabsPrefs();
 
   useEffect(() => {
@@ -350,7 +353,8 @@ function Gate({
         o.type === "editProfile" ||
         o.type === "verification" ||
         o.type === "fashionSense",
-    ) && tab !== "genesis" && <LabsOrb />}
+    ) && tab !== "genesis" && hiddenMenu && <LabsOrb />}
+    <HoldAndSwipe revealed={hiddenMenu} onToggle={setHiddenMenu} />
     </>
   );
 }
