@@ -1,4 +1,5 @@
 "use client";
+import { investorDemoOn } from "@/lib/investor-demo";
 
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -246,7 +247,7 @@ function Gate({
         <span>5G</span>
         <span>100</span>
       </div>
-      {dataMode() === "demo" && demoChip && tab === "feed" && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
+      {dataMode() === "demo" && !investorDemoOn() && demoChip && tab === "feed" && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
         <button
           type="button"
           onClick={() => setDemoChip(false)}
