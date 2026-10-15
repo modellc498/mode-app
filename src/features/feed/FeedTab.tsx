@@ -1,7 +1,7 @@
 "use client";
 
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
-import { Bell, Bookmark, Heart, Maximize2, Menu, MessageCircle, Orbit, Plus, Send, X } from "lucide-react";
+import { Bell, Maximize2, Menu, Orbit, Plus, Send, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
@@ -14,6 +14,7 @@ import { editorialCopy } from "@/lib/editorial";
 import { PhotoSlot } from "@/components/PhotoSlot";
 import { CommissionChip, TagPins } from "@/features/affiliate/TagPins";
 import { TaggedShopSheet } from "@/features/affiliate/ShopSheet";
+import { CreditsRoll, PostDrawer } from "@/features/feed/PostDrawer";
 import { computeAura, withLookColor } from "@/lib/fashion-engine";
 import { likePost } from "@/lib/like-post";
 import { BottomSheet } from "@/components/BottomSheet";
@@ -700,17 +701,14 @@ function PhotoPost({
                 <path d="M12 3.5 13.8 8.8 19.5 9.2 15.2 12.8 16.6 18.4 12 15.7 7.4 18.4 8.8 12.8 4.5 9.2 10.2 8.8Z" />
               </svg>
             </button>
-            <div className="post-metrics">
-              <p>
-                <span>{formatCount(post.likes?.length ?? 0)}</span>
-                <i />
-                <span>{formatCount(post.comments?.length ?? 0)}</span>
-              </p>
-              <button type="button" onClick={() => void shareEditorial(post, author?.displayName)}>
-                <ShareMark />
-                Share
-              </button>
-            </div>
+            <PostDrawer
+              post={post}
+              liked={!!liked}
+              onLike={onLike}
+              onComments={() => void onComments()}
+              onShare={() => void shareEditorial(post, author?.displayName)}
+              onShop={onOpenShop}
+            />
           </>
         }
       >
@@ -726,6 +724,7 @@ function PhotoPost({
             {post.hashtags.map((h) => `#${h}`).join(" ")}
           </p>
         )}
+        <CreditsRoll post={post} onOpen={() => void onComments()} />
         <span className="mag-shops">
           <button type="button" className="mag-shop" onClick={() => void onComments()}>
             Notes
@@ -785,17 +784,6 @@ function MagCard({
           Discover →
         </button>
         <div className="mag-actions">
-          <button type="button" onClick={() => void onLike()} aria-label="Like">
-            <Heart fill={liked ? "currentColor" : "none"} />
-            {formatCount(post.likes?.length ?? 0)}
-          </button>
-          <button type="button" onClick={onComments} aria-label="Comments">
-            <MessageCircle />
-            {formatCount(post.comments?.length ?? 0)}
-          </button>
-          <button type="button" onClick={() => void shareEditorial(post, author?.displayName)} aria-label="Save">
-            <Bookmark />
-          </button>
           {post.userId !== me && (
             <FollowSigil linked={following} onToggle={onFollowToggle} />
           )}
@@ -818,6 +806,15 @@ function MagCard({
       <PhotoSlot post={post} className="mag-thumb" onLike={onLike}>
         <FashionImg src={post.imageUrl} alt="" className="h-full w-full" />
       </PhotoSlot>
+      <PostDrawer
+        post={post}
+        liked={!!liked}
+        onLike={onLike}
+        onComments={onComments}
+        onShare={() => void shareEditorial(post, author?.displayName)}
+        onShop={onOpenShop}
+      />
+      <CreditsRoll post={post} onOpen={onComments} />
     </article>
   );
 }

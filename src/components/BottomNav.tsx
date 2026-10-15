@@ -1,7 +1,7 @@
 "use client";
 
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
-import { Compass, House, Inbox, Orbit, Plus, User, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Compass, House, Inbox, Orbit, Plus, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { loadLabsPrefs, useLabsPrefs } from "@/components/LabsOrb";
@@ -10,6 +10,7 @@ import { playShiftWhoosh, shiftHaptic, warmShiftWhoosh } from "@/lib/haptics";
 import { flushSync } from "react-dom";
 import { PAGE_SETTLE_MIN_MS, PAGE_TURN_MS, armLiveCurl, cancelLiveCurl, clearLiveCurl, pageTurnEase, primeNeighbours, unprimeNeighbours, writeLiveCurl } from "@/lib/page-curl";
 import { cn } from "@/lib/utils";
+import { SWIPE_TAB_EVENT } from "@/lib/ui-gestures";
 
 const ALL_TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
   { id: "feed", label: "Feed", Icon: House },
@@ -160,6 +161,17 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   const spinRef = useRef(0);
   const tabRef = useRef<TabId>(tab);
   const setTabRef = useRef(setTab);
+  const turnOneRef = useRef<(sign: 1 | -1) => void>(() => undefined);
+  const hideChevrons = overlays.length > 0;
+  // Swipe-to-switch (HoldAndSwipe) drives the same dial turn, so dial, page curl and haptic stay in sync.
+  useEffect(() => {
+    const onSwipe = (e: Event) => {
+      const sign = (e as CustomEvent<{ sign: 1 | -1 }>).detail?.sign;
+      if (sign === 1 || sign === -1) turnOneRef.current(sign);
+    };
+    window.addEventListener(SWIPE_TAB_EVENT, onSwipe);
+    return () => window.removeEventListener(SWIPE_TAB_EVENT, onSwipe);
+  }, []);
   const drag = useRef<{ x: number; origin: number; moved: boolean } | null>(null);
   const skipClick = useRef(false);
   const pendingSign = useRef<1 | -1 | null>(null);
@@ -629,8 +641,20 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     setOpen((value) => !value);
   }
 
+  turnOneRef.current = turnOne;
+
   const node = (
     <>
+      {!open && !hideChevrons && (
+        <>
+          <button type="button" data-no-swipe="" className="dial-chevron" aria-label="Previous tab" style={{ left: pillLeft + PILL_W + 8, bottom: "calc(max(8px, env(safe-area-inset-bottom)) + 11px)" }} onClick={() => turnOne(-1)}>
+            <ChevronLeft />
+          </button>
+          <button type="button" data-no-swipe="" className="dial-chevron" aria-label="Next tab" style={{ left: pillLeft + PILL_W + 44, bottom: "calc(max(8px, env(safe-area-inset-bottom)) + 11px)" }} onClick={() => turnOne(1)}>
+            <ChevronRight />
+          </button>
+        </>
+      )}
       {open && (
         <button type="button" className="corner-scrim" aria-label="Close rotary dial" onClick={() => setOpen(false)} />
       )}
