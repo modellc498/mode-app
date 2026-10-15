@@ -49,7 +49,7 @@ export function HoldAndSwipe({ revealed, onToggle }: { revealed: boolean; onTogg
       const id = ++seq;
       press.current = { x, y, t: performance.now(), target, id };
       clear();
-      if (target instanceof Element && target.closest("input,textarea,[data-no-hold]")) return;
+      if (target instanceof Element && target.closest("input,textarea,select,[contenteditable=true],[data-no-hold],[data-no-swipe],.corner-nav,.corner-scrim,.labs-orb,.labs-panel,.labs-fan")) return;
       ringTimer.current = window.setTimeout(() => setRing({ x, y, key: id }), HOLD_RING_DELAY_MS);
       holdTimer.current = window.setTimeout(() => {
         if (press.current?.id !== id) return;

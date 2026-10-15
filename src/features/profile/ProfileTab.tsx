@@ -323,6 +323,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
 
           <h1
             className="tf-modest tf-goldline"
+            data-no-hold={isOwnerAcct && !userId ? "" : undefined}
             onPointerDown={startPress}
             onPointerUp={clearPress}
             onPointerLeave={clearPress}

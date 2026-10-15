@@ -1,10 +1,10 @@
 /** One place for the UI-concept gesture timings. */
-/** Alexander asked for a 5 second hold to reveal / hide the hidden menu. */
-export const HOLD_TO_REVEAL_MS = 5000;
+/** Alexander asked for a 1 second hold to hide / show the floating M orb. */
+export const HOLD_TO_REVEAL_MS = 1000;
 /** Finger must stay within this many px for the hold to count. */
-export const HOLD_SLOP_PX = 12;
+export const HOLD_SLOP_PX = 10;
 /** Show the gold ring only after this, so normal taps never flash it. */
-export const HOLD_RING_DELAY_MS = 220;
+export const HOLD_RING_DELAY_MS = 150;
 /** Horizontal swipe to change tab. */
 export const SWIPE_MIN_PX = 64;
 export const SWIPE_MAX_MS = 650;
