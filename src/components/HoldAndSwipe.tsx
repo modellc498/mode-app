@@ -1,10 +1,8 @@
 "use client";
 
-import { Compass, House, Plus, Sparkles, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useAppNav, type TabId } from "@/contexts/app-nav-context";
-import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
+import { useAppNav } from "@/contexts/app-nav-context";
 import { shiftHaptic } from "@/lib/haptics";
 import {
   HIDDEN_MENU_EVENT,
@@ -18,14 +16,6 @@ import {
   blocksSwipe,
 } from "@/lib/ui-gestures";
 
-const ARC: { id: TabId; label: string; Icon: LucideIcon }[] = [
-  { id: "feed", label: "Home", Icon: House },
-  { id: "explore", label: "Explore", Icon: Compass },
-  { id: "create", label: "Create", Icon: Plus },
-  ...(GENESIS_UI_ENABLED ? [{ id: "genesis" as TabId, label: "Genesis AI", Icon: Sparkles }] : []),
-  { id: "profile", label: "Profile", Icon: User },
-];
-
 type Press = { x: number; y: number; t: number; target: EventTarget | null; id: number };
 
 /**
@@ -33,11 +23,11 @@ type Press = { x: number; y: number; t: number; target: EventTarget | null; id: 
  *  - Swipe left/right anywhere to turn one tab (fires the dial's own turn, so dial, page curl and
  *    haptic stay in sync). Skips horizontal scrollers, the post drawer, the dial, inputs, and any
  *    open overlay (camera, story, sheets).
- *  - Hold still for HOLD_TO_REVEAL_MS to reveal the hidden menu (gold ring fills under the finger);
- *    hold again to hide it.
+ *  - Hold still for HOLD_TO_REVEAL_MS to hide the floating M menu orb (gold ring fills under the
+ *    finger); hold again to bring it back. `revealed` = orb visible.
  */
 export function HoldAndSwipe({ revealed, onToggle }: { revealed: boolean; onToggle: (next: boolean) => void }) {
-  const { tab, setTab, overlays } = useAppNav();
+  const { overlays } = useAppNav();
   const [ring, setRing] = useState<{ x: number; y: number; key: number } | null>(null);
   const press = useRef<Press | null>(null);
   const holdTimer = useRef(0);
@@ -137,11 +127,6 @@ export function HoldAndSwipe({ revealed, onToggle }: { revealed: boolean; onTogg
 
   if (!mounted) return null;
   const remaining = HOLD_TO_REVEAL_MS - HOLD_RING_DELAY_MS;
-  const n = ARC.length;
-  const pts = ARC.map((_, i) => {
-    const a = Math.PI * (1 - i / (n - 1));
-    return { x: 170 + Math.cos(a) * 140, y: 160 - Math.sin(a) * 120 };
-  });
   return createPortal(
     <>
       {ring && (
@@ -153,34 +138,7 @@ export function HoldAndSwipe({ revealed, onToggle }: { revealed: boolean; onTogg
             <circle className="track" cx="66" cy="66" r="54" fill="none" strokeWidth="3" />
             <circle className="fill" cx="66" cy="66" r="54" fill="none" strokeWidth="3" strokeLinecap="round" style={{ animationDuration: `${remaining}ms` }} />
           </svg>
-          <span className="hold-text">{revealed ? "Hold to hide" : "Hold to reveal"}</span>
-        </div>
-      )}
-      {revealed && (
-        <div className="hidden-menu" data-hidden-menu="">
-          <div className="hidden-menu-arc">
-            <svg className="connect" viewBox="0 0 340 170" aria-hidden>
-              <polyline points={pts.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="rgba(232,196,106,.6)" strokeWidth="1" />
-            </svg>
-            {ARC.map(({ id, label, Icon }, i) => (
-              <button
-                key={id}
-                type="button"
-                data-no-swipe=""
-                className="hm-bubble"
-                data-active={tab === id ? "" : undefined}
-                style={{ left: pts[i].x, top: pts[i].y }}
-                onClick={() => {
-                  shiftHaptic();
-                  setTab(id);
-                }}
-              >
-                <Icon />
-                {label}
-              </button>
-            ))}
-          </div>
-          <p className="hm-hint">Hold to reveal, hold to hide</p>
+          <span className="hold-text">{revealed ? "Hold to hide menu" : "Hold to reveal menu"}</span>
         </div>
       )}
     </>,

@@ -372,7 +372,7 @@ export default function App() {
         onLoadEnd={onLoadEnd}
         onError={onError}
         onMessage={onMessage}
-        allowsBackForwardNavigationGestures
+        allowsBackForwardNavigationGestures={false}
         allowsInlineMediaPlayback
         allowsFullscreenVideo
         mediaPlaybackRequiresUserAction={false}

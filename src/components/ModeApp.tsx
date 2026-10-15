@@ -65,8 +65,24 @@ function Gate({
   const { setPreference } = useTheme();
   const [splash, setSplash] = useState(!skipSplash);
   const [demoChip, setDemoChip] = useState(true);
-  // Hidden menu (Labs orb + nav arc) only after a long hold; another hold hides it.
-  const [hiddenMenu, setHiddenMenu] = useState(false);
+  // The floating M (Labs) orb: a 5 s hold anywhere hides it, another brings it back. Default visible.
+  const [orbHidden, setOrbHiddenState] = useState(false);
+  useEffect(() => {
+    try {
+      setOrbHiddenState(localStorage.getItem("mode-orb-hidden") === "1");
+    } catch {
+      /* storage unavailable */
+    }
+  }, []);
+  const setOrbHidden = (hidden: boolean) => {
+    setOrbHiddenState(hidden);
+    try {
+      if (hidden) localStorage.setItem("mode-orb-hidden", "1");
+      else localStorage.removeItem("mode-orb-hidden");
+    } catch {
+      /* storage unavailable */
+    }
+  };
   const labs = useLabsPrefs();
 
   useEffect(() => {
@@ -353,8 +369,8 @@ function Gate({
         o.type === "editProfile" ||
         o.type === "verification" ||
         o.type === "fashionSense",
-    ) && tab !== "genesis" && hiddenMenu && <LabsOrb />}
-    <HoldAndSwipe revealed={hiddenMenu} onToggle={setHiddenMenu} />
+    ) && tab !== "genesis" && !orbHidden && <LabsOrb />}
+    <HoldAndSwipe revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
     </>
   );
 }

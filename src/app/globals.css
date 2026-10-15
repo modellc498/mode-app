@@ -7909,17 +7909,6 @@ html[data-theme="light"] .genesis-composer textarea::placeholder { color: #6a655
 @keyframes hold-spin { to { transform: rotate(360deg); } }
 @keyframes hold-rip { from { transform: scale(.5); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
 .hold-text { position: absolute; top: 138px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 10px; letter-spacing: .24em; text-transform: uppercase; color: #f2d98a; text-shadow: 0 0 8px rgba(0,0,0,.8); }
-.hidden-menu { position: fixed; inset: 0; z-index: 9990; pointer-events: none; }
-.hidden-menu-arc { position: absolute; left: 50%; bottom: 170px; width: 340px; height: 170px; transform: translateX(-50%); pointer-events: none; animation: hm-in .42s cubic-bezier(.2,.9,.2,1.1); }
-.hidden-menu-arc svg.connect { position: absolute; inset: 0; overflow: visible; }
-.hm-bubble { position: absolute; width: 58px; height: 58px; margin: -29px 0 0 -29px; pointer-events: auto; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.18), rgba(40,22,70,.62) 60%);
-  backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(232,196,106,.7); box-shadow: 0 0 16px rgba(140,80,230,.5), inset 0 0 10px rgba(46,214,196,.25); color: #f2d98a; font-size: 7.5px; letter-spacing: .14em; text-transform: uppercase; }
-.hm-bubble svg { width: 19px; height: 19px; stroke-width: 1.5; }
-.hm-bubble[data-active] { box-shadow: 0 0 22px rgba(46,214,196,.75), inset 0 0 12px rgba(46,214,196,.4); border-color: #6fe3d6; }
-.hm-hint { position: absolute; left: 50%; bottom: 150px; transform: translateX(-50%); font-size: 9px; letter-spacing: .24em; text-transform: uppercase; color: rgba(242,217,138,.8); white-space: nowrap; }
-@keyframes hm-in { from { opacity: 0; transform: translateX(-50%) translateY(24px) scale(.9); } }
 
 /* ===== UI concepts: swipe chevrons beside the dial ===== */
 .dial-chevron { position: fixed; bottom: 34px; z-index: 41; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
@@ -7929,4 +7918,3 @@ html[data-theme="light"] .genesis-composer textarea::placeholder { color: #6a655
 
 /* Swipe tabs: never let a horizontal swipe become browser back/forward. */
 html, body { overscroll-behavior-x: none; }
-.hidden-menu::before { content: ""; position: absolute; left: 0; right: 0; bottom: 90px; height: 330px; background: radial-gradient(60% 55% at 50% 70%, rgba(6,3,16,.78), rgba(6,3,16,0)); }
