@@ -7918,3 +7918,38 @@ html[data-theme="light"] .genesis-composer textarea::placeholder { color: #6a655
 
 /* Swipe tabs: never let a horizontal swipe become browser back/forward. */
 html, body { overscroll-behavior-x: none; }
+
+/* ===== Tile home (concept D) — only rendered when TILE_HOME_ENABLED ===== */
+.tile-home { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; color: #f6efdc;
+  background: radial-gradient(120% 70% at 50% 0%, rgba(80,40,140,.34), transparent 60%), radial-gradient(90% 60% at 50% 100%, rgba(20,110,120,.28), transparent 65%), #050308;
+  transition: opacity .22s ease, transform .22s ease; }
+.tile-home.is-away { opacity: 0; transform: scale(1.03); pointer-events: none; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
+.tile-head { flex: none; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 0; }
+.tile-m { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-display), "Cormorant Garamond", serif; font-size: 20px; color: #e8c46a;
+  border: 1px solid rgba(232,196,106,.7); background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.14), rgba(20,12,34,.85)); box-shadow: 0 0 14px rgba(232,196,106,.28); }
+.tile-clock { font-size: 14px; letter-spacing: .12em; color: #f2d98a; font-variant-numeric: tabular-nums; }
+.tile-pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.tile-pages::-webkit-scrollbar { display: none; }
+.tile-page { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; grid-template-rows: repeat(3, 1fr); gap: 12px; padding: 6px 14px 8px; }
+.tile { position: relative; overflow: hidden; border-radius: 22px; border: 1px solid rgba(232,196,106,.38); padding: 0; background: #0a0612; color: inherit; isolation: isolate;
+  box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 28px var(--tile-glow, rgba(232,196,106,.2)); transition: transform .16s ease, border-color .16s ease; -webkit-tap-highlight-color: transparent; }
+.tile:active { transform: scale(.985); border-color: rgba(232,196,106,.85); }
+.tile-bg { position: absolute; inset: -14px; background-size: cover; background-position: center; filter: blur(7px) saturate(1.15); transform: translateZ(0); z-index: -2; }
+.tile-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(6,3,14,.5), rgba(6,3,14,.36) 45%, rgba(6,3,14,.7)), radial-gradient(70% 90% at 50% 50%, var(--tile-glow, rgba(232,196,106,.2)), transparent 70%); }
+.tile-body { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.tile-body svg { width: 46px; height: 46px; color: #e8c46a; filter: drop-shadow(0 0 8px rgba(232,196,106,.5)); }
+.tile-body b { font-weight: 500; font-size: 15px; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: #f6efdc; font-variant-caps: all-small-caps; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
+.tile-badge { position: absolute; top: 14px; right: 16px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; color: #120a02; background: #e8c46a; box-shadow: 0 0 12px rgba(232,196,106,.6); }
+.tile-dots { flex: none; height: 44px; padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: content-box; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.tile-dots button { width: 7px; height: 7px; border-radius: 50%; padding: 0; border: 1px solid rgba(232,196,106,.7); background: transparent; transition: width .2s ease, background .2s ease; }
+.tile-dots button.on { width: 22px; border-radius: 4px; background: #e8c46a; box-shadow: 0 0 10px rgba(232,196,106,.6); }
+.tile-dots button { position: relative; }
+.tile-dots button::after { content: ""; position: absolute; inset: -14px -6px; }
+/* Opened screens: a strip holds the gold back button + screen name, so no header is ever covered. */
+.tile-strip { flex: none; height: 52px; }
+.tile-back { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); left: 12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #e8c46a;
+  border: 1px solid rgba(232,196,106,.85); background: rgba(10,6,20,.62); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 0 14px rgba(232,196,106,.35); }
+.tile-back svg { width: 24px; height: 24px; }
+.tile-title { position: absolute; z-index: 69; top: calc(var(--safe-top, 0px) + 6px); left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: 11px; letter-spacing: .4em; padding-left: .4em; text-transform: uppercase; color: #e8c46a; }
+.mode-shell[data-tile-mode="1"] .create-stage { padding-top: calc(var(--safe-top) + 56px); }
+.mode-shell[data-tile-mode="1"] .create-mast { margin-top: 0; }

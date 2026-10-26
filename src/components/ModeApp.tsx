@@ -44,6 +44,8 @@ import { DEMO_USER_ID } from "@/lib/constants";
 import { setVerificationLock } from "@/lib/verification";
 import { PaperTurn } from "@/components/PaperTurn";
 import { HoldAndSwipe } from "@/components/HoldAndSwipe";
+import { TILE_LABEL, TileBack, TileHome } from "@/components/TileHome";
+import { TILE_HOME_ENABLED } from "@/lib/feature-flags";
 import { applyControls } from "@/lib/controls";
 import { paths } from "@/lib/paths";
 import { getDataLayer } from "@/lib/data-layer";
@@ -65,6 +67,8 @@ function Gate({
   const { setPreference } = useTheme();
   const [splash, setSplash] = useState(!skipSplash);
   const [demoChip, setDemoChip] = useState(true);
+  // Concept D: the tile home is the root. Preview/deep links (?preview=, ?look=) skip straight to their screen.
+  const [homeOpen, setHomeOpen] = useState(() => TILE_HOME_ENABLED && !preview && !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("look")));
   // The floating M (Labs) orb: a 5 s hold anywhere hides it, another brings it back. Default visible.
   const [orbHidden, setOrbHiddenState] = useState(false);
   useEffect(() => {
@@ -255,18 +259,24 @@ function Gate({
   }
 
   const overlay = overlays[overlays.length - 1];
+  const realOverlays = overlays.filter((o) => !(o.type === "story" && o.mode === "banner"));
+  const tileMode = TILE_HOME_ENABLED;
+  const showHome = tileMode && homeOpen && realOverlays.length === 0;
+  const showBack = tileMode && !showHome && (realOverlays.length === 0 || (realOverlays.length === 1 && overlay?.type === "create" && overlay.view === "hub"));
+  const createOpen = overlays.some((o) => o.type === "create" && o.view === "hub");
+  const openedTab: TabId = createOpen ? "create" : tab;
   const storyOverlay = overlays.find((o) => o.type === "story");
   const face: TabId = tab;
 
   return (
     <>
-    <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[var(--bg)]">
+    <div className="mode-shell relative mx-auto flex h-[100dvh] max-h-[100dvh] w-full max-w-[430px] flex-col overflow-hidden bg-[var(--bg)]" data-tile-mode={tileMode ? "1" : undefined}>
       <div className="sim-status" aria-hidden>
         <span>10:19</span>
         <span>5G</span>
         <span>100</span>
       </div>
-      {dataMode() === "demo" && !investorDemoOn() && demoChip && tab === "feed" && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
+      {dataMode() === "demo" && !investorDemoOn() && demoChip && tab === "feed" && !showHome && !overlays.some((o) => o.type === "story" && o.mode === "banner") && (
         <button
           type="button"
           onClick={() => setDemoChip(false)}
@@ -277,6 +287,8 @@ function Gate({
         </button>
       )}
       {typeof document !== "undefined" ? createPortal(<PaperTurn />, document.body) : null}
+      {tileMode && !showHome && <div className="tile-strip" aria-hidden />}
+      {showBack && <TileBack label={TILE_LABEL[openedTab] ?? ""} onBack={() => { setTab(tab); setHomeOpen(true); }} />}
       <main className="mode-scroll min-h-0 flex-1 overflow-hidden" data-face={face}>
         <div data-panel="feed" className={face === "feed" ? "mode-face is-on" : "mode-face"} inert={face === "feed" ? undefined : true} aria-hidden={face === "feed" ? undefined : true}>
           <FeedTab />
@@ -300,6 +312,16 @@ function Gate({
         </div>
       </main>
       <StoryClockDirector />
+      {tileMode && (
+        <TileHome
+          visible={showHome}
+          unread={unread}
+          onOpen={(id) => {
+            setHomeOpen(false);
+            setTab(id);
+          }}
+        />
+      )}
 
       {overlay?.type === "create" && overlay.view === "hub" && <CreateHub />}
       {overlay?.type === "create" && overlay.view === "digitize" && <DigitizeFlow />}
@@ -357,7 +379,7 @@ function Gate({
       )}
       <span className="hidden">{mode}</span>
     </div>
-    <BottomNav unread={unread} />
+    {!tileMode && <BottomNav unread={unread} />}
     {!overlays.some(
       (o) =>
         (o.type === "story" && o.mode !== "banner") ||
@@ -369,8 +391,8 @@ function Gate({
         o.type === "editProfile" ||
         o.type === "verification" ||
         o.type === "fashionSense",
-    ) && tab !== "genesis" && !orbHidden && <LabsOrb />}
-    <HoldAndSwipe revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
+    ) && (tab !== "genesis" || showHome) && !orbHidden && <LabsOrb />}
+    <HoldAndSwipe swipeTabs={!tileMode} revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
     </>
   );
 }

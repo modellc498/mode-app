@@ -26,15 +26,15 @@ type Press = { x: number; y: number; t: number; target: EventTarget | null; id: 
  *  - Hold still for HOLD_TO_REVEAL_MS to hide the floating M menu orb (gold ring fills under the
  *    finger); hold again to bring it back. `revealed` = orb visible.
  */
-export function HoldAndSwipe({ revealed, onToggle }: { revealed: boolean; onToggle: (next: boolean) => void }) {
+export function HoldAndSwipe({ revealed, onToggle, swipeTabs = true }: { revealed: boolean; onToggle: (next: boolean) => void; swipeTabs?: boolean }) {
   const { overlays } = useAppNav();
   const [ring, setRing] = useState<{ x: number; y: number; key: number } | null>(null);
   const press = useRef<Press | null>(null);
   const holdTimer = useRef(0);
   const ringTimer = useRef(0);
   const swallowClick = useRef(false);
-  const live = useRef({ revealed, overlays: overlays.length, onToggle });
-  live.current = { revealed, overlays: overlays.length, onToggle };
+  const live = useRef({ revealed, overlays: overlays.length, onToggle, swipeTabs });
+  live.current = { revealed, overlays: overlays.length, onToggle, swipeTabs };
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
@@ -74,7 +74,7 @@ export function HoldAndSwipe({ revealed, onToggle }: { revealed: boolean; onTogg
       const dy = y - p.y;
       const dt = performance.now() - p.t;
       if (dt > SWIPE_MAX_MS || Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) < Math.abs(dy) * SWIPE_RATIO) return;
-      if (live.current.overlays > 0 || blocksSwipe(p.target)) return;
+      if (!live.current.swipeTabs || live.current.overlays > 0 || blocksSwipe(p.target)) return;
       // Finger moves left = next page (like turning a page forward).
       window.dispatchEvent(new CustomEvent(SWIPE_TAB_EVENT, { detail: { sign: dx < 0 ? 1 : -1 } }));
     };
