@@ -7933,7 +7933,7 @@ html, body { overscroll-behavior-x: none; }
 .tile { position: relative; overflow: hidden; border-radius: 22px; border: 1px solid rgba(232,196,106,.38); padding: 0; background: #0a0612; color: inherit; isolation: isolate;
   box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 28px var(--tile-glow, rgba(232,196,106,.2)); transition: transform .16s ease, border-color .16s ease; -webkit-tap-highlight-color: transparent; }
 .tile:active { transform: scale(.985); border-color: rgba(232,196,106,.85); }
-.tile-bg { position: absolute; inset: -14px; background-size: cover; background-position: center; filter: blur(7px) saturate(1.15); transform: translateZ(0); z-index: -2; }
+.tile-bg { position: absolute; inset: 0; background-size: cover; background-position: center; z-index: -2; } /* frame 0 of the tile video, inlined: same pixels as the video, so nothing visibly swaps at launch */
 .tile-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; pointer-events: none; background: transparent; }
 .tile-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(6,3,14,.5), rgba(6,3,14,.36) 45%, rgba(6,3,14,.7)), radial-gradient(70% 90% at 50% 50%, var(--tile-glow, rgba(232,196,106,.2)), transparent 70%); }
 .tile-body { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }

@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type SVGProps } from "react";
 import { type TabId } from "@/contexts/app-nav-context";
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { shiftHaptic } from "@/lib/haptics";
+import { TILE_POSTER } from "@/lib/tile-posters";
 import { cn } from "@/lib/utils";
 
 /** Three vertical cards, the Feed icon from the concept mock (same thin line style as lucide). */
@@ -29,15 +30,15 @@ export function ModeLineM({ size = 34 }: { size?: number }) {
   );
 }
 
-type Tile = { id: TabId; label: string; Icon: (p: { strokeWidth?: number }) => React.ReactNode; video: string; bg: string; glow: string };
+type Tile = { id: TabId; label: string; Icon: (p: { strokeWidth?: number }) => React.ReactNode; video: string; glow: string };
 
 const ALL_TILES: Tile[] = [
-  { id: "feed", label: "Feed", Icon: CardsIcon, video: "/tiles/feed.mp4", bg: "/looks/post-demo-1.jpg", glow: "rgba(232,196,106,.30)" },
-  { id: "explore", label: "Explore", Icon: Compass, video: "/tiles/explore.mp4", bg: "/looks/chrome.jpg", glow: "rgba(46,214,196,.28)" },
-  { id: "genesis", label: "Genesis AI", Icon: Gem, video: "/tiles/genesis.mp4", bg: "/genesis/genesis-face.jpg", glow: "rgba(140,80,230,.34)" },
-  { id: "create", label: "Create", Icon: SquarePlus, video: "/tiles/create.mp4", bg: "/splash-nebula.jpg", glow: "rgba(232,196,106,.28)" },
-  { id: "inbox", label: "Inbox", Icon: MessageCircle, video: "/tiles/inbox.mp4", bg: "/splash-stars.jpg", glow: "rgba(46,214,196,.26)" },
-  { id: "profile", label: "Profile", Icon: User, video: "/tiles/profile.mp4", bg: "/looks/avery.jpg", glow: "rgba(140,80,230,.30)" },
+  { id: "feed", label: "Feed", Icon: CardsIcon, video: "/tiles/feed.mp4", glow: "rgba(232,196,106,.30)" },
+  { id: "explore", label: "Explore", Icon: Compass, video: "/tiles/explore.mp4", glow: "rgba(46,214,196,.28)" },
+  { id: "genesis", label: "Genesis AI", Icon: Gem, video: "/tiles/genesis.mp4", glow: "rgba(140,80,230,.34)" },
+  { id: "create", label: "Create", Icon: SquarePlus, video: "/tiles/create.mp4", glow: "rgba(232,196,106,.28)" },
+  { id: "inbox", label: "Inbox", Icon: MessageCircle, video: "/tiles/inbox.mp4", glow: "rgba(46,214,196,.26)" },
+  { id: "profile", label: "Profile", Icon: User, video: "/tiles/profile.mp4", glow: "rgba(140,80,230,.30)" },
 ];
 export const TILES = GENESIS_UI_ENABLED ? ALL_TILES : ALL_TILES.filter((t) => t.id !== "genesis");
 const PER_PAGE = 3;
@@ -86,7 +87,7 @@ export function TileHome({ visible, unread, onOpen }: { visible: boolean; unread
       <div className="tile-pages" ref={scroller} onScroll={onScroll}>
         {Array.from({ length: PAGES }, (_, pi) => (
           <div className="tile-page" key={pi}>
-            {TILES.slice(pi * PER_PAGE, pi * PER_PAGE + PER_PAGE).map(({ id, label, Icon, bg, video, glow }) => (
+            {TILES.slice(pi * PER_PAGE, pi * PER_PAGE + PER_PAGE).map(({ id, label, Icon, video, glow }) => (
               <button
                 key={id}
                 type="button"
@@ -102,8 +103,8 @@ export function TileHome({ visible, unread, onOpen }: { visible: boolean; unread
                   onOpen(id);
                 }}
               >
-                <span className="tile-bg" style={{ backgroundImage: `url(${bg})` }} aria-hidden />
-                <TileVideo src={video} play={visible && page === pi && !reduced} />
+                <span className="tile-bg" style={{ backgroundImage: `url(${TILE_POSTER[id]})` }} aria-hidden />
+                <TileVideo src={video} poster={TILE_POSTER[id]} play={visible && page === pi && !reduced} />
                 <span className="tile-shade" aria-hidden />
                 <span className="tile-body">
                   <Icon strokeWidth={0.9} />
@@ -137,7 +138,7 @@ export function TileBack({ label, onBack }: { label: string; onBack: () => void 
 }
 
 /** Muted looping scrim. Pre-blurred and dimmed in the file itself (about 20-65 KB each), so no runtime filter. Paused unless on screen. */
-function TileVideo({ src, play }: { src: string; play: boolean }) {
+function TileVideo({ src, poster, play }: { src: string; poster: string; play: boolean }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const v = ref.current;
@@ -146,5 +147,5 @@ function TileVideo({ src, play }: { src: string; play: boolean }) {
     if (play) void v.play().catch(() => undefined);
     else v.pause();
   }, [play]);
-  return <video ref={ref} className="tile-video" src={src} muted playsInline autoPlay loop preload="auto" disablePictureInPicture aria-hidden tabIndex={-1} />;
+  return <video ref={ref} className="tile-video" src={src} poster={poster} muted playsInline autoPlay loop preload="auto" disablePictureInPicture aria-hidden tabIndex={-1} />;
 }

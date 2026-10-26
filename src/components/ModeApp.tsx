@@ -69,6 +69,24 @@ function Gate({
   const [demoChip, setDemoChip] = useState(true);
   // Concept D: the tile home is the root. Preview/deep links (?preview=, ?look=) skip straight to their screen.
   const [homeOpen, setHomeOpen] = useState(() => TILE_HOME_ENABLED && !preview && !(typeof window !== "undefined" && new URLSearchParams(window.location.search).get("look")));
+  // Launch gate: under the tile home the tab panels (feed, explore, profile ...) are NOT mounted for the first moments, so the
+  // first frames can only ever be the tile home. They mount hidden and covered once the home has painted (idle), so opening a
+  // tab is still instant. A tab opened sooner (tap, deep link) mounts right away and stays mounted.
+  const [warm, setWarm] = useState(!TILE_HOME_ENABLED);
+  const seenPanels = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (warm) return;
+    let idle: number | undefined;
+    const t = window.setTimeout(() => {
+      const ric = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+      if (ric) idle = ric(() => setWarm(true), { timeout: 1500 });
+      else setWarm(true);
+    }, 900);
+    return () => {
+      window.clearTimeout(t);
+      if (idle !== undefined) (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback?.(idle);
+    };
+  }, [warm]);
   // The floating M (Labs) orb: a 5 s hold anywhere hides it, another brings it back. Default visible.
   const [orbHidden, setOrbHiddenState] = useState(false);
   useEffect(() => {
@@ -267,6 +285,8 @@ function Gate({
   const openedTab: TabId = createOpen ? "create" : tab;
   const storyOverlay = overlays.find((o) => o.type === "story");
   const face: TabId = tab;
+  if (!showHome) seenPanels.current.add(face);
+  const live = (id: TabId) => warm || seenPanels.current.has(id);
 
   return (
     <>
@@ -291,24 +311,24 @@ function Gate({
       {showBack && <TileBack label={TILE_LABEL[openedTab] ?? ""} onBack={() => { setTab("feed"); setHomeOpen(true); }} />}
       <main className="mode-scroll min-h-0 flex-1 overflow-hidden" data-face={face}>
         <div data-panel="feed" className={face === "feed" ? "mode-face is-on" : "mode-face"} inert={face === "feed" ? undefined : true} aria-hidden={face === "feed" ? undefined : true}>
-          <FeedTab />
+          {live("feed") && <FeedTab />}
         </div>
         <div data-panel="explore" className={face === "explore" ? "mode-face is-on" : "mode-face"} inert={face === "explore" ? undefined : true} aria-hidden={face === "explore" ? undefined : true}>
-          <ExploreTab />
+          {live("explore") && <ExploreTab />}
         </div>
         <div data-panel="inbox" className={face === "inbox" ? "mode-face is-on" : "mode-face"} inert={face === "inbox" ? undefined : true} aria-hidden={face === "inbox" ? undefined : true}>
-          <InboxTab />
+          {live("inbox") && <InboxTab />}
         </div>
         {GENESIS_UI_ENABLED && (
         <div data-panel="genesis" className={face === "genesis" ? "mode-face is-on" : "mode-face"} inert={face === "genesis" ? undefined : true} aria-hidden={face === "genesis" ? undefined : true}>
-          <GenesisTab />
+          {live("genesis") && <GenesisTab />}
         </div>
         )}
         <div data-panel="profile" className={face === "profile" ? "mode-face is-on" : "mode-face"} inert={face === "profile" ? undefined : true} aria-hidden={face === "profile" ? undefined : true}>
-          <ProfileTab />
+          {live("profile") && <ProfileTab />}
         </div>
         <div data-panel="create" className="mode-face" inert aria-hidden>
-          <CreateHub />
+          {live("create") && <CreateHub />}
         </div>
       </main>
       <StoryClockDirector />
