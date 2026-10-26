@@ -288,7 +288,7 @@ function Gate({
       )}
       {typeof document !== "undefined" ? createPortal(<PaperTurn />, document.body) : null}
       {tileMode && !showHome && <div className="tile-strip" aria-hidden />}
-      {showBack && <TileBack label={TILE_LABEL[openedTab] ?? ""} onBack={() => { setTab(tab); setHomeOpen(true); }} />}
+      {showBack && <TileBack label={TILE_LABEL[openedTab] ?? ""} onBack={() => { setTab("feed"); setHomeOpen(true); }} />}
       <main className="mode-scroll min-h-0 flex-1 overflow-hidden" data-face={face}>
         <div data-panel="feed" className={face === "feed" ? "mode-face is-on" : "mode-face"} inert={face === "feed" ? undefined : true} aria-hidden={face === "feed" ? undefined : true}>
           <FeedTab />
@@ -391,8 +391,8 @@ function Gate({
         o.type === "editProfile" ||
         o.type === "verification" ||
         o.type === "fashionSense",
-    ) && (tab !== "genesis" || showHome) && !orbHidden && <LabsOrb />}
-    <HoldAndSwipe swipeTabs={!tileMode} revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
+    ) && tab !== "genesis" && !showHome && !orbHidden && <LabsOrb />}
+    <HoldAndSwipe swipeTabs={!tileMode} holdEnabled={!showHome} revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
     </>
   );
 }

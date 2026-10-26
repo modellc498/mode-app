@@ -26,15 +26,15 @@ type Press = { x: number; y: number; t: number; target: EventTarget | null; id: 
  *  - Hold still for HOLD_TO_REVEAL_MS to hide the floating M menu orb (gold ring fills under the
  *    finger); hold again to bring it back. `revealed` = orb visible.
  */
-export function HoldAndSwipe({ revealed, onToggle, swipeTabs = true }: { revealed: boolean; onToggle: (next: boolean) => void; swipeTabs?: boolean }) {
+export function HoldAndSwipe({ revealed, onToggle, swipeTabs = true, holdEnabled = true }: { revealed: boolean; onToggle: (next: boolean) => void; swipeTabs?: boolean; holdEnabled?: boolean }) {
   const { overlays } = useAppNav();
   const [ring, setRing] = useState<{ x: number; y: number; key: number } | null>(null);
   const press = useRef<Press | null>(null);
   const holdTimer = useRef(0);
   const ringTimer = useRef(0);
   const swallowClick = useRef(false);
-  const live = useRef({ revealed, overlays: overlays.length, onToggle, swipeTabs });
-  live.current = { revealed, overlays: overlays.length, onToggle, swipeTabs };
+  const live = useRef({ revealed, overlays: overlays.length, onToggle, swipeTabs, holdEnabled });
+  live.current = { revealed, overlays: overlays.length, onToggle, swipeTabs, holdEnabled };
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
@@ -49,6 +49,7 @@ export function HoldAndSwipe({ revealed, onToggle, swipeTabs = true }: { reveale
       const id = ++seq;
       press.current = { x, y, t: performance.now(), target, id };
       clear();
+      if (!live.current.holdEnabled) return;
       if (target instanceof Element && target.closest("input,textarea,select,[contenteditable=true],[data-no-hold],[data-no-swipe],.corner-nav,.corner-scrim,.labs-orb,.labs-panel,.labs-fan")) return;
       ringTimer.current = window.setTimeout(() => setRing({ x, y, key: id }), HOLD_RING_DELAY_MS);
       holdTimer.current = window.setTimeout(() => {

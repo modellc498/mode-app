@@ -7841,7 +7841,7 @@ html[data-theme="light"] .genesis-composer textarea::placeholder { color: #6a655
 .post-drawer { position: absolute; inset: 0; z-index: 6; pointer-events: none; overflow: hidden; border-radius: inherit; }
 .post-drawer-scrim { position: absolute; inset: 0; pointer-events: auto; background: rgba(4,2,12,calc(var(--drawer-p) * .28)); border: 0; }
 .post-drawer-tab {
-  position: absolute; right: 0; top: 50%; pointer-events: auto; touch-action: none;
+  position: absolute; right: 0; top: 50%; pointer-events: auto; touch-action: pan-y;
   transform: translate3d(calc(var(--drawer-p) * -1 * var(--drawer-w)), -50%, 0);
   width: 34px; padding: 12px 0 12px 4px; display: flex; flex-direction: column; gap: 9px; align-items: center;
   border-radius: 999px 0 0 999px / 60% 0 0 60%;
@@ -7856,7 +7856,7 @@ html[data-theme="light"] .genesis-composer textarea::placeholder { color: #6a655
 .post-drawer-tab svg { width: 14px; height: 14px; stroke-width: 1.6; }
 @keyframes pd-glow { 50% { box-shadow: -6px 0 24px rgba(46,214,196,.45), inset 2px 0 12px rgba(232,196,106,.35); } }
 .post-drawer-panel {
-  position: absolute; top: 4%; bottom: 4%; right: 0; width: var(--drawer-w); pointer-events: auto; touch-action: none;
+  position: absolute; top: 4%; bottom: 4%; right: 0; width: var(--drawer-w); pointer-events: auto; touch-action: pan-y;
   transform: translate3d(calc((1 - var(--drawer-p)) * 104%), 0, 0);
   transition: transform .32s cubic-bezier(.2,.8,.2,1);
   border-radius: 46% 0 0 46% / 22% 0 0 22%;
@@ -7925,8 +7925,7 @@ html, body { overscroll-behavior-x: none; }
   transition: opacity .22s ease, transform .22s ease; }
 .tile-home.is-away { opacity: 0; transform: scale(1.03); pointer-events: none; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
 .tile-head { flex: none; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 0; }
-.tile-m { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-display), "Cormorant Garamond", serif; font-size: 20px; color: #e8c46a;
-  border: 1px solid rgba(232,196,106,.7); background: radial-gradient(circle at 35% 30%, rgba(255,255,255,.14), rgba(20,12,34,.85)); box-shadow: 0 0 14px rgba(232,196,106,.28); }
+.tile-m { display: block; filter: drop-shadow(0 0 6px rgba(233,201,139,.35)); }
 .tile-clock { font-size: 14px; letter-spacing: .12em; color: #f2d98a; font-variant-numeric: tabular-nums; }
 .tile-pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
 .tile-pages::-webkit-scrollbar { display: none; }
@@ -7935,9 +7934,10 @@ html, body { overscroll-behavior-x: none; }
   box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 28px var(--tile-glow, rgba(232,196,106,.2)); transition: transform .16s ease, border-color .16s ease; -webkit-tap-highlight-color: transparent; }
 .tile:active { transform: scale(.985); border-color: rgba(232,196,106,.85); }
 .tile-bg { position: absolute; inset: -14px; background-size: cover; background-position: center; filter: blur(7px) saturate(1.15); transform: translateZ(0); z-index: -2; }
+.tile-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; pointer-events: none; background: transparent; }
 .tile-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(6,3,14,.5), rgba(6,3,14,.36) 45%, rgba(6,3,14,.7)), radial-gradient(70% 90% at 50% 50%, var(--tile-glow, rgba(232,196,106,.2)), transparent 70%); }
 .tile-body { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-.tile-body svg { width: 46px; height: 46px; color: #e8c46a; filter: drop-shadow(0 0 8px rgba(232,196,106,.5)); }
+.tile-body svg { width: 48px; height: 48px; color: #e8c46a; filter: drop-shadow(0 0 8px rgba(232,196,106,.5)); }
 .tile-body b { font-weight: 500; font-size: 15px; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: #f6efdc; font-variant-caps: all-small-caps; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
 .tile-badge { position: absolute; top: 14px; right: 16px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; color: #120a02; background: #e8c46a; box-shadow: 0 0 12px rgba(232,196,106,.6); }
 .tile-dots { flex: none; height: 44px; padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: content-box; display: flex; align-items: center; justify-content: center; gap: 10px; }
