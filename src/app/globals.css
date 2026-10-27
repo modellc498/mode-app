@@ -1526,7 +1526,7 @@ html[data-theme="light"] .profile-halo.is-orbit.is-live {
 .splash-lab-bar {
   position: fixed;
   z-index: 520;
-  top: max(12px, env(safe-area-inset-top, 0px));
+  top: max(12px, var(--safe-top, 0px));
   right: 12px;
   display: flex;
   gap: 6px;
@@ -1719,9 +1719,12 @@ html[data-theme="light"] .profile-halo.is-orbit.is-live {
 }
 
 :root {
-  --safe-top: max(env(safe-area-inset-top, 0px), var(--mode-safe-top, 0px));
-  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mode-safe-bottom, 0px));
+  /* ONE inset for the whole app. env() is the real value when the WebView reports it; --mode-safe-top/bottom are
+     injected by the native shell (measured with a native SafeAreaView); the native fallback only matters if both are 0. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--mode-safe-top, 0px), var(--mode-safe-top-fallback, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mode-safe-bottom, 0px), var(--mode-safe-bottom-fallback, 0px));
 }
+html[data-native="1"] { --mode-safe-top-fallback: 47px; --mode-safe-bottom-fallback: 20px; }
 
 .mode-shell {
   background: var(--bg);
@@ -5137,7 +5140,7 @@ html[data-native-lens="1"] .corner-nav {
 .create-close {
   position: absolute;
   left: 14px;
-  bottom: calc(96px + env(safe-area-inset-bottom));
+  bottom: calc(96px + var(--safe-bottom, 0px));
   display: grid;
   place-items: center;
   width: 32px;
@@ -5759,7 +5762,7 @@ html[data-native-lens="1"] .corner-nav {
   position: absolute;
   left: 12px;
   right: 12px;
-  bottom: max(14px, env(safe-area-inset-bottom));
+  bottom: max(14px, var(--safe-bottom, 0px));
   z-index: 6;
   display: flex;
   flex-direction: column;
@@ -6247,7 +6250,7 @@ nextjs-portal { display: none !important; }
 }
 .corner-nav {
   position: fixed;
-  bottom: max(8px, env(safe-area-inset-bottom));
+  bottom: max(8px, var(--safe-bottom, 0px));
   z-index: 200;
   width: max-content;
   height: max-content;
@@ -7076,7 +7079,7 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   position: absolute;
   left: 0;
   right: 0;
-  bottom: max(18px, env(safe-area-inset-bottom));
+  bottom: max(18px, var(--safe-bottom, 0px));
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -7266,7 +7269,7 @@ button.profile-journal-entry { width: 100%; text-align: left; background: transp
   border-bottom: 0;
   background: rgba(10, 11, 14, 0.94);
   backdrop-filter: blur(22px);
-  padding: 18px 16px max(22px, env(safe-area-inset-bottom));
+  padding: 18px 16px max(22px, var(--safe-bottom, 0px));
 }
 .story-cam-permit { text-align: center; padding: 8px 8px 4px; }
 .story-cam-permit button,
@@ -7920,14 +7923,13 @@ html[data-theme="light"] .genesis-composer textarea::placeholder { color: #6a655
 html, body { overscroll-behavior-x: none; }
 
 /* ===== Tile home (concept D) — only rendered when TILE_HOME_ENABLED ===== */
-.tile-home { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; color: #f6efdc;
+.tile-home { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; color: #f6efdc; padding-top: var(--safe-top, 0px); box-sizing: border-box;
   background: radial-gradient(120% 70% at 50% 0%, rgba(80,40,140,.34), transparent 60%), radial-gradient(90% 60% at 50% 100%, rgba(20,110,120,.28), transparent 65%), #050308;
   transition: opacity .22s ease, transform .22s ease; }
 .tile-home.is-away { opacity: 0; transform: scale(1.03); pointer-events: none; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
-.tile-head { flex: none; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 0; }
-.tile-m { display: block; filter: drop-shadow(0 0 6px rgba(233,201,139,.35)); }
-.tile-clock { font-size: 14px; letter-spacing: .12em; color: #f2d98a; font-variant-numeric: tabular-nums; }
-.tile-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 6px 14px calc(14px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.tile-head { flex: none; height: 56px; display: flex; align-items: center; justify-content: center; padding: 4px 18px 0; }
+.tile-wordmark { margin: 0; font-family: inherit; font-weight: 300; font-size: 17px; line-height: 1; letter-spacing: .62em; padding-left: .62em; text-transform: uppercase; color: #e8c46a; text-shadow: 0 0 14px rgba(232,196,106,.35); }
+.tile-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 6px 14px calc(14px + var(--safe-bottom, 0px)); overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .tile-pages::-webkit-scrollbar { display: none; }
 .tile-home { overflow-x: hidden; touch-action: pan-y; }
 .tile-pages > .tile { flex: none; height: clamp(190px, 27dvh, 260px); width: 100%; }
@@ -7946,7 +7948,12 @@ html, body { overscroll-behavior-x: none; }
 .tile-back { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); left: 12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #e8c46a;
   border: 1px solid rgba(232,196,106,.85); background: rgba(10,6,20,.62); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 0 14px rgba(232,196,106,.35); }
 .tile-back svg { width: 24px; height: 24px; }
-.tile-title { position: absolute; z-index: 69; top: calc(var(--safe-top, 0px) + 6px); left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: 11px; letter-spacing: .4em; padding-left: .4em; text-transform: uppercase; color: #e8c46a; }
+.tile-title { position: absolute; z-index: 69; top: calc(var(--safe-top, 0px) + 6px); left: 60px; right: 140px; height: 40px; display: flex; align-items: center; justify-content: flex-start; pointer-events: none; font-size: 11px; letter-spacing: .4em; text-transform: uppercase; color: #e8c46a; white-space: nowrap; overflow: hidden; }
+.tile-next { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); right: 12px; height: 40px; max-width: 132px; padding: 0 6px 0 8px; display: inline-flex; align-items: center; gap: 6px; color: #e8c46a; background: transparent; border: 0; -webkit-tap-highlight-color: transparent; }
+.tile-next svg { flex: none; width: 17px; height: 17px; }
+.tile-next svg:last-child { width: 14px; height: 14px; opacity: .85; }
+.tile-next b { font-weight: 400; font-size: 9px; letter-spacing: .3em; text-transform: uppercase; white-space: nowrap; }
+.tile-next:active { opacity: .6; }
 .mode-shell[data-tile-mode="1"] .create-stage { padding-top: calc(var(--safe-top) + 56px); }
 .mode-shell[data-tile-mode="1"] .create-mast { margin-top: 0; }
 
@@ -7970,3 +7977,8 @@ html[data-theme="light"] .mode-shell[data-tile-mode="1"] .tile-title { color: #8
 .mode-shell[data-tile-mode="1"] *, .tile-home * { overscroll-behavior-x: none; }
 .mode-shell[data-tile-mode="1"] .genesis-thread { overflow-x: hidden; }
 .mode-shell[data-tile-mode="1"], .mode-shell[data-tile-mode="1"] .mode-scroll, .mode-shell[data-tile-mode="1"] .mode-face { overflow-x: clip; }
+html[data-theme="light"] .mode-shell[data-tile-mode="1"] .tile-next { color: #8a6a1c; }
+
+/* Safe-area: full-screen sheets that are position:absolute inset:0 (they ignore the shell's padding) start below the status bar / Dynamic Island. */
+.alchemy-studio, .page-studio { padding-top: var(--safe-top, 0px); box-sizing: border-box; }
+.post-theater-close { top: calc(var(--safe-top, 0px) + 14px); }

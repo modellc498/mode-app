@@ -229,11 +229,34 @@ export default function App() {
     setReloadToken((n) => n + 1);
   }, []);
 
+  // Safe-area insets measured natively: a SafeAreaView pads its child by the real top / bottom inset, so the child's
+  // layout.y is the status-bar / Dynamic Island inset and what remains below it is the home-indicator inset. They go to the
+  // web app as --mode-safe-top / --mode-safe-bottom (the web falls back to env() and then 47px when native and both are 0).
+  const [insets, setInsets] = useState(() => ({ top: Math.round(Constants.statusBarHeight || 0), bottom: 0 }));
+  const insetBox = useRef({ outer: 0, y: 0, h: 0 });
+  const pushInsets = useCallback((next: { top: number; bottom: number }) => {
+    webViewRef.current?.injectJavaScript(
+      `(function(){var s=document.documentElement.style;s.setProperty('--mode-safe-top','${next.top}px');s.setProperty('--mode-safe-bottom','${next.bottom}px');})();true;`,
+    );
+  }, []);
+  const measureInsets = useCallback(() => {
+    const b = insetBox.current;
+    if (!b.outer || !b.h) return;
+    const top = Math.max(Math.round(b.y), Math.round(Constants.statusBarHeight || 0));
+    const bottom = Math.max(0, Math.round(b.outer - b.y - b.h));
+    setInsets((prev) => {
+      if (prev.top === top && prev.bottom === bottom) return prev;
+      pushInsets({ top, bottom });
+      return { top, bottom };
+    });
+  }, [pushInsets]);
+
   const onLoadEnd = useCallback(() => {
+    pushInsets(insets);
     setLoading(false);
     setTimeout(reveal, LAUNCH_SAFETY_MS);
     void startVerificationIap().catch(() => undefined);
-  }, [reveal]);
+  }, [reveal, pushInsets, insets]);
 
   const onMessage = useCallback((event: { nativeEvent: { data: string } }) => {
     let parsed: { source?: string; kind?: string; style?: string; action?: "purchase" | "restore" | "status"; requestId?: string } | null = null;
@@ -357,6 +380,9 @@ export default function App() {
   return (
     <View style={styles.root}>
       <StatusBar style="light" />
+      <SafeAreaView pointerEvents="none" style={styles.insetProbe} onLayout={(e) => { insetBox.current.outer = e.nativeEvent.layout.height; measureInsets(); }}>
+        <View style={styles.insetProbeInner} onLayout={(e) => { insetBox.current.y = e.nativeEvent.layout.y; insetBox.current.h = e.nativeEvent.layout.height; measureInsets(); }} />
+      </SafeAreaView>
       {modeUrl ? (
       <WebView
         key={reloadToken}
@@ -389,7 +415,7 @@ export default function App() {
         contentInsetAdjustmentBehavior="never"
         onContentProcessDidTerminate={() => webViewRef.current?.reload()}
         allowsLinkPreview={false}
-        injectedJavaScriptBeforeContentLoaded={`document.documentElement.style.setProperty('--mode-safe-top', '${Math.round(Constants.statusBarHeight || 0)}px'); window.__MODE_NATIVE__ = true; window.__MODE_NATIVE_AUTH__ = ['google']; true;`}
+        injectedJavaScriptBeforeContentLoaded={`document.documentElement.style.setProperty('--mode-safe-top', '${insets.top}px'); document.documentElement.style.setProperty('--mode-safe-bottom', '${insets.bottom}px'); document.documentElement.dataset.native = '1'; window.__MODE_NATIVE__ = true; window.__MODE_NATIVE_AUTH__ = ['google']; true;`}
       />
       ) : null}
 
@@ -511,6 +537,8 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: LAUNCH_DARK,
   },
+  insetProbe: { ...StyleSheet.absoluteFillObject, opacity: 0, zIndex: -1 },
+  insetProbeInner: { flex: 1 },
   webview: {
     flex: 1,
     backgroundColor: LAUNCH_DARK,

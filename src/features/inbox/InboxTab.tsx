@@ -271,7 +271,7 @@ export function ChatScreen({
   }
 
   return (
-    <div className="absolute inset-0 z-50 flex flex-col bg-[var(--bg)]">
+    <div className="absolute inset-0 z-50 flex flex-col bg-[var(--bg)] pt-[var(--safe-top)]">
       <div className="flex items-center gap-2 px-3 py-3">
         <button type="button" onClick={onClose} aria-label="Back">
           <ChevronLeft />
@@ -323,7 +323,7 @@ export function ChatScreen({
           );
         })}
       </div>
-      <div className="border-t border-[var(--line)] px-3 py-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+      <div className="border-t border-[var(--line)] px-3 py-3 pb-[max(12px,var(--safe-bottom,0px))]">
         <div className="no-scrollbar mb-2 flex gap-2 overflow-x-auto">
           {closet.slice(0, 8).map((c) => (
             <button

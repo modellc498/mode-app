@@ -66,7 +66,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <link rel="preload" as="image" href="/splash-nebula-lens.jpg" />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(()=>{try{document.documentElement.dataset.splashLock="1";document.documentElement.dataset.theme="dark";document.documentElement.style.colorScheme="dark";document.documentElement.style.backgroundColor="#050308";}catch(e){}})();`,
+            __html: `(()=>{try{document.documentElement.dataset.splashLock="1";document.documentElement.dataset.theme="dark";document.documentElement.style.colorScheme="dark";document.documentElement.style.backgroundColor="#050308";if(window.__MODE_NATIVE__)document.documentElement.dataset.native="1";}catch(e){}})();`,
           }}
         />
       </head>

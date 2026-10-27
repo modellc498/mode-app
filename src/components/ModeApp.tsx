@@ -44,7 +44,7 @@ import { DEMO_USER_ID } from "@/lib/constants";
 import { setVerificationLock } from "@/lib/verification";
 import { PaperTurn } from "@/components/PaperTurn";
 import { HoldAndSwipe } from "@/components/HoldAndSwipe";
-import { TILE_LABEL, TileBack, TileHome } from "@/components/TileHome";
+import { TILE_LABEL, TileBack, TileHome, TileSwipeBridge } from "@/components/TileHome";
 import { TILE_HOME_ENABLED } from "@/lib/feature-flags";
 import { applyControls } from "@/lib/controls";
 import { paths } from "@/lib/paths";
@@ -308,7 +308,7 @@ function Gate({
       )}
       {typeof document !== "undefined" ? createPortal(<PaperTurn />, document.body) : null}
       {tileMode && !showHome && <div className="tile-strip" aria-hidden />}
-      {showBack && <TileBack label={TILE_LABEL[openedTab] ?? ""} onBack={() => { setTab("feed"); setHomeOpen(true); }} />}
+      {showBack && <TileBack label={TILE_LABEL[openedTab] ?? ""} openedId={openedTab} onBack={() => { setTab("feed"); setHomeOpen(true); }} onNext={(id) => setTab(id)} />}
       <main className="mode-scroll min-h-0 flex-1 overflow-hidden" data-face={face}>
         <div data-panel="feed" className={face === "feed" ? "mode-face is-on" : "mode-face"} inert={face === "feed" ? undefined : true} aria-hidden={face === "feed" ? undefined : true}>
           {live("feed") && <FeedTab />}
@@ -412,7 +412,8 @@ function Gate({
         o.type === "verification" ||
         o.type === "fashionSense",
     ) && tab !== "genesis" && !showHome && !orbHidden && <LabsOrb />}
-    <HoldAndSwipe swipeTabs={!tileMode} holdEnabled={!showHome} revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
+    {tileMode && <TileSwipeBridge enabled={showBack} openedId={openedTab} onGo={setTab} />}
+    <HoldAndSwipe swipeTabs={!tileMode || showBack} overlaysBlock={!tileMode} holdEnabled={!showHome} revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
     </>
   );
 }

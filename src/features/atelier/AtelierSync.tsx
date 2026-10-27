@@ -201,7 +201,7 @@ export function AtelierSyncScreen({
 
   if (activeId && !boardReady) {
     return (
-      <div className="absolute inset-0 z-[60] flex items-center justify-center bg-[var(--bg)]">
+      <div className="absolute inset-0 z-[60] flex items-center justify-center bg-[var(--bg)] pt-[var(--safe-top)]">
         <p className="text-sm text-[var(--text-muted)]">Opening the board…</p>
       </div>
     );
@@ -209,7 +209,7 @@ export function AtelierSyncScreen({
 
   if (!activeId || !board) {
     return (
-      <div className="absolute inset-0 z-[60] overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-4">
+      <div className="absolute inset-0 z-[60] overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-[calc(var(--safe-top)+1rem)]">
         <div className="flex items-center justify-between">
           <h2 className="text-lg">Atelier Sync</h2>
           <button type="button" onClick={onClose} aria-label="Close">
@@ -242,7 +242,7 @@ export function AtelierSyncScreen({
   }
 
   return (
-    <div className="absolute inset-0 z-[60] flex flex-col bg-[var(--bg)]">
+    <div className="absolute inset-0 z-[60] flex flex-col bg-[var(--bg)] pt-[var(--safe-top)]">
       <div className="flex items-center justify-between px-4 py-3">
         <div>
           <p className="text-[10px] uppercase tracking-[0.28em] text-[var(--text-muted)]">
@@ -324,7 +324,7 @@ export function AtelierSyncScreen({
           </p>
         ))}
       </div>
-      <div className="flex gap-2 px-4 pb-[max(16px,env(safe-area-inset-bottom))] pt-2">
+      <div className="flex gap-2 px-4 pb-[max(16px,var(--safe-bottom,0px))] pt-2">
         <Input
           value={whisper}
           onChange={(e) => setWhisper(e.target.value)}

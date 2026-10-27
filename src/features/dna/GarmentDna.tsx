@@ -21,14 +21,14 @@ export function GarmentDnaScreen({ itemId, onClose }: { itemId: string; onClose:
   const item = closet.find((c) => c.id === itemId);
   if (!ready) {
     return (
-      <div className="absolute inset-0 z-50 bg-[var(--bg)]">
+      <div className="absolute inset-0 z-50 bg-[var(--bg)] pt-[var(--safe-top)]">
         <MagSpinner />
       </div>
     );
   }
   if (!item) {
     return (
-      <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)]">
+      <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pt-[var(--safe-top)]">
         <button type="button" className="p-4" onClick={onClose}>
           Close
         </button>
@@ -39,7 +39,7 @@ export function GarmentDnaScreen({ itemId, onClose }: { itemId: string; onClose:
   const dna = buildGarmentDna(item, closet, outfits);
 
   return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pb-12">
+    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pb-12 pt-[var(--safe-top)]">
       <div className="flex items-center justify-between px-4 py-3">
         <p className="text-[10px] uppercase tracking-[0.32em] text-[var(--text-muted)]">
           Garment DNA

@@ -647,10 +647,10 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     <>
       {!open && !hideChevrons && (
         <>
-          <button type="button" data-no-swipe="" className="dial-chevron" aria-label="Previous tab" style={{ left: pillLeft + PILL_W + 8, bottom: "calc(max(8px, env(safe-area-inset-bottom)) + 11px)" }} onClick={() => turnOne(-1)}>
+          <button type="button" data-no-swipe="" className="dial-chevron" aria-label="Previous tab" style={{ left: pillLeft + PILL_W + 8, bottom: "calc(max(8px, var(--safe-bottom,0px)) + 11px)" }} onClick={() => turnOne(-1)}>
             <ChevronLeft />
           </button>
-          <button type="button" data-no-swipe="" className="dial-chevron" aria-label="Next tab" style={{ left: pillLeft + PILL_W + 44, bottom: "calc(max(8px, env(safe-area-inset-bottom)) + 11px)" }} onClick={() => turnOne(1)}>
+          <button type="button" data-no-swipe="" className="dial-chevron" aria-label="Next tab" style={{ left: pillLeft + PILL_W + 44, bottom: "calc(max(8px, var(--safe-bottom,0px)) + 11px)" }} onClick={() => turnOne(1)}>
             <ChevronRight />
           </button>
         </>
@@ -683,7 +683,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
             ? {
                 width: radius * 2,
                 height: radius * 2,
-                bottom: `calc(max(8px, env(safe-area-inset-bottom)) + ${HUB_SIZE / 2}px - ${radius}px)`,
+                bottom: `calc(max(8px, var(--safe-bottom,0px)) + ${HUB_SIZE / 2}px - ${radius}px)`,
               }
             : null),
         }}

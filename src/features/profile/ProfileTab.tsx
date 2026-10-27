@@ -224,7 +224,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const modest = person.modestName || modestFromName(person.displayName || "Mode");
 
   return (
-    <div className={cn("profile-page pb-28", userId && "absolute inset-0 z-40 overflow-y-auto")}>
+    <div className={cn("profile-page pb-28", userId && "absolute inset-0 z-40 overflow-y-auto pt-[var(--safe-top)]")}>
       <div
         className="profile-stage relative isolate overflow-hidden"
         data-banner={page.banner}
@@ -866,7 +866,7 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
 
   if (!item) {
     return (
-      <div className="absolute inset-0 z-50 bg-[var(--bg)] p-6">
+      <div className="absolute inset-0 z-50 bg-[var(--bg)] px-6 pb-6 pt-[calc(var(--safe-top)+1.5rem)]">
         <EmptyState title="Piece missing" body="This closet item is no longer on the rack." />
         <Button className="mt-4" onClick={onClose}>
           Close
@@ -879,7 +879,7 @@ export function OutfitMatchScreen({ itemId, onClose }: { itemId: string; onClose
   const palette = sonic ? sonicById(sonic) : null;
 
   return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pb-10">
+    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pb-10 pt-[var(--safe-top)]">
       <div className="flex items-center justify-between px-4 py-3">
         <div>
           <p className="text-[10px] uppercase tracking-[0.22em] text-[var(--accent-gold)]">{GENESIS_LOCKUP}</p>
@@ -1080,7 +1080,7 @@ export function FollowList({
   }, [rels, mode, userId]);
 
   return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)]">
+    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] pt-[var(--safe-top)]">
       <div className="flex items-center gap-2 px-3 py-3">
         <button type="button" onClick={onClose} aria-label="Back">
           <ChevronLeft />
@@ -1120,7 +1120,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   const { push } = useAppNav();
 
   return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-4">
+    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-[calc(var(--safe-top)+1rem)]">
       <div className="flex items-center justify-between">
         <h2 className="text-lg">Settings</h2>
         <button type="button" onClick={onClose} aria-label="Close">

@@ -118,7 +118,7 @@
   gap: 8px;
   margin: 0 12px;
   /* Clears the MODE dial pill in the bottom corner. */
-  padding: 6px 0 calc(max(8px, env(safe-area-inset-bottom)) + 66px);
+  padding: 6px 0 calc(max(8px, var(--safe-bottom, 0px)) + 66px);
 }
 .genesis-composer textarea {
   flex: 1;

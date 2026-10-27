@@ -5,8 +5,8 @@
  * shared rules in globals.css stay the fallback.
  */
 .story-cam {
-  --cam-top: max(12px, env(safe-area-inset-top), var(--mode-safe-top, 0px));
-  --cam-bottom: max(14px, env(safe-area-inset-bottom));
+  --cam-top: max(12px, var(--safe-top, 0px));
+  --cam-bottom: max(14px, var(--safe-bottom, 0px));
   --cam-gold: #e6c56a;
   --cam-hair: rgba(230, 197, 106, 0.5);
   --cam-glass: rgba(8, 9, 13, 0.42);
@@ -439,7 +439,7 @@
   position: absolute;
   z-index: 6;
   left: 50%;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 150px);
+  bottom: calc(var(--safe-bottom, 0px) + 150px);
   transform: translateX(-50%);
   margin: 0;
   padding: 8px 14px;
@@ -468,8 +468,8 @@
 .story-cam {
   --cam-inset: 16px;
   --cam-row: 44px;
-  --cam-top: max(12px, env(safe-area-inset-top), var(--mode-safe-top, 0px));
-  --cam-bottom: max(16px, env(safe-area-inset-bottom));
+  --cam-top: max(12px, var(--safe-top, 0px));
+  --cam-bottom: max(16px, var(--safe-bottom, 0px));
 }
 .story-cam .story-cam-top {
   top: var(--cam-top);

@@ -80,7 +80,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           data-investor-demo-badge=""
           aria-label="Investor demo"
           className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-[9999] rounded-full border border-[rgba(201,169,97,0.55)] bg-black/55 px-2 py-[2px] text-[8px] font-semibold uppercase tracking-[0.24em] text-[#e8d7a8] backdrop-blur"
-          style={{ top: "calc(env(safe-area-inset-top, 0px) + 4px)" }}
+          style={{ top: "calc(var(--safe-top, 0px) + 4px)" }}
         >
           Demo
         </span>

@@ -1,10 +1,11 @@
 "use client";
 
-import { ChevronLeft, Compass, Gem, MessageCircle, SquarePlus, User, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Compass, Gem, MessageCircle, SquarePlus, User, type LucideIcon } from "lucide-react";
 import { useEffect, useRef, useState, type SVGProps } from "react";
 import { type TabId } from "@/contexts/app-nav-context";
 import { GENESIS_UI_ENABLED } from "@/lib/feature-flags";
 import { shiftHaptic } from "@/lib/haptics";
+import { SWIPE_TAB_EVENT } from "@/lib/ui-gestures";
 import { TILE_POSTER } from "@/lib/tile-posters";
 import { cn } from "@/lib/utils";
 
@@ -15,17 +16,6 @@ function CardsIcon(props: SVGProps<SVGSVGElement>) {
       <rect x="2.5" y="6.5" width="5.5" height="11" rx="1.4" />
       <rect x="9.25" y="3.5" width="5.5" height="17" rx="1.4" />
       <rect x="16" y="6.5" width="5.5" height="11" rx="1.4" />
-    </svg>
-  );
-}
-
-/** Alexander's gold M: thin stems, a V, and the small angled notch under the centre. Tile home only. */
-export function ModeLineM({ size = 34 }: { size?: number }) {
-  return (
-    <svg className="tile-m" role="img" aria-label="MODE" viewBox="0 0 100 100" width={size} height={size} fill="#e9c98b">
-      <path d="M5.5 2 50 45 94.5 2V96H87.5V24.6L50 61.5 12.5 24.6V96H5.5Z" />
-      <path d="M42 65.5 37 62.5 21 81Z" />
-      <path d="M58 65.5 63 62.5 79 78Z" />
     </svg>
   );
 }
@@ -43,23 +33,11 @@ const ALL_TILES: Tile[] = [
 export const TILES = GENESIS_UI_ENABLED ? ALL_TILES : ALL_TILES.filter((t) => t.id !== "genesis");
 export const TILE_LABEL: Record<string, string> = Object.fromEntries(ALL_TILES.map((t) => [t.id, t.label]));
 
-function useClock() {
-  const [now, setNow] = useState<string>("");
-  useEffect(() => {
-    const tick = () => setNow(new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }));
-    tick();
-    const id = window.setInterval(tick, 15000);
-    return () => window.clearInterval(id);
-  }, []);
-  return now;
-}
-
 /**
  * Concept D home: giant tiles that ARE the tabs. Stays mounted (hidden) while a tab is open so the
  * page you left on is remembered. One vertical-scrolling column: every tile is reachable by scrolling up/down only, never sideways.
  */
 export function TileHome({ visible, unread, onOpen }: { visible: boolean; unread: number; onOpen: (id: TabId) => void }) {
-  const clock = useClock();
   const scroller = useRef<HTMLDivElement>(null);
   const downAt = useRef(0);
   const [reduced, setReduced] = useState(false);
@@ -68,8 +46,7 @@ export function TileHome({ visible, unread, onOpen }: { visible: boolean; unread
   return (
     <div className={cn("tile-home", !visible && "is-away")} data-tile-home="" aria-hidden={!visible} inert={visible ? undefined : true}>
       <header className="tile-head">
-        <ModeLineM />
-        <span className="tile-clock">{clock}</span>
+        <h1 className="tile-wordmark">MODE</h1>
       </header>
       <div className="tile-pages" ref={scroller}>
         {TILES.map(({ id, label, Icon, video, glow }) => (
@@ -103,14 +80,47 @@ export function TileHome({ visible, unread, onOpen }: { visible: boolean; unread
   );
 }
 
-/** Gold thin-line back button + the open screen's name. Sits in its own strip so it never covers a header. */
-export function TileBack({ label, onBack }: { label: string; onBack: () => void }) {
+/** The tab that follows `id` in tile order (the last one wraps to the first). */
+export function nextTileId(id: TabId, dir: 1 | -1 = 1): TabId {
+  const i = TILES.findIndex((t) => t.id === id);
+  const at = i < 0 ? 0 : i;
+  return TILES[(at + dir + TILES.length) % TILES.length].id;
+}
+
+/** Inside an opened tab, a horizontal swipe (fired by HoldAndSwipe, which already ignores vertical scrolls and inner carousels) turns to the next / previous tab. */
+export function TileSwipeBridge({ enabled, openedId, onGo }: { enabled: boolean; openedId: TabId; onGo: (id: TabId) => void }) {
+  const live = useRef({ enabled, openedId, onGo });
+  live.current = { enabled, openedId, onGo };
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { enabled: ok, openedId: id, onGo: go } = live.current;
+      if (!ok) return;
+      const sign = (e as CustomEvent<{ sign: number }>).detail?.sign === -1 ? -1 : 1;
+      shiftHaptic();
+      go(nextTileId(id, sign));
+    };
+    window.addEventListener(SWIPE_TAB_EVENT, on);
+    return () => window.removeEventListener(SWIPE_TAB_EVENT, on);
+  }, []);
+  return null;
+}
+
+/** Gold thin-line back button, the open screen's name, and (top right) a small "NEXT TAB >" link. Own strip, never covers a header. */
+export function TileBack({ label, openedId, onBack, onNext }: { label: string; openedId: TabId; onBack: () => void; onNext: (id: TabId) => void }) {
+  const nextId = nextTileId(openedId, 1);
+  const next = TILES.find((t) => t.id === nextId)!;
+  const NextIcon = next.Icon;
   return (
     <>
       <button type="button" className="tile-back" data-tile-back="" aria-label="Back to home" onClick={() => { shiftHaptic(); onBack(); }}>
         <ChevronLeft strokeWidth={1.2} />
       </button>
       <span className="tile-title" aria-hidden>{label}</span>
+      <button type="button" className="tile-next" data-tile-next={nextId} data-no-swipe="" aria-label={`Next: ${next.label}`} onClick={() => { shiftHaptic(); onNext(nextId); }}>
+        <NextIcon strokeWidth={1.1} />
+        <b>{next.label}</b>
+        <ChevronRight strokeWidth={1.2} />
+      </button>
     </>
   );
 }
