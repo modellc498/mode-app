@@ -14,7 +14,7 @@ export function ModeMark({
     <span
       role="img"
       aria-label={alt}
-      className={cn("inline-flex items-center justify-center font-serif text-[#d4af37]", className)}
+      className={cn("inline-flex items-center justify-center font-serif text-[color:var(--mode-gold)]", className)}
       style={{ height: size, fontSize: size * 0.32, letterSpacing: "0.28em", lineHeight: 1 }}
     >
       MODE

@@ -40,7 +40,7 @@ function Lab() {
   useEffect(() => { if (scroll) document.getElementById("lab-scroll")?.scrollTo(0, Number(scroll)); }, [scroll, s]);
   if (s.startsWith("autotag")) return (
     <div id="lab-scroll" className={`${shell} mode-galaxy overflow-y-auto px-5 pb-10 pt-12`}>
-      <h2 className="mb-3 text-[22px] font-semibold text-[#e8c46a]">New Post</h2>
+      <h2 className="mb-3 text-[22px] font-semibold text-[color:var(--mode-gold)]">New Post</h2>
       {s === "autotag-start" && <>
         { }
         <img src={IMG} alt="" className="mb-3 aspect-[4/5] w-full rounded-[22px] object-cover" />
@@ -50,21 +50,21 @@ function Lab() {
   );
   if (s === "tag") return (
     <div className={`${shell} mode-galaxy overflow-y-auto px-5 pt-12`}>
-      <h2 className="mb-3 text-[22px] font-semibold text-[#e8c46a]">New Post</h2>
+      <h2 className="mb-3 text-[22px] font-semibold text-[color:var(--mode-gold)]">New Post</h2>
       <ProductTagEditor image={IMG} tags={tags} onChange={setTags} initialDraft={{ x: 30, y: 70, name: "Wide Cargo Pant", brand: "Indie Shop", price: "92", url: "indie.example/cargo" }} />
     </div>
   );
   if (s === "post" || s === "shop") return (
     <div className={`${shell} mode-galaxy px-4 pt-12`}>
       <p className="mb-2 text-[13px]"><b>@nova</b> <span className="text-[#a99f88]">· 2h</span></p>
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-[#e8c46a]/30">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[20px] border border-[color:color-mix(in_srgb,_var(--mode-gold)_30%,_transparent)]">
         { }
         <img src={IMG} alt="" className="h-full w-full object-cover" />
         <CommissionChip className="absolute left-3 top-3 z-[3]" />
         <TagPins tags={TAGS} />
       </div>
       <p className="mt-2 text-[14px]"><b>nova</b> Night shift fit ✦</p>
-      <button type="button" className="mt-2 rounded-full border border-[#e8c46a] px-3 py-1 text-[12px] text-[#e8c46a]">Shop the page</button>
+      <button type="button" className="mt-2 rounded-full border border-[color:var(--mode-gold)] px-3 py-1 text-[12px] text-[color:var(--mode-gold)]">Shop the page</button>
       {s === "shop" && <ShopSheetView post={POST} posterName="nova" onClose={noop} onShop={noop} />}
     </div>
   );

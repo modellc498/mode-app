@@ -14,7 +14,7 @@ export const PAGE_ACCENTS: {
   hex: string;
   label: string;
 }[] = [
-  { id: "gold", hex: "#c9a227", label: "Gold" },
+  { id: "gold", hex: "#e1b05b", label: "Gold" },
   { id: "ivory", hex: "#e8e2d6", label: "Ivory" },
   { id: "violet", hex: "#7c5cff", label: "Violet" },
   { id: "teal", hex: "#2ec4b6", label: "Teal" },
@@ -93,7 +93,7 @@ export function houseFullName(person: Pick<UserProfile, "displayName" | "modestN
 }
 
 export function accentHex(id?: PageAccent) {
-  return PAGE_ACCENTS.find((a) => a.id === id)?.hex ?? "#c9a227";
+  return PAGE_ACCENTS.find((a) => a.id === id)?.hex ?? "#e1b05b";
 }
 
 export function newPageBlock(kind: PageBlockKind): PageBlock {

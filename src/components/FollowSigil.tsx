@@ -47,21 +47,21 @@ export function FollowSigil({
             </radialGradient>
             <linearGradient id={holo} x1="18" y1="16" x2="48" y2="50" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#9af6ff" />
-              <stop offset="40%" stopColor="#f2d27a" />
+              <stop offset="40%" style={{ stopColor: "var(--mode-gold-hi)" }} />
               <stop offset="74%" stopColor="#ff6eb4" />
               <stop offset="100%" stopColor="#7ee8ff" />
             </linearGradient>
             <linearGradient id={core} x1="20" y1="18" x2="46" y2="48" gradientUnits="userSpaceOnUse">
               <stop offset="0%" stopColor="#f7fbff" />
               <stop offset="30%" stopColor="#8eebff" />
-              <stop offset="58%" stopColor="#f0d78c" />
+              <stop offset="58%" style={{ stopColor: "var(--mode-gold-hi)" }} />
               <stop offset="82%" stopColor="#ff8ac4" />
               <stop offset="100%" stopColor="#d5dbe6" />
             </linearGradient>
             <linearGradient id={gold} x1="8" y1="32" x2="56" y2="34" gradientUnits="userSpaceOnUse">
-              <stop offset="0%" stopColor="#c9a227" stopOpacity="0.35" />
+              <stop offset="0%" style={{ stopColor: "var(--mode-gold-lo)" }} stopOpacity="0.35" />
               <stop offset="48%" stopColor="#ffe7a8" />
-              <stop offset="100%" stopColor="#f0d78c" stopOpacity="0.4" />
+              <stop offset="100%" style={{ stopColor: "var(--mode-gold-hi)" }} stopOpacity="0.4" />
             </linearGradient>
           </defs>
           <circle className="follow-sigil-bloom" cx="32" cy="33" r="20" fill={`url(#${bloom})`} />

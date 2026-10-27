@@ -1,7 +1,7 @@
 export const ACCENTS = {
   blue: "#1E4DB7",
   teal: "#2EC4B6",
-  gold: "#E8B84A",
+  gold: "#e1b05b",
   orange: "#F26A3A",
   magenta: "#E23E8C",
 };

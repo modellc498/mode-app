@@ -95,8 +95,8 @@
   color: inherit;
 }
 .header-reel-pane .header-reel-modes button[data-on="yes"] {
-  border-color: #f0d78c;
-  color: #f0d78c;
+  border-color: var(--mode-gold);
+  color: var(--mode-gold);
 }
 .header-reel-pane .header-reel-note {
   margin-top: 8px;
@@ -114,7 +114,7 @@
   padding: 6px 14px;
   border-radius: 99px;
   background: rgba(0, 0, 0, 0.45);
-  color: #f0d78c;
+  color: var(--mode-gold);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.06em;
@@ -155,7 +155,7 @@ html[data-native-lens="1"] :has(.story-cam) > :not(:has(.story-cam)):not(.story-
   width: 36px;
   height: 36px;
   padding: 2px;
-  border: 1px solid rgba(230, 197, 106, 0.85);
+  border: 1px solid color-mix(in srgb, var(--mode-gold) 85%, transparent);
   background: rgba(8, 9, 12, 0.45);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
@@ -167,9 +167,9 @@ html[data-native-lens="1"] :has(.story-cam) > :not(:has(.story-cam)):not(.story-
   height: 18px;
   padding: 2.5px;
   border-radius: 50%;
-  color: #e6c56a;
+  color: var(--mode-gold);
   background: rgba(10, 11, 15, 0.82);
-  border: 1px solid rgba(230, 197, 106, 0.9);
+  border: 1px solid color-mix(in srgb, var(--mode-gold) 90%, transparent);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
   -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
@@ -177,8 +177,8 @@ html[data-native-lens="1"] :has(.story-cam) > :not(:has(.story-cam)):not(.story-
 /* Build 30: the story action leads the header actions (story video = header video while it is live). */
 .header-reel-pane .header-reel-actions button.is-gold {
   flex-basis: 100%;
-  border-color: rgba(240, 215, 140, 0.75);
+  border-color: color-mix(in srgb, var(--mode-gold) 75%, transparent);
   color: #1a1206;
-  background: linear-gradient(160deg, #f6dc96, #c9a24f);
+  background: linear-gradient(160deg, var(--mode-gold-hi), var(--mode-gold-lo));
   font-weight: 600;
 }

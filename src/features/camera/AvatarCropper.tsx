@@ -148,7 +148,7 @@ export function AvatarCropper({
 
   return (
     <div className="avatar-cropper fixed inset-0 z-[90] flex overflow-hidden flex-col items-center justify-center bg-[#07060a]" data-avatar-cropper="">
-      <p className="mb-2 text-[10px] uppercase tracking-[0.4em] text-[#d4af37]">Portrait</p>
+      <p className="mb-2 text-[10px] uppercase tracking-[0.4em] text-[color:var(--mode-gold)]">Portrait</p>
       <h2 className="mb-1 font-serif text-2xl text-[#f3ead2]">Frame your bubble</h2>
       <p className="mb-6 text-[12px] text-[#a79f8c]">Drag to move · pinch to zoom · double-tap to reset</p>
       <div
@@ -182,7 +182,7 @@ export function AvatarCropper({
             width: D,
             height: D,
             transform: "translate(-50%,-50%)",
-            boxShadow: "0 0 0 2px #d4af37, 0 0 24px 2px rgba(212,175,55,0.35), inset 0 0 18px rgba(212,175,55,0.18)",
+            boxShadow: "0 0 0 2px var(--mode-gold), 0 0 24px 2px color-mix(in srgb, var(--mode-gold) 35%, transparent), inset 0 0 18px color-mix(in srgb, var(--mode-gold) 18%, transparent)",
           }}
         />
       </div>
@@ -196,7 +196,7 @@ export function AvatarCropper({
           value={v.z}
           onChange={(e) => onSlider(Number(e.target.value))}
           aria-label="Zoom"
-          className="flex-1 accent-[#d4af37]"
+          className="flex-1 accent-[var(--mode-gold)]"
           data-crop-zoom=""
         />
         <span className="text-[11px] text-[#a79f8c]">4×</span>
@@ -213,7 +213,7 @@ export function AvatarCropper({
           type="button"
           disabled={!img || busy}
           onClick={() => void save()}
-          className="flex-1 rounded-full bg-[#d4af37] py-3 text-[11px] uppercase tracking-[0.28em] text-[#0b0a0e] disabled:opacity-50"
+          className="flex-1 rounded-full bg-[color:var(--mode-gold)] py-3 text-[11px] uppercase tracking-[0.28em] text-[#0b0a0e] disabled:opacity-50"
         >
           Save
         </button>

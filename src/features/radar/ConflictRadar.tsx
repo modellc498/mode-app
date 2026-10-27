@@ -42,7 +42,7 @@ export function ConflictRadarOverlay({
                     "h-2.5 w-2.5 rounded-full",
                     f.severity === "hard" && "bg-[var(--accent-magenta)]",
                     f.severity === "mid" && "bg-[var(--accent-orange)]",
-                    f.severity === "soft" && "bg-[var(--accent-gold-base,#c9a227)]",
+                    f.severity === "soft" && "bg-[var(--accent-gold-base,var(--mode-gold))]",
                   )}
                 />
               ))

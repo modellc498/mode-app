@@ -9,7 +9,7 @@ import type { ProductTag } from "@/lib/types";
 export type Found = { piece: Piece; result: PieceResult };
 type Row = Found & { pick: number; removed: boolean; link: string; price: string };
 
-const gold = "text-[#e8c46a]", muted = "text-[#a99f88]";
+const gold = "text-[color:var(--mode-gold)]", muted = "text-[#a99f88]";
 const tid = () => `t${Math.random().toString(36).slice(2, 10)}`;
 
 /** Turn the user's confirmed choices into product tags. Pure: exported for tests. */
@@ -54,9 +54,9 @@ export function AutoTagPanel({ image, used, onAdd, initial, run = autoTag }: {
   }
 
   if (state === "idle" || state === "error" || state === "busy") return (
-    <div className="rounded-2xl border border-[#e8c46a]/35 bg-white/[0.04] p-3">
+    <div className="rounded-2xl border border-[color:color-mix(in_srgb,_var(--mode-gold)_35%,_transparent)] bg-white/[0.04] p-3">
       <button type="button" disabled={state === "busy"} onClick={() => void start()}
-        className="w-full rounded-xl bg-gradient-to-r from-[#c9a24a] to-[#f2d98a] py-3 text-[14px] font-semibold text-black disabled:opacity-60">
+        className="w-full rounded-xl bg-gradient-to-r from-[var(--mode-gold-lo)] to-[var(--mode-gold-hi)] py-3 text-[14px] font-semibold text-black disabled:opacity-60">
         {state === "busy" ? "Genesis is looking…" : "✦ Find pieces with Genesis"}
       </button>
       <p className={`mt-2 text-[11px] ${muted}`}>{GENESIS_PRIVACY_LINE}. Product search sends text only.</p>
@@ -70,16 +70,16 @@ export function AutoTagPanel({ image, used, onAdd, initial, run = autoTag }: {
   return (
     <div className="space-y-3">
       <p className={`text-[16px] font-semibold ${gold}`}>✦ Genesis found {rows.length} {rows.length === 1 ? "piece" : "pieces"}</p>
-      <div className="relative aspect-[4/5] overflow-hidden rounded-[22px] border border-[#e8c46a]/30">
+      <div className="relative aspect-[4/5] overflow-hidden rounded-[22px] border border-[color:color-mix(in_srgb,_var(--mode-gold)_30%,_transparent)]">
         <img src={image} alt="" className="h-full w-full object-cover" />
         {rows.map((r, i) => !r.removed && (
           <span key={r.piece.id} className="absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center" style={{ left: `${r.piece.x}%`, top: `${r.piece.y}%` }}>
-            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-dashed border-[#e8c46a] bg-black/60 text-[11px] font-bold text-[#e8c46a]">{i + 1}</span>
+            <span className="flex h-6 w-6 items-center justify-center rounded-full border-2 border-dashed border-[color:var(--mode-gold)] bg-black/60 text-[11px] font-bold text-[color:var(--mode-gold)]">{i + 1}</span>
           </span>
         ))}
       </div>
       {rows.map((r, i) => r.removed ? null : (
-        <div key={r.piece.id} className="rounded-2xl border border-[#e8c46a]/30 bg-white/[0.04] p-3">
+        <div key={r.piece.id} className="rounded-2xl border border-[color:color-mix(in_srgb,_var(--mode-gold)_30%,_transparent)] bg-white/[0.04] p-3">
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <p className="truncate text-[14px]"><span className={gold}>{i + 1}.</span> {r.piece.label}</p>
@@ -91,12 +91,12 @@ export function AutoTagPanel({ image, used, onAdd, initial, run = autoTag }: {
             <div className="no-scrollbar mt-2 flex gap-2 overflow-x-auto">
               {r.result.matches.map((m, k) => (
                 <button key={m.id} type="button" onClick={() => set(i, { pick: k })}
-                  className={`w-[104px] shrink-0 rounded-xl border p-1.5 text-left ${r.pick === k ? "border-[#e8c46a] bg-[#e8c46a]/10" : "border-white/10"}`}>
+                  className={`w-[104px] shrink-0 rounded-xl border p-1.5 text-left ${r.pick === k ? "border-[color:var(--mode-gold)] bg-[color:color-mix(in_srgb,_var(--mode-gold)_10%,_transparent)]" : "border-white/10"}`}>
                   <span className="block aspect-square w-full rounded-lg bg-cover bg-center bg-[#2a1a3e]" style={m.imageUrl ? { backgroundImage: `url(${m.imageUrl})` } : undefined} />
-                  <span className={`mt-1 inline-block rounded-full border px-1.5 text-[9px] ${m.match === "exact" ? "border-[#e8c46a] text-[#e8c46a]" : "border-white/30 text-[#cfc6b0]"}`}>{m.match === "exact" ? "Exact match" : "Similar"}</span>
+                  <span className={`mt-1 inline-block rounded-full border px-1.5 text-[9px] ${m.match === "exact" ? "border-[color:var(--mode-gold)] text-[color:var(--mode-gold)]" : "border-white/30 text-[#cfc6b0]"}`}>{m.match === "exact" ? "Exact match" : "Similar"}</span>
                   <span className="block truncate text-[11px]">{m.brand}</span>
                   <span className={`block truncate text-[10px] ${muted}`}>{m.name}</span>
-                  <span className="block text-[11px] text-[#f2d98a]">{money(m.price, m.currency)}</span>
+                  <span className="block text-[11px] text-[color:var(--mode-gold)]">{money(m.price, m.currency)}</span>
                 </button>
               ))}
             </div>
@@ -104,8 +104,8 @@ export function AutoTagPanel({ image, used, onAdd, initial, run = autoTag }: {
             <div className="mt-2 space-y-1.5">
               <p className={`text-[11px] ${muted}`}>No trackable match yet. <button type="button" className="underline" onClick={() => openInSafari(searchLinkFor(r.piece))}>Search “{r.piece.query}”</button> and paste the link.</p>
               <div className="grid grid-cols-[1fr_80px] gap-2">
-                <input className="rounded-lg border border-[#e8c46a]/30 bg-white/5 px-2 py-2 text-[12px] outline-none" placeholder="Paste product link" inputMode="url" autoCapitalize="none" value={r.link} onChange={(e) => set(i, { link: e.target.value })} />
-                <input className="rounded-lg border border-[#e8c46a]/30 bg-white/5 px-2 py-2 text-[12px] outline-none" placeholder="$ Price" inputMode="decimal" value={r.price} onChange={(e) => set(i, { price: e.target.value })} />
+                <input className="rounded-lg border border-[color:color-mix(in_srgb,_var(--mode-gold)_30%,_transparent)] bg-white/5 px-2 py-2 text-[12px] outline-none" placeholder="Paste product link" inputMode="url" autoCapitalize="none" value={r.link} onChange={(e) => set(i, { link: e.target.value })} />
+                <input className="rounded-lg border border-[color:color-mix(in_srgb,_var(--mode-gold)_30%,_transparent)] bg-white/5 px-2 py-2 text-[12px] outline-none" placeholder="$ Price" inputMode="decimal" value={r.price} onChange={(e) => set(i, { price: e.target.value })} />
               </div>
             </div>
           )}
@@ -114,7 +114,7 @@ export function AutoTagPanel({ image, used, onAdd, initial, run = autoTag }: {
       <p className={`text-[11px] ${muted}`}>“Exact” only when Genesis read the brand on the item; everything else is a similar piece. Only stores that pay MODE a commission are shown.</p>
       <button type="button" disabled={!ready.length || room <= 0}
         onClick={() => { onAdd(ready.slice(0, room)); setRows([]); setState("idle"); }}
-        className="w-full rounded-2xl bg-gradient-to-r from-[#c9a24a] to-[#f2d98a] py-3 text-[14px] font-bold text-black disabled:opacity-40">
+        className="w-full rounded-2xl bg-gradient-to-r from-[var(--mode-gold-lo)] to-[var(--mode-gold-hi)] py-3 text-[14px] font-bold text-black disabled:opacity-40">
         Confirm {Math.min(ready.length, room)} of {live.length} tags
       </button>
     </div>

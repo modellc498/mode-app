@@ -10,7 +10,7 @@ export type ModeControls = {
 };
 
 export const ACCENTS: Record<AccentId, string> = {
-  gold: "#e6c56a",
+  gold: "#e1b05b",
   ivory: "#f4efe4",
   rose: "#e7a0b4",
   cyan: "#8fd8d2",

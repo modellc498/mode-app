@@ -79,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         <span
           data-investor-demo-badge=""
           aria-label="Investor demo"
-          className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-[9999] rounded-full border border-[rgba(201,169,97,0.55)] bg-black/55 px-2 py-[2px] text-[8px] font-semibold uppercase tracking-[0.24em] text-[#e8d7a8] backdrop-blur"
+          className="pointer-events-none fixed left-1/2 -translate-x-1/2 z-[9999] rounded-full border border-[color-mix(in_srgb,_var(--mode-gold)_55%,_transparent)] bg-black/55 px-2 py-[2px] text-[8px] font-semibold uppercase tracking-[0.24em] text-[#e8d7a8] backdrop-blur"
           style={{ top: "calc(var(--safe-top, 0px) + 4px)" }}
         >
           Demo

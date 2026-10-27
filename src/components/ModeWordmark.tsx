@@ -8,7 +8,7 @@ export function ModeIris() {
       <defs>
         <linearGradient id={`${uid}-ring`} x1="10%" y1="0%" x2="90%" y2="100%">
           <stop offset="0%" stopColor="#f2eee6" />
-          <stop offset="38%" stopColor="#c9a227" />
+          <stop offset="38%" style={{ stopColor: "var(--mode-gold-lo)" }} />
           <stop offset="72%" stopColor="#8a8070" />
           <stop offset="100%" stopColor="#d8d2c6" />
         </linearGradient>

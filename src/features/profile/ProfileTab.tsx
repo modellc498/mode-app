@@ -138,7 +138,7 @@ function InvestorDemoSwitch() {
             }}
             className={cn(
               "rounded-2xl border py-3 text-[11px] uppercase tracking-[0.16em] text-[var(--text)]",
-              investorDemo === on ? "border-[var(--accent-gold)] bg-[rgba(201,169,97,0.14)]" : "border-[var(--line)]",
+              investorDemo === on ? "border-[var(--accent-gold)] bg-[color-mix(in_srgb,_var(--mode-gold)_14%,_transparent)]" : "border-[var(--line)]",
             )}
           >
             {on ? "Investor demo" : "My account"}
@@ -275,14 +275,14 @@ export function ProfileTab({ userId }: { userId?: string }) {
               <svg className="tf-circuit" viewBox="0 0 324 84" aria-hidden data-beam="filaments">
                 <defs>
                   <linearGradient id={`${filamentId}-l`} x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0" stopColor="#f0d78c" stopOpacity="0.35" />
+                    <stop offset="0" style={{ stopColor: "var(--mode-gold-hi)" }} stopOpacity="0.35" />
                     <stop offset="0.45" stopColor="#fff8e4" stopOpacity="1" />
-                    <stop offset="1" stopColor="#f0d78c" stopOpacity="1" />
+                    <stop offset="1" style={{ stopColor: "var(--mode-gold-hi)" }} stopOpacity="1" />
                   </linearGradient>
                   <linearGradient id={`${filamentId}-r`} x1="1" y1="0" x2="0" y2="0">
-                    <stop offset="0" stopColor="#f0d78c" stopOpacity="0.35" />
+                    <stop offset="0" style={{ stopColor: "var(--mode-gold-hi)" }} stopOpacity="0.35" />
                     <stop offset="0.45" stopColor="#fff8e4" stopOpacity="1" />
-                    <stop offset="1" stopColor="#f0d78c" stopOpacity="1" />
+                    <stop offset="1" style={{ stopColor: "var(--mode-gold-hi)" }} stopOpacity="1" />
                   </linearGradient>
                   <filter id={`${filamentId}-glow`} x="-30%" y="-120%" width="160%" height="340%">
                     <feGaussianBlur stdDeviation="0.9" result="blur" />
