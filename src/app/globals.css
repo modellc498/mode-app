@@ -7927,9 +7927,10 @@ html, body { overscroll-behavior-x: none; }
 .tile-head { flex: none; height: 54px; display: flex; align-items: center; justify-content: space-between; padding: 6px 18px 0; }
 .tile-m { display: block; filter: drop-shadow(0 0 6px rgba(233,201,139,.35)); }
 .tile-clock { font-size: 14px; letter-spacing: .12em; color: #f2d98a; font-variant-numeric: tabular-nums; }
-.tile-pages { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.tile-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 6px 14px calc(14px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .tile-pages::-webkit-scrollbar { display: none; }
-.tile-page { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; display: grid; grid-template-rows: repeat(3, 1fr); gap: 12px; padding: 6px 14px 8px; }
+.tile-home { overflow-x: hidden; touch-action: pan-y; }
+.tile-pages > .tile { flex: none; height: clamp(190px, 27dvh, 260px); width: 100%; }
 .tile { position: relative; overflow: hidden; border-radius: 22px; border: 1px solid rgba(232,196,106,.38); padding: 0; background: #0a0612; color: inherit; isolation: isolate;
   box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 28px var(--tile-glow, rgba(232,196,106,.2)); transition: transform .16s ease, border-color .16s ease; -webkit-tap-highlight-color: transparent; }
 .tile:active { transform: scale(.985); border-color: rgba(232,196,106,.85); }
@@ -7940,11 +7941,6 @@ html, body { overscroll-behavior-x: none; }
 .tile-body svg { width: 48px; height: 48px; color: #e8c46a; filter: drop-shadow(0 0 8px rgba(232,196,106,.5)); }
 .tile-body b { font-weight: 500; font-size: 15px; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: #f6efdc; font-variant-caps: all-small-caps; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
 .tile-badge { position: absolute; top: 14px; right: 16px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; color: #120a02; background: #e8c46a; box-shadow: 0 0 12px rgba(232,196,106,.6); }
-.tile-dots { flex: none; height: 44px; padding-bottom: env(safe-area-inset-bottom, 0px); box-sizing: content-box; display: flex; align-items: center; justify-content: center; gap: 10px; }
-.tile-dots button { width: 7px; height: 7px; border-radius: 50%; padding: 0; border: 1px solid rgba(232,196,106,.7); background: transparent; transition: width .2s ease, background .2s ease; }
-.tile-dots button.on { width: 22px; border-radius: 4px; background: #e8c46a; box-shadow: 0 0 10px rgba(232,196,106,.6); }
-.tile-dots button { position: relative; }
-.tile-dots button::after { content: ""; position: absolute; inset: -14px -6px; }
 /* Opened screens: a strip holds the gold back button + screen name, so no header is ever covered. */
 .tile-strip { flex: none; height: 52px; }
 .tile-back { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); left: 12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #e8c46a;
@@ -7953,3 +7949,24 @@ html, body { overscroll-behavior-x: none; }
 .tile-title { position: absolute; z-index: 69; top: calc(var(--safe-top, 0px) + 6px); left: 0; right: 0; height: 40px; display: flex; align-items: center; justify-content: center; pointer-events: none; font-size: 11px; letter-spacing: .4em; padding-left: .4em; text-transform: uppercase; color: #e8c46a; }
 .mode-shell[data-tile-mode="1"] .create-stage { padding-top: calc(var(--safe-top) + 56px); }
 .mode-shell[data-tile-mode="1"] .create-mast { margin-top: 0; }
+
+/* ===== One backdrop for the whole app (tile home look): purple glow top, teal glow bottom, near-black base. =====
+   Dark = exactly the tile home page background. Light keeps the same glows on a light base so text stays readable. */
+html[data-theme="dark"] { --app-backdrop: radial-gradient(120% 70% at 50% 0%, rgba(80,40,140,.34), transparent 60%), radial-gradient(90% 60% at 50% 100%, rgba(20,110,120,.28), transparent 65%), #050308; }
+html[data-theme="light"] { --app-backdrop: radial-gradient(120% 70% at 50% 0%, rgba(140,100,220,.24), transparent 60%), radial-gradient(90% 60% at 50% 100%, rgba(46,196,182,.2), transparent 65%), #f3f2ef; }
+.tile-home { background: radial-gradient(120% 70% at 50% 0%, rgba(80,40,140,.34), transparent 60%), radial-gradient(90% 60% at 50% 100%, rgba(20,110,120,.28), transparent 65%), #050308; } /* the home itself stays dark in both themes */
+.mode-shell[data-tile-mode="1"],
+.mode-shell[data-tile-mode="1"] .mode-face.is-on,
+.mode-shell[data-tile-mode="1"] .mode-face.is-sheet,
+.mode-shell[data-tile-mode="1"] [class*="bg-[var(--bg)]"],
+.mode-shell[data-tile-mode="1"] .feed-issue { background: var(--app-backdrop, var(--bg)); }
+.mode-shell[data-tile-mode="1"] .mode-face.is-on { background-attachment: fixed; }
+/* Tabs: vertical scroll only. Nothing pans or drags sideways (inner carousels keep their own rails). */
+.mode-shell[data-tile-mode="1"] { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
+.mode-shell[data-tile-mode="1"] .mode-scroll { overflow-x: hidden; }
+.mode-shell[data-tile-mode="1"] .mode-face.is-on { overflow-x: hidden; overscroll-behavior-x: none; }
+html[data-theme="light"] .mode-shell[data-tile-mode="1"] .tile-title { color: #8a6a1c; }
+/* "contain" still lets Chrome-style edge swipes navigate history; "none" does not. Sideways overscroll does nothing anywhere in tile mode. */
+.mode-shell[data-tile-mode="1"] *, .tile-home * { overscroll-behavior-x: none; }
+.mode-shell[data-tile-mode="1"] .genesis-thread { overflow-x: hidden; }
+.mode-shell[data-tile-mode="1"], .mode-shell[data-tile-mode="1"] .mode-scroll, .mode-shell[data-tile-mode="1"] .mode-face { overflow-x: clip; }

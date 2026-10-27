@@ -41,8 +41,6 @@ const ALL_TILES: Tile[] = [
   { id: "profile", label: "Profile", Icon: User, video: "/tiles/profile.mp4", glow: "rgba(140,80,230,.30)" },
 ];
 export const TILES = GENESIS_UI_ENABLED ? ALL_TILES : ALL_TILES.filter((t) => t.id !== "genesis");
-const PER_PAGE = 3;
-const PAGES = Math.ceil(TILES.length / PER_PAGE);
 export const TILE_LABEL: Record<string, string> = Object.fromEntries(ALL_TILES.map((t) => [t.id, t.label]));
 
 function useClock() {
@@ -58,25 +56,14 @@ function useClock() {
 
 /**
  * Concept D home: giant tiles that ARE the tabs. Stays mounted (hidden) while a tab is open so the
- * page you left on is remembered. Pages scroll sideways with scroll-snap (compositor, 60fps).
+ * page you left on is remembered. One vertical-scrolling column: every tile is reachable by scrolling up/down only, never sideways.
  */
 export function TileHome({ visible, unread, onOpen }: { visible: boolean; unread: number; onOpen: (id: TabId) => void }) {
   const clock = useClock();
-  const [page, setPage] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   const downAt = useRef(0);
   const [reduced, setReduced] = useState(false);
   useEffect(() => setReduced(window.matchMedia("(prefers-reduced-motion: reduce)").matches), []);
-
-  function onScroll() {
-    const el = scroller.current;
-    if (!el) return;
-    const next = Math.round(el.scrollLeft / el.clientWidth);
-    if (next !== page) setPage(next);
-  }
-  function goPage(i: number) {
-    scroller.current?.scrollTo({ left: i * (scroller.current?.clientWidth ?? 0), behavior: "smooth" });
-  }
 
   return (
     <div className={cn("tile-home", !visible && "is-away")} data-tile-home="" aria-hidden={!visible} inert={visible ? undefined : true}>
@@ -84,43 +71,34 @@ export function TileHome({ visible, unread, onOpen }: { visible: boolean; unread
         <ModeLineM />
         <span className="tile-clock">{clock}</span>
       </header>
-      <div className="tile-pages" ref={scroller} onScroll={onScroll}>
-        {Array.from({ length: PAGES }, (_, pi) => (
-          <div className="tile-page" key={pi}>
-            {TILES.slice(pi * PER_PAGE, pi * PER_PAGE + PER_PAGE).map(({ id, label, Icon, video, glow }) => (
-              <button
-                key={id}
-                type="button"
-                className="tile"
-                data-tile={id}
-                aria-label={label}
-                style={{ ["--tile-glow" as string]: glow }}
-                onPointerDown={() => { downAt.current = performance.now(); }}
-                onClick={() => {
-                  // A long press on the home does nothing (no hold menu here, and it must not open a tab by accident).
-                  if (performance.now() - downAt.current > 550) return;
-                  shiftHaptic();
-                  onOpen(id);
-                }}
-              >
-                <span className="tile-bg" style={{ backgroundImage: `url(${TILE_POSTER[id]})` }} aria-hidden />
-                <TileVideo src={video} poster={TILE_POSTER[id]} play={visible && page === pi && !reduced} />
-                <span className="tile-shade" aria-hidden />
-                <span className="tile-body">
-                  <Icon strokeWidth={0.9} />
-                  <b>{label}</b>
-                </span>
-                {id === "inbox" && unread > 0 ? <i className="tile-badge">{unread > 9 ? "9+" : unread}</i> : null}
-              </button>
-            ))}
-          </div>
+      <div className="tile-pages" ref={scroller}>
+        {TILES.map(({ id, label, Icon, video, glow }) => (
+          <button
+            key={id}
+            type="button"
+            className="tile"
+            data-tile={id}
+            aria-label={label}
+            style={{ ["--tile-glow" as string]: glow }}
+            onPointerDown={() => { downAt.current = performance.now(); }}
+            onClick={() => {
+              // A long press on the home does nothing (no hold menu here, and it must not open a tab by accident).
+              if (performance.now() - downAt.current > 550) return;
+              shiftHaptic();
+              onOpen(id);
+            }}
+          >
+            <span className="tile-bg" style={{ backgroundImage: `url(${TILE_POSTER[id]})` }} aria-hidden />
+            <TileVideo src={video} poster={TILE_POSTER[id]} play={visible && !reduced} root={scroller} />
+            <span className="tile-shade" aria-hidden />
+            <span className="tile-body">
+              <Icon strokeWidth={0.9} />
+              <b>{label}</b>
+            </span>
+            {id === "inbox" && unread > 0 ? <i className="tile-badge">{unread > 9 ? "9+" : unread}</i> : null}
+          </button>
         ))}
       </div>
-      <nav className="tile-dots" aria-label="Pages">
-        {Array.from({ length: PAGES }, (_, i) => (
-          <button key={i} type="button" aria-label={`Page ${i + 1}`} aria-current={page === i} className={cn(page === i && "on")} onClick={() => goPage(i)} />
-        ))}
-      </nav>
     </div>
   );
 }
@@ -137,15 +115,23 @@ export function TileBack({ label, onBack }: { label: string; onBack: () => void 
   );
 }
 
-/** Muted looping scrim. Pre-blurred and dimmed in the file itself (about 20-65 KB each), so no runtime filter. Paused unless on screen. */
-function TileVideo({ src, poster, play }: { src: string; poster: string; play: boolean }) {
+/** Muted looping scrim. Pre-blurred and dimmed in the file itself (about 20-65 KB each), so no runtime filter. Plays only while its tile is on screen. */
+function TileVideo({ src, poster, play, root }: { src: string; poster: string; play: boolean; root: React.RefObject<HTMLDivElement | null> }) {
   const ref = useRef<HTMLVideoElement>(null);
+  const [onScreen, setOnScreen] = useState(true);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([e]) => setOnScreen(e.isIntersecting), { root: root.current, threshold: 0.05 });
+    io.observe(v);
+    return () => io.disconnect();
+  }, [root]);
   useEffect(() => {
     const v = ref.current;
     if (!v) return;
     v.muted = true;
-    if (play) void v.play().catch(() => undefined);
+    if (play && onScreen) void v.play().catch(() => undefined);
     else v.pause();
-  }, [play]);
+  }, [play, onScreen]);
   return <video ref={ref} className="tile-video" src={src} poster={poster} muted playsInline autoPlay loop preload="auto" disablePictureInPicture aria-hidden tabIndex={-1} />;
 }
