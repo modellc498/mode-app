@@ -1724,6 +1724,9 @@ html[data-theme="light"] .profile-halo.is-orbit.is-live {
   --safe-top: max(env(safe-area-inset-top, 0px), var(--mode-safe-top, 0px), var(--mode-safe-top-fallback, 0px));
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mode-safe-bottom, 0px), var(--mode-safe-bottom-fallback, 0px));
 }
+/* MODE gold: sampled from the app icon's M (median of the M body = base; top / bottom bands = gradient ends). One source for the
+   tile header (M, O D E, hairlines), tile icons, back / next-tab controls and the tile badge. */
+:root { --mode-gold: #e1b05b; --mode-gold-hi: #f6ce7e; --mode-gold-mid: #e1b05b; --mode-gold-lo: #b8863c; }
 html[data-native="1"] { --mode-safe-top-fallback: 47px; --mode-safe-bottom-fallback: 20px; }
 
 .mode-shell {
@@ -7928,32 +7931,32 @@ html, body { overscroll-behavior-x: none; }
   transition: opacity .22s ease, transform .22s ease; }
 .tile-home.is-away { opacity: 0; transform: scale(1.03); pointer-events: none; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
 .tile-head { flex: none; height: 64px; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 0 0; }
-.tile-wordmark { flex: none; margin: 0; display: inline-flex; align-items: baseline; font-family: inherit; font-weight: 300; font-size: 28px; line-height: 1; letter-spacing: .5em; text-transform: uppercase; color: #ecd193; text-shadow: 0 0 14px rgba(232,196,106,.22); }
+.tile-wordmark { flex: none; margin: 0; display: inline-flex; align-items: baseline; font-family: inherit; font-weight: 300; font-size: 28px; line-height: 1; letter-spacing: .5em; text-transform: uppercase; color: var(--mode-gold); text-shadow: 0 0 14px color-mix(in srgb, var(--mode-gold) 22%, transparent); }
 .tile-rule { flex: 1 1 0; min-width: 0; height: 1px; align-self: center; margin-top: 2px; }
-.tile-rule.is-left { background: linear-gradient(90deg, transparent, rgba(222,186,106,.85)); margin-left: 10px; }
-.tile-rule.is-right { background: linear-gradient(270deg, transparent, rgba(222,186,106,.85)); margin-right: 10px; }
-.tile-wordmark-m { height: .73em; width: auto; margin-right: .5em; margin-left: .5em; overflow: visible; filter: drop-shadow(0 0 5px rgba(240,200,110,.5)); } /* cap-height of the O D E; bottom edge sits on the text baseline */
+.tile-rule.is-left { background: linear-gradient(90deg, transparent, var(--mode-gold)); margin-left: 10px; }
+.tile-rule.is-right { background: linear-gradient(270deg, transparent, var(--mode-gold)); margin-right: 10px; }
+.tile-wordmark-m { height: .73em; width: auto; margin-right: .5em; margin-left: .5em; overflow: visible; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--mode-gold-hi) 50%, transparent)); } /* cap-height of the O D E; bottom edge sits on the text baseline */
 .tile-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 6px 14px calc(14px + var(--safe-bottom, 0px)); overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .tile-pages::-webkit-scrollbar { display: none; }
 .tile-home { overflow-x: hidden; touch-action: pan-y; }
 .tile-pages > .tile { flex: none; height: clamp(190px, 27dvh, 260px); width: 100%; }
-.tile { position: relative; overflow: hidden; border-radius: 22px; border: 1px solid rgba(232,196,106,.38); padding: 0; background: #0a0612; color: inherit; isolation: isolate;
-  box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 28px var(--tile-glow, rgba(232,196,106,.2)); transition: transform .16s ease, border-color .16s ease; -webkit-tap-highlight-color: transparent; }
-.tile:active { transform: scale(.985); border-color: rgba(232,196,106,.85); }
+.tile { position: relative; overflow: hidden; border-radius: 22px; border: 1px solid color-mix(in srgb, var(--mode-gold) 38%, transparent); padding: 0; background: #0a0612; color: inherit; isolation: isolate;
+  box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 0 28px var(--tile-glow, color-mix(in srgb, var(--mode-gold) 20%, transparent)); transition: transform .16s ease, border-color .16s ease; -webkit-tap-highlight-color: transparent; }
+.tile:active { transform: scale(.985); border-color: color-mix(in srgb, var(--mode-gold) 85%, transparent); }
 .tile-bg { position: absolute; inset: 0; background-size: cover; background-position: center; z-index: -2; } /* frame 0 of the tile video, inlined: same pixels as the video, so nothing visibly swaps at launch */
 .tile-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: -2; pointer-events: none; background: transparent; }
-.tile-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(6,3,14,.5), rgba(6,3,14,.36) 45%, rgba(6,3,14,.7)), radial-gradient(70% 90% at 50% 50%, var(--tile-glow, rgba(232,196,106,.2)), transparent 70%); }
+.tile-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(6,3,14,.5), rgba(6,3,14,.36) 45%, rgba(6,3,14,.7)), radial-gradient(70% 90% at 50% 50%, var(--tile-glow, color-mix(in srgb, var(--mode-gold) 20%, transparent)), transparent 70%); }
 .tile-body { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
-.tile-body svg { width: 48px; height: 48px; color: #e8c46a; filter: drop-shadow(0 0 8px rgba(232,196,106,.5)); }
+.tile-body svg { width: 48px; height: 48px; color: var(--mode-gold); filter: drop-shadow(0 0 8px color-mix(in srgb, var(--mode-gold) 50%, transparent)); }
 .tile-body b { font-weight: 500; font-size: 15px; letter-spacing: .42em; padding-left: .42em; text-transform: uppercase; color: #f6efdc; font-variant-caps: all-small-caps; text-shadow: 0 1px 10px rgba(0,0,0,.7); }
-.tile-badge { position: absolute; top: 14px; right: 16px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; color: #120a02; background: #e8c46a; box-shadow: 0 0 12px rgba(232,196,106,.6); }
+.tile-badge { position: absolute; top: 14px; right: 16px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 600; color: #120a02; background: var(--mode-gold); box-shadow: 0 0 12px color-mix(in srgb, var(--mode-gold) 60%, transparent); }
 /* Opened screens: a strip holds the gold back button + screen name, so no header is ever covered. */
 .tile-strip { flex: none; height: 52px; }
-.tile-back { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); left: 12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #e8c46a;
-  border: 1px solid rgba(232,196,106,.85); background: rgba(10,6,20,.62); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 0 14px rgba(232,196,106,.35); }
+.tile-back { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); left: 12px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: var(--mode-gold);
+  border: 1px solid color-mix(in srgb, var(--mode-gold) 85%, transparent); background: rgba(10,6,20,.62); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); box-shadow: 0 0 14px color-mix(in srgb, var(--mode-gold) 35%, transparent); }
 .tile-back svg { width: 24px; height: 24px; }
-.tile-title { position: absolute; z-index: 69; top: calc(var(--safe-top, 0px) + 6px); left: 60px; right: 140px; height: 40px; display: flex; align-items: center; justify-content: flex-start; pointer-events: none; font-size: 11px; letter-spacing: .4em; text-transform: uppercase; color: #e8c46a; white-space: nowrap; overflow: hidden; }
-.tile-next { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); right: 12px; height: 40px; max-width: 132px; padding: 0 6px 0 8px; display: inline-flex; align-items: center; gap: 6px; color: #e8c46a; background: transparent; border: 0; -webkit-tap-highlight-color: transparent; }
+.tile-title { position: absolute; z-index: 69; top: calc(var(--safe-top, 0px) + 6px); left: 60px; right: 140px; height: 40px; display: flex; align-items: center; justify-content: flex-start; pointer-events: none; font-size: 11px; letter-spacing: .4em; text-transform: uppercase; color: var(--mode-gold); white-space: nowrap; overflow: hidden; }
+.tile-next { position: absolute; z-index: 70; top: calc(var(--safe-top, 0px) + 6px); right: 12px; height: 40px; max-width: 132px; padding: 0 6px 0 8px; display: inline-flex; align-items: center; gap: 6px; color: var(--mode-gold); background: transparent; border: 0; -webkit-tap-highlight-color: transparent; }
 .tile-next svg { flex: none; width: 17px; height: 17px; }
 .tile-next svg:last-child { width: 14px; height: 14px; opacity: .85; }
 .tile-next b { font-weight: 400; font-size: 9px; letter-spacing: .3em; text-transform: uppercase; white-space: nowrap; }
@@ -7976,12 +7979,12 @@ html[data-theme="light"] { --app-backdrop: radial-gradient(120% 70% at 50% 0%, r
 .mode-shell[data-tile-mode="1"] { overflow-x: hidden; touch-action: pan-y; overscroll-behavior-x: none; }
 .mode-shell[data-tile-mode="1"] .mode-scroll { overflow-x: hidden; }
 .mode-shell[data-tile-mode="1"] .mode-face.is-on { overflow-x: hidden; overscroll-behavior-x: none; }
-html[data-theme="light"] .mode-shell[data-tile-mode="1"] .tile-title { color: #8a6a1c; }
+html[data-theme="light"] .mode-shell[data-tile-mode="1"] .tile-title { color: color-mix(in srgb, var(--mode-gold) 55%, #000); }
 /* "contain" still lets Chrome-style edge swipes navigate history; "none" does not. Sideways overscroll does nothing anywhere in tile mode. */
 .mode-shell[data-tile-mode="1"] *, .tile-home * { overscroll-behavior-x: none; }
 .mode-shell[data-tile-mode="1"] .genesis-thread { overflow-x: hidden; }
 .mode-shell[data-tile-mode="1"], .mode-shell[data-tile-mode="1"] .mode-scroll, .mode-shell[data-tile-mode="1"] .mode-face { overflow-x: clip; }
-html[data-theme="light"] .mode-shell[data-tile-mode="1"] .tile-next { color: #8a6a1c; }
+html[data-theme="light"] .mode-shell[data-tile-mode="1"] .tile-next { color: color-mix(in srgb, var(--mode-gold) 55%, #000); }
 
 /* Safe-area: full-screen sheets that are position:absolute inset:0 (they ignore the shell's padding) start below the status bar / Dynamic Island. */
 .alchemy-studio, .page-studio { padding-top: var(--safe-top, 0px); box-sizing: border-box; }

@@ -27,9 +27,9 @@ function IconM() {
     <svg className="tile-wordmark-m" viewBox="0 0 467.25 484.75" aria-hidden focusable="false">
       <defs>
         <linearGradient id="tileIconM" x1="0" y1="0" x2="0.35" y2="1">
-          <stop offset="0" stopColor="#f3d188" />
-          <stop offset="0.5" stopColor="#d8a858" />
-          <stop offset="1" stopColor="#b6873f" />
+          <stop offset="0" style={{ stopColor: "var(--mode-gold-hi)" }} />
+          <stop offset="0.5" style={{ stopColor: "var(--mode-gold-mid)" }} />
+          <stop offset="1" style={{ stopColor: "var(--mode-gold-lo)" }} />
         </linearGradient>
       </defs>
       <path fill="url(#tileIconM)" fillRule="evenodd" d="M264.50 319.75 L265.25 325.50 L313.50 362.25 L370.25 401.25 L376.25 401.00 L376.25 397.50 L291.75 297.50 L286.50 297.25Z M183.00 297.50 L178.00 296.75 L93.50 397.00 L92.75 400.75 L96.50 402.00 L105.75 397.25 L204.00 325.00 L205.00 321.00Z M0.50 0.50 L1.00 483.75 L9.75 484.25 L29.00 477.25 L40.00 468.00 L42.50 462.00 L43.00 297.50 L40.50 118.75 L44.00 115.00 L48.00 115.25 L192.00 266.50 L219.25 298.00 L234.25 311.75 L246.00 302.25 L417.00 117.75 L421.00 115.00 L425.00 115.50 L427.00 118.75 L425.25 463.75 L429.25 471.25 L440.50 478.00 L459.00 483.75 L465.75 482.75 L467.00 1.00 L462.25 2.50 L410.25 54.00 L237.75 234.25 L235.25 234.50 L6.75 3.25Z" />
@@ -40,10 +40,10 @@ function IconM() {
 type Tile = { id: TabId; label: string; Icon: (p: { strokeWidth?: number }) => React.ReactNode; video: string; glow: string };
 
 const ALL_TILES: Tile[] = [
-  { id: "feed", label: "Feed", Icon: CardsIcon, video: "/tiles/feed.mp4", glow: "rgba(232,196,106,.30)" },
+  { id: "feed", label: "Feed", Icon: CardsIcon, video: "/tiles/feed.mp4", glow: "color-mix(in srgb, var(--mode-gold) 30%, transparent)" },
   { id: "explore", label: "Explore", Icon: Compass, video: "/tiles/explore.mp4", glow: "rgba(46,214,196,.28)" },
   { id: "genesis", label: "Genesis AI", Icon: Gem, video: "/tiles/genesis.mp4", glow: "rgba(140,80,230,.34)" },
-  { id: "create", label: "Create", Icon: SquarePlus, video: "/tiles/create.mp4", glow: "rgba(232,196,106,.28)" },
+  { id: "create", label: "Create", Icon: SquarePlus, video: "/tiles/create.mp4", glow: "color-mix(in srgb, var(--mode-gold) 28%, transparent)" },
   { id: "inbox", label: "Inbox", Icon: MessageCircle, video: "/tiles/inbox.mp4", glow: "rgba(46,214,196,.26)" },
   { id: "profile", label: "Profile", Icon: User, video: "/tiles/profile.mp4", glow: "rgba(140,80,230,.30)" },
 ];
