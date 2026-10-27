@@ -229,10 +229,13 @@ export default function App() {
     setReloadToken((n) => n + 1);
   }, []);
 
-  // Safe-area insets measured natively: a SafeAreaView pads its child by the real top / bottom inset, so the child's
-  // layout.y is the status-bar / Dynamic Island inset and what remains below it is the home-indicator inset. They go to the
-  // web app as --mode-safe-top / --mode-safe-bottom (the web falls back to env() and then 47px when native and both are 0).
-  const [insets, setInsets] = useState(() => ({ top: Math.round(Constants.statusBarHeight || 0), bottom: 0 }));
+  // Safe-area insets, ONE source of truth: a native SafeAreaView probe sitting in the same box as the WebView. Its inner view's
+  // layout.y is exactly how far the status bar / Dynamic Island overlaps the WebView's top (59 when the WebView is full screen,
+  // 0 when the WebView already starts below the status bar); what remains below it is the home-indicator overlap. They go to the
+  // web app as --mode-safe-top / --mode-safe-bottom. There is deliberately NO floor from Constants.statusBarHeight any more: when
+  // the WebView frame already starts under the status bar that floor made the web pad a second time (build 43: header ~45px too low).
+  // Until the probe has measured once, the WebView is not mounted (so the page never loads with a guessed inset).
+  const [insets, setInsets] = useState<{ top: number; bottom: number; measured: boolean }>({ top: 0, bottom: 0, measured: false });
   const insetBox = useRef({ outer: 0, y: 0, h: 0 });
   const pushInsets = useCallback((next: { top: number; bottom: number }) => {
     webViewRef.current?.injectJavaScript(
@@ -242,14 +245,19 @@ export default function App() {
   const measureInsets = useCallback(() => {
     const b = insetBox.current;
     if (!b.outer || !b.h) return;
-    const top = Math.max(Math.round(b.y), Math.round(Constants.statusBarHeight || 0));
+    const top = Math.max(0, Math.round(b.y));
     const bottom = Math.max(0, Math.round(b.outer - b.y - b.h));
     setInsets((prev) => {
-      if (prev.top === top && prev.bottom === bottom) return prev;
+      if (prev.measured && prev.top === top && prev.bottom === bottom) return prev;
       pushInsets({ top, bottom });
-      return { top, bottom };
+      return { top, bottom, measured: true };
     });
   }, [pushInsets]);
+  useEffect(() => {
+    // Safety: never block the page if the probe somehow never lays out (the web then uses env() / its own fallback).
+    const t = setTimeout(() => setInsets((prev) => (prev.measured ? prev : { ...prev, measured: true })), 1500);
+    return () => clearTimeout(t);
+  }, []);
 
   const onLoadEnd = useCallback(() => {
     pushInsets(insets);
@@ -383,7 +391,7 @@ export default function App() {
       <SafeAreaView pointerEvents="none" style={styles.insetProbe} onLayout={(e) => { insetBox.current.outer = e.nativeEvent.layout.height; measureInsets(); }}>
         <View style={styles.insetProbeInner} onLayout={(e) => { insetBox.current.y = e.nativeEvent.layout.y; insetBox.current.h = e.nativeEvent.layout.height; measureInsets(); }} />
       </SafeAreaView>
-      {modeUrl ? (
+      {modeUrl && insets.measured ? (
       <WebView
         key={reloadToken}
         ref={webViewRef}

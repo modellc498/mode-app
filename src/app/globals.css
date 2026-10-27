@@ -1719,10 +1719,12 @@ html[data-theme="light"] .profile-halo.is-orbit.is-live {
 }
 
 :root {
-  /* ONE inset for the whole app. env() is the real value when the WebView reports it; --mode-safe-top/bottom are
-     injected by the native shell (measured with a native SafeAreaView); the native fallback only matters if both are 0. */
-  --safe-top: max(env(safe-area-inset-top, 0px), var(--mode-safe-top, 0px), var(--mode-safe-top-fallback, 0px));
-  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mode-safe-bottom, 0px), var(--mode-safe-bottom-fallback, 0px));
+  /* ONE inset for the whole app, never summed: the larger of env() (what the WebView itself reports) and --mode-safe-top/bottom
+     (injected by the native shell from a SafeAreaView in the WebView's own box: 0 when the WebView already starts below the status
+     bar). The native fallback is used ONLY while the native shell has not reported at all (--mode-safe-* undefined), never
+     when it reported a value, including 0 - otherwise a WebView that already sits below the status bar would be padded twice. */
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--mode-safe-top, var(--mode-safe-top-fallback, 0px)));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--mode-safe-bottom, var(--mode-safe-bottom-fallback, 0px)));
 }
 /* MODE gold: sampled from the app icon's M (median of the M body = base; top / bottom bands = gradient ends). One source for the
    tile header (M, O D E, hairlines), tile icons, back / next-tab controls and the tile badge. */
@@ -7930,13 +7932,13 @@ html, body { overscroll-behavior-x: none; }
   background: radial-gradient(120% 70% at 50% 0%, rgba(80,40,140,.34), transparent 60%), radial-gradient(90% 60% at 50% 100%, rgba(20,110,120,.28), transparent 65%), #050308;
   transition: opacity .22s ease, transform .22s ease; }
 .tile-home.is-away { opacity: 0; transform: scale(1.03); pointer-events: none; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
-.tile-head { flex: none; height: 64px; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 0 0; }
+.tile-head { flex: none; height: 40px; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 0; } /* caps top sits ~10px under the status-bar inset */
 .tile-wordmark { flex: none; margin: 0; display: inline-flex; align-items: baseline; font-family: inherit; font-weight: 300; font-size: 28px; line-height: 1; letter-spacing: .5em; text-transform: uppercase; color: var(--mode-gold); text-shadow: 0 0 14px color-mix(in srgb, var(--mode-gold) 22%, transparent); }
 .tile-rule { flex: 1 1 0; min-width: 0; height: 1px; align-self: center; margin-top: 2px; }
 .tile-rule.is-left { background: linear-gradient(90deg, transparent, var(--mode-gold)); margin-left: 10px; }
 .tile-rule.is-right { background: linear-gradient(270deg, transparent, var(--mode-gold)); margin-right: 10px; }
 .tile-wordmark-m { height: .73em; width: auto; margin-right: .5em; margin-left: .5em; overflow: visible; filter: drop-shadow(0 0 5px color-mix(in srgb, var(--mode-gold-hi) 50%, transparent)); } /* cap-height of the O D E; bottom edge sits on the text baseline */
-.tile-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 6px 14px calc(14px + var(--safe-bottom, 0px)); overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.tile-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 38px 14px calc(14px + var(--safe-bottom, 0px)); overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .tile-pages::-webkit-scrollbar { display: none; }
 .tile-home { overflow-x: hidden; touch-action: pan-y; }
 .tile-pages > .tile { flex: none; height: clamp(190px, 27dvh, 260px); width: 100%; }
