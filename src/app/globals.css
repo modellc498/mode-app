@@ -7927,8 +7927,12 @@ html, body { overscroll-behavior-x: none; }
   background: radial-gradient(120% 70% at 50% 0%, rgba(80,40,140,.34), transparent 60%), radial-gradient(90% 60% at 50% 100%, rgba(20,110,120,.28), transparent 65%), #050308;
   transition: opacity .22s ease, transform .22s ease; }
 .tile-home.is-away { opacity: 0; transform: scale(1.03); pointer-events: none; visibility: hidden; transition: opacity .2s ease, transform .2s ease, visibility 0s .2s; }
-.tile-head { flex: none; height: 56px; display: flex; align-items: center; justify-content: center; padding: 4px 18px 0; }
-.tile-wordmark { margin: 0; font-family: inherit; font-weight: 300; font-size: 17px; line-height: 1; letter-spacing: .62em; padding-left: .62em; text-transform: uppercase; color: #e8c46a; text-shadow: 0 0 14px rgba(232,196,106,.35); }
+.tile-head { flex: none; height: 64px; display: flex; align-items: center; justify-content: center; gap: 14px; padding: 6px 0 0; }
+.tile-wordmark { flex: none; margin: 0; display: inline-flex; align-items: baseline; font-family: inherit; font-weight: 300; font-size: 28px; line-height: 1; letter-spacing: .5em; text-transform: uppercase; color: #ecd193; text-shadow: 0 0 14px rgba(232,196,106,.22); }
+.tile-rule { flex: 1 1 0; min-width: 0; height: 1px; align-self: center; margin-top: 2px; }
+.tile-rule.is-left { background: linear-gradient(90deg, transparent, rgba(222,186,106,.85)); margin-left: 10px; }
+.tile-rule.is-right { background: linear-gradient(270deg, transparent, rgba(222,186,106,.85)); margin-right: 10px; }
+.tile-wordmark-m { height: .73em; width: auto; margin-right: .5em; margin-left: .5em; overflow: visible; filter: drop-shadow(0 0 5px rgba(240,200,110,.5)); } /* cap-height of the O D E; bottom edge sits on the text baseline */
 .tile-pages { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding: 6px 14px calc(14px + var(--safe-bottom, 0px)); overflow-x: hidden; overflow-y: auto; touch-action: pan-y; scrollbar-width: none; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 .tile-pages::-webkit-scrollbar { display: none; }
 .tile-home { overflow-x: hidden; touch-action: pan-y; }
