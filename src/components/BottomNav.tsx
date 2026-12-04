@@ -11,6 +11,7 @@ import { flushSync } from "react-dom";
 import { PAGE_SETTLE_MIN_MS, PAGE_TURN_MS, armLiveCurl, cancelLiveCurl, clearLiveCurl, pageTurnEase, primeNeighbours, unprimeNeighbours, writeLiveCurl } from "@/lib/page-curl";
 import { cn } from "@/lib/utils";
 import { SWIPE_TAB_EVENT } from "@/lib/ui-gestures";
+import { WELCOME_TOUR_DIAL_EVENT } from "@/lib/welcome-tour";
 
 const ALL_TABS: { id: TabId; label: string; Icon: LucideIcon }[] = [
   { id: "feed", label: "Feed", Icon: House },
@@ -237,6 +238,15 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     if (rotaryDial && dialWas.current === false) setOpen(true);
     dialWas.current = rotaryDial;
   }, [rotaryDial]);
+
+  useEffect(() => {
+    const onTourDial = (event: Event) => {
+      const open = (event as CustomEvent<{ open?: boolean }>).detail?.open;
+      if (typeof open === "boolean") setOpen(open);
+    };
+    window.addEventListener(WELCOME_TOUR_DIAL_EVENT, onTourDial);
+    return () => window.removeEventListener(WELCOME_TOUR_DIAL_EVENT, onTourDial);
+  }, []);
 
   // Whatever changed the tab (dial, tap, deep link, push), rest it on the middle seat so it and
   // both neighbours stay on screen. Drags/turns in flight are left alone; this runs after they settle.

@@ -44,7 +44,9 @@ import { DEMO_USER_ID } from "@/lib/constants";
 import { setVerificationLock } from "@/lib/verification";
 import { PaperTurn } from "@/components/PaperTurn";
 import { HoldAndSwipe } from "@/components/HoldAndSwipe";
+import { WelcomeTour } from "@/components/WelcomeTour";
 import { applyControls } from "@/lib/controls";
+import { hasCompletedWelcomeTour, WELCOME_TOUR_EVENT } from "@/lib/welcome-tour";
 import { paths } from "@/lib/paths";
 import { getDataLayer } from "@/lib/data-layer";
 import type { NotificationItem, ThreadMeta } from "@/lib/types";
@@ -67,6 +69,7 @@ function Gate({
   const [demoChip, setDemoChip] = useState(true);
   // The floating M (Labs) orb: a 5 s hold anywhere hides it, another brings it back. Default visible.
   const [orbHidden, setOrbHiddenState] = useState(false);
+  const [welcomeTour, setWelcomeTour] = useState(false);
   useEffect(() => {
     try {
       setOrbHiddenState(localStorage.getItem("mode-orb-hidden") === "1");
@@ -186,6 +189,9 @@ function Gate({
         mode: "banner",
       });
     }
+    if (preview === "welcome") {
+      setTab("feed");
+    }
     if (preview === "rotary") {
       const next = { ...loadLabsPrefs(), rotaryDial: true, radialFan: false };
       localStorage.setItem("mode-labs-prefs", JSON.stringify(next));
@@ -231,6 +237,18 @@ function Gate({
     setTab("feed");
     push({ type: "postTheater", postId: look });
   }, [ready, user, profileReady, profile?.onboardingComplete, setTab, push]);
+
+  useEffect(() => {
+    if (!ready || !user || !profileReady || !profile?.onboardingComplete) {
+      setWelcomeTour(false);
+      return;
+    }
+    const force = preview === "welcome";
+    setWelcomeTour(force || !hasCompletedWelcomeTour(user.uid));
+    const replay = () => setWelcomeTour(true);
+    window.addEventListener(WELCOME_TOUR_EVENT, replay);
+    return () => window.removeEventListener(WELCOME_TOUR_EVENT, replay);
+  }, [ready, user, profileReady, profile?.onboardingComplete, preview]);
 
 
   const { docs: notes } = useLiveCollection<NotificationItem>(
@@ -371,6 +389,7 @@ function Gate({
         o.type === "fashionSense",
     ) && tab !== "genesis" && !orbHidden && <LabsOrb />}
     <HoldAndSwipe revealed={!orbHidden} onToggle={(visible) => setOrbHidden(!visible)} />
+    {welcomeTour ? <WelcomeTour uid={user.uid} onClose={() => setWelcomeTour(false)} /> : null}
     </>
   );
 }

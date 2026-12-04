@@ -1,6 +1,7 @@
 "use client";
 
 import { LOG_OUT_CONFIRM, logOut } from "@/lib/logout";
+import { replayWelcomeTour } from "@/lib/welcome-tour";
 import { apiFetch } from "@/lib/api-local";
 
 import {
@@ -1158,7 +1159,17 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         Auto follows your system appearance ({resolved} now). Dark is editorial black; light is gallery stone.
       </p>
       <InvestorDemoSwitch />
-      <Button className="mt-8 w-full" variant="outline" onClick={() => push({ type: "editProfile" })}>
+      <Button
+        className="mt-8 w-full"
+        variant="outline"
+        onClick={() => {
+          onClose();
+          replayWelcomeTour();
+        }}
+      >
+        Replay welcome tips
+      </Button>
+      <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "editProfile" })}>
         Edit Profile
       </Button>
       <Button className="mt-3 w-full" variant="outline" onClick={() => push({ type: "studio" })}>
