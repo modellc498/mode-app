@@ -42,7 +42,8 @@
 
 /* Profile header + feed Your Story card: a real looping <video>, visible, muted, never a hidden 2px source. */
 .story-sync-video,
-.profile-reel-video {
+.profile-reel-video,
+.story-loop-video {
   position: absolute;
   inset: 0;
   width: 100%;

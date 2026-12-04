@@ -2003,8 +2003,10 @@ html[data-sim-status="1"] .sim-status {
 
 .story-yours-mark {
   position: absolute;
-  top: 12px;
+  top: auto;
   right: 12px;
+  bottom: 12px;
+  z-index: 3;
   display: block;
   height: 26px;
   width: 26px;
@@ -2118,7 +2120,10 @@ html[data-native-lens="1"] .corner-nav {
   position: absolute;
   left: 16px;
   bottom: 14px;
-  max-width: calc(100% - 32px);
+  /* Keep the name clear of the add-to-your-story control (top/bottom-right). */
+  right: 52px;
+  max-width: none;
+  width: auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -5551,6 +5556,7 @@ html[data-native-lens="1"] .corner-nav {
 .tf-bio {
   max-width: 280px;
   margin: 10px auto 0;
+  padding: 0 44px;
   text-align: center;
   font-size: 15px;
   line-height: 1.35;
@@ -5559,14 +5565,17 @@ html[data-native-lens="1"] .corner-nav {
   position: absolute;
   right: 16px;
   bottom: 16px;
+  z-index: 4;
   display: grid;
   place-items: center;
   width: 36px;
   height: 36px;
   border-radius: 50%;
   border: 1px solid rgba(255,255,255,.55);
+  background: rgba(8, 8, 10, 0.72);
   color: #fff;
   cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
 }
 .tf-upload svg { width: 16px; height: 16px; }
 .tf-follow { margin: 12px auto 0; display: flex; }
@@ -7708,7 +7717,11 @@ html, body, *:not(input):not(textarea):not([contenteditable="true"]) {
   background: linear-gradient(180deg, #f3dc98, #d8b45c);
 }
 .tf-create-row p {
-  flex-basis: 100%;
+  flex: 1 0 100%;
+  width: 100%;
+  margin-top: 8px;
+  position: relative;
+  z-index: 0;
 }
 
 /* diag30 layout @320: "View Curated Picks" ran off the right edge and the Edit Profile actions

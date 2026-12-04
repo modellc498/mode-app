@@ -7,6 +7,7 @@ import { useResolvedSrc } from "@/hooks/use-resolved-src";
 import { useStoryClock } from "@/hooks/use-story-clock";
 import { isMediaRef } from "@/lib/media-store";
 import type { UserProfile } from "@/lib/types";
+import { attachLoopingVideo } from "@/lib/loop-video";
 import { cn } from "@/lib/utils";
 
 export type HeaderSource = NonNullable<UserProfile["headerSource"]>;
@@ -69,45 +70,26 @@ export function HeaderLoop({
   useEffect(() => {
     const node = ref.current;
     if (!node || !src || type !== "video") return;
-    const sync = () => {
-      node.muted = true;
-      node.defaultMuted = true;
-      node.volume = 0;
-      node.loop = true;
+    const handle = attachLoopingVideo(node);
+    const align = () => {
       const d = node.duration;
-      if (Number.isFinite(d) && d > 0.3) {
-        const target = ((((Date.now() - anchor) / 1000) % d) + d) % d;
-        const drift = Math.abs(node.currentTime - target);
-        // Ignore the wrap-around seam; only correct real drift.
-        if (drift > 0.3 && drift < d - 0.3) node.currentTime = target;
+      if (!Number.isFinite(d) || d <= 0.3) return;
+      const target = ((((Date.now() - anchor) / 1000) % d) + d) % d;
+      const drift = Math.abs(node.currentTime - target);
+      if (drift > 0.45 && drift < d - 0.45) {
+        try {
+          node.currentTime = target;
+        } catch {
+          /* iOS may reject a seek before the first frame */
+        }
       }
-      if (node.paused) void node.play().catch(() => undefined);
+      handle.play();
     };
-    let resume = 0;
-    const onPause = () => {
-      window.clearTimeout(resume);
-      resume = window.setTimeout(sync, 60);
-    };
-    const onEnded = () => {
-      node.currentTime = 0;
-      void node.play().catch(() => undefined);
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") sync();
-    };
-    sync();
-    node.addEventListener("loadedmetadata", sync);
-    node.addEventListener("pause", onPause);
-    node.addEventListener("ended", onEnded);
-    document.addEventListener("visibilitychange", onVisible);
-    const drift = window.setInterval(sync, 1000);
+    node.addEventListener("loadedmetadata", align, { once: true });
+    if (node.readyState >= 1) align();
     return () => {
-      window.clearTimeout(resume);
-      window.clearInterval(drift);
-      node.removeEventListener("loadedmetadata", sync);
-      node.removeEventListener("pause", onPause);
-      node.removeEventListener("ended", onEnded);
-      document.removeEventListener("visibilitychange", onVisible);
+      node.removeEventListener("loadedmetadata", align);
+      handle.disconnect();
     };
   }, [src, type, anchor]);
 

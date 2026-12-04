@@ -31,6 +31,9 @@ export function SyncedStoryMedia({
     const node = videoRef.current;
     const frame = frameRef.current;
     if (!node || !src || !current || current.mediaType !== "video" || !clock) return;
+    node.playsInline = true;
+    node.setAttribute("playsinline", "true");
+    node.setAttribute("webkit-playsinline", "true");
     const apply = () => {
       const dur = (node.duration || 0) * 1000;
       if (dur > 400 && clock.storyId === current.id) void reportClockDuration(clock, dur);
@@ -46,7 +49,9 @@ export function SyncedStoryMedia({
       const sec = ms / 1000;
       if (Number.isFinite(node.duration) && node.duration > 0) {
         const target = Math.min(Math.max(0, sec), Math.max(0, node.duration - 0.05));
-        if (Math.abs(node.currentTime - target) > 0.28) node.currentTime = target;
+        const drift = Math.abs(node.currentTime - target);
+        // Avoid frequent seeks, which freeze the first frame in WKWebView.
+        if (drift > 0.55) node.currentTime = target;
       }
       node.loop = solo;
       node.muted = muted;
@@ -88,9 +93,19 @@ export function SyncedStoryMedia({
       if (entries.some((entry) => entry.isIntersecting)) apply();
     });
     if (frame) eyes.observe(frame);
+    const panel = (frame ?? node).closest(".mode-face, [data-panel]");
+    const mo = panel
+      ? new MutationObserver(() => {
+          if (panel.classList.contains("is-on")) apply();
+        })
+      : null;
+    if (panel) mo?.observe(panel, { attributes: true, attributeFilter: ["class", "inert"] });
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onVisible);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onVisible);
+      mo?.disconnect();
       node.removeEventListener("loadedmetadata", apply);
       node.removeEventListener("pause", onPause);
       node.removeEventListener("playing", onPlaying);

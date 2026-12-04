@@ -27,7 +27,17 @@ const TABS = GENESIS_UI_ENABLED ? ALL_TABS : ALL_TABS.filter((t) => t.id !== "ge
 const ORDER: TabId[] = TABS.map((t) => t.id);
 const DETENT = 36;
 /** Same notch for the whoosh, the haptic, and the commit. Below this, the page springs home. */
-const COMMIT_RATIO = 0.52;
+const COMMIT_RATIO = 0.48;
+/** Physics for a fluid bezel: low drag friction, inertial coast, spring snap to a seat. */
+const DRAG_NOISE = 0.03;
+const TAP_ANGLE = 2.4;
+const TAP_VEL = 110;
+const VEL_MAX = 780;
+const COAST_FRICTION = 2.6;
+const SPRING_K = 92;
+const SPRING_DAMP = 15.5;
+const SNAP_VEL = 26;
+const MAX_SPIN = 36 * 8;
 
 /** One gear per slot, so a detent lands the next icon on the previous notch.
  *  0° is straight up from the corner hub; positive runs clockwise. About three
@@ -99,18 +109,19 @@ function reduceMotion() {
  * and nothing waits for a second animation to finish.
  */
 type Gesture = {
-  phase: "drag" | "auto";
+  phase: "drag" | "auto" | "coast" | "spring";
   origin: TabId;
   dest: TabId;
   /** +1 next (icons travel counterclockwise), -1 previous. 0 while a drag has not picked a side. */
   sign: number;
   steps: number;
   originSpin: number;
-  /** Drag: finger angle bookkeeping (degrees, signed, clamped to one notch). */
+  /** Drag/coast: finger angle bookkeeping (degrees, signed, not clamped to one notch). */
   lastAngle: number;
   sampleAngle: number;
   raw: number;
   vel: number;
+  target: number;
   t: number;
   moved: boolean;
   downLabel: string | null;
@@ -337,6 +348,62 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     return Math.max(-DETENT, Math.min(DETENT, value));
   }
 
+  function nearestDetent(raw: number) {
+    return Math.round(raw / DETENT) * DETENT;
+  }
+
+  /** Keep dest, highlight, curl and icon orbit in sync with a free (unclamped) bezel angle. */
+  function followRaw(g: Gesture) {
+    const ticks = Math.round(g.raw / DETENT);
+    const side = Math.sign(ticks !== 0 ? ticks : g.raw);
+    const steps = Math.max(1, Math.abs(ticks) || Math.ceil(Math.abs(g.raw) / DETENT - 1e-6) || 1);
+    if (side !== 0 && (side !== g.sign || steps !== g.steps || shiftTab(g.origin, ticks || side) !== g.dest)) {
+      if (Math.abs(g.raw) > 1.1) {
+        if (g.armed && (side !== g.sign || Math.abs(ticks) <= 1)) cancelLiveCurl();
+        g.sign = side;
+        g.steps = Math.max(1, Math.abs(ticks) || 1);
+        g.dest = shiftTab(g.origin, ticks !== 0 ? ticks : side);
+        if (!reduceMotion() && Math.abs(ticks) <= 1) {
+          armLiveCurl(g.origin, side > 0 ? "next" : "prev", g.dest);
+          g.armed = true;
+        } else if (Math.abs(ticks) > 1) {
+          g.armed = false;
+        }
+        g.latched = Math.abs(g.raw) / (g.steps * DETENT) >= COMMIT_RATIO;
+      }
+    }
+    g.p = g.sign !== 0 && Math.sign(g.raw) === g.sign ? Math.min(1.35, Math.abs(g.raw) / (g.steps * DETENT)) : 0;
+    if (g.armed) notch(g);
+    else if (g.sign) light(Math.abs(ticks) >= 1 ? g.dest : g.origin);
+    publishOrbit(g.originSpin - g.raw);
+    if (g.armed) writeLiveCurl(Math.min(1, g.p), 1);
+  }
+
+  function settleRaw(g: Gesture) {
+    const ticks = Math.round(g.raw / DETENT);
+    g.raw = ticks * DETENT;
+    if (ticks === 0) {
+      if (g.armed) cancelLiveCurl();
+      else unprimeNeighbours();
+      publishOrbit(g.originSpin);
+      light(null);
+      stopGesture();
+      return;
+    }
+    g.sign = Math.sign(ticks);
+    g.steps = Math.abs(ticks);
+    g.dest = shiftTab(g.origin, ticks);
+    g.p = 1;
+    g.intent = "commit";
+    g.latched = true;
+    if (!g.didWhoosh) {
+      g.didWhoosh = true;
+      playShiftWhoosh();
+      shiftHaptic();
+    }
+    land(g);
+  }
+
   /** Whoosh + haptic once, and the highlight/name, when the turn crosses the commit notch (either way). */
   function notch(g: Gesture) {
     const past = g.p >= COMMIT_RATIO;
@@ -456,6 +523,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
       t0: 0,
       dur: 0,
       ease: pageTurnEase,
+      target: 0,
     };
   }
 
@@ -489,7 +557,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
     stageRef.current?.classList.add("is-gliding");
     // Clock starts one frame back, so the first painted frame already shows the turn under way.
     const now = performance.now();
-    startAuto(g, 1, PAGE_TURN_MS, pageTurnEase, now - 16.7);
+    startAuto(g, 1, Math.min(PAGE_TURN_MS, 420), pageTurnEase, now - 16.7);
     frame(now);
   }
 
@@ -503,30 +571,44 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
       // Negate so the icons travel with the finger. A leftward drag (counterclockwise on the corner hub) is next.
       const delta = -shortestTurn(g.lastAngle, g.sampleAngle);
       g.lastAngle = g.sampleAngle;
-      if (Math.abs(delta) > 0.15) {
-        const nextRaw = clampNotch(g.raw + delta);
+      if (Math.abs(delta) >= DRAG_NOISE) {
+        let nextRaw = g.raw + delta;
+        if (nextRaw > MAX_SPIN) nextRaw = MAX_SPIN + (nextRaw - MAX_SPIN) * 0.18;
+        if (nextRaw < -MAX_SPIN) nextRaw = -MAX_SPIN + (nextRaw + MAX_SPIN) * 0.18;
         const applied = nextRaw - g.raw;
         g.raw = nextRaw;
-        g.vel = Math.max(-140, Math.min(140, applied / dtSec));
-        if (Math.abs(g.raw) > 3) g.moved = true;
+        const tracked = applied / dtSec;
+        g.vel = Math.max(-VEL_MAX, Math.min(VEL_MAX, g.vel * 0.35 + tracked * 0.65));
+        if (Math.abs(g.raw) > 0.8) g.moved = true;
       } else {
-        g.vel *= 0.5;
+        g.vel *= 0.94;
       }
-      const side = Math.sign(g.raw);
-      if (!reduceMotion() && Math.abs(g.raw) > 1.5 && side !== 0 && side !== g.sign) {
-        // First pick of a side, or the finger crossed back over the start: (re)arm toward that side.
-        if (g.armed) cancelLiveCurl();
-        g.sign = side;
-        g.dest = shiftTab(g.origin, side);
-        armLiveCurl(g.origin, side > 0 ? "next" : "prev", g.dest);
-        g.armed = true;
-        g.latched = false;
+      followRaw(g);
+    } else if (g.phase === "coast") {
+      g.raw += g.vel * dtSec;
+      if (g.raw > MAX_SPIN) {
+        g.raw = MAX_SPIN;
+        g.vel *= 0.2;
+      } else if (g.raw < -MAX_SPIN) {
+        g.raw = -MAX_SPIN;
+        g.vel *= 0.2;
       }
-      // Finger position, 1:1, for the page and the icons alike.
-      g.p = g.sign !== 0 && Math.sign(g.raw) === g.sign ? Math.abs(g.raw) / DETENT : 0;
-      if (g.armed) notch(g);
-      publishOrbit(g.sign ? iconsAt(g) : g.originSpin);
-      if (g.armed) writeLiveCurl(g.p, 1);
+      g.vel *= Math.exp(-COAST_FRICTION * dtSec);
+      followRaw(g);
+      if (Math.abs(g.vel) < SNAP_VEL) {
+        g.phase = "spring";
+        g.target = nearestDetent(g.raw);
+      }
+    } else if (g.phase === "spring") {
+      const acc = -SPRING_K * (g.raw - g.target) - SPRING_DAMP * g.vel;
+      g.vel += acc * dtSec;
+      g.raw += g.vel * dtSec;
+      followRaw(g);
+      if (Math.abs(g.raw - g.target) < 0.14 && Math.abs(g.vel) < 10) {
+        g.raw = g.target;
+        settleRaw(g);
+        return;
+      }
     } else {
       const k = g.dur <= 0 ? 1 : Math.min(1, (now - g.t0) / g.dur);
       g.p = g.pFrom + (g.pTo - g.pFrom) * g.ease(k);
@@ -544,7 +626,7 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
   function releaseDial() {
     const g = gesture.current;
     if (!g || g.phase !== "drag") return;
-    if (Math.abs(g.raw) < 6 && !g.latched) {
+    if (Math.abs(g.raw) < TAP_ANGLE && Math.abs(g.vel) < TAP_VEL && !g.latched) {
       const item = TABS.find((tab) => tab.label === g.downLabel);
       const turning = !!item && item.id !== g.origin;
       if (g.armed) cancelLiveCurl();
@@ -556,22 +638,15 @@ export function BottomNav({ unread = 0 }: { unread?: number }) {
       if (item && turning) turnOne(ringSteps(tabRef.current, item.id).sign > 0 ? 1 : -1, item.id);
       return;
     }
-    // A flick can finish the one open notch. It cannot add another.
-    const flick = Math.max(-DETENT * 0.34, Math.min(DETENT * 0.34, g.vel * 0.05));
-    const projected = g.sign ? (Math.sign(g.raw + flick) === g.sign ? Math.abs(clampNotch(g.raw + flick)) / DETENT : 0) : 0;
-    const now = performance.now();
-    if (g.armed && (g.latched || projected >= COMMIT_RATIO)) {
-      if (!g.didWhoosh) {
-        g.didWhoosh = true;
-        playShiftWhoosh();
-        shiftHaptic();
-      }
-      g.latched = true;
-      startAuto(g, 1, Math.max(PAGE_SETTLE_MIN_MS, PAGE_TURN_MS * (1 - g.p) * 0.85), easeOutCubic, now);
-    } else {
-      startAuto(g, 0, Math.max(PAGE_SETTLE_MIN_MS, PAGE_TURN_MS * g.p * 0.85), easeOutCubic, now);
-      g.latched = false;
+    if (reduceMotion()) {
+      g.raw = nearestDetent(g.raw);
+      followRaw(g);
+      settleRaw(g);
+      return;
     }
+    // Inertia continues the bezel, then a spring snaps to the nearest seat (possibly more than one tab).
+    g.phase = "coast";
+    g.moved = true;
     setDragging(false);
     setGliding(true);
     stageRef.current?.classList.remove("is-dragging");

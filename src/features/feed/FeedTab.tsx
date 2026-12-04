@@ -5,6 +5,7 @@ import { Bell, Maximize2, Menu, Orbit, Plus, Send, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type WheelEvent } from "react";
 import { Avatar, EmptyState, MagSpinner } from "@/components/Avatar";
 import { FashionImg } from "@/components/FashionImg";
+import { StoryLoopVideo } from "@/components/StoryLoopVideo";
 import { FollowSigil } from "@/components/FollowSigil";
 import { VerifiedMark } from "@/components/VerifiedMark";
 import { entitledBadge } from "@/lib/verification";
@@ -370,7 +371,7 @@ export function StoryTray({
             type="button"
             className="story-yours-mark"
             data-slot="avatar"
-            aria-label="New story"
+            aria-label="Add to your story"
             onClick={(e) => {
               e.stopPropagation();
               push({ type: "create", view: "story" });
@@ -424,6 +425,7 @@ function BookCard({
   name,
   photo,
   cover,
+  mediaType,
   depth = 0,
   storyId,
   onActivate,
@@ -437,6 +439,7 @@ function BookCard({
   onActivate: () => void;
 }) {
   const portrait = photo || cover || "/looks/avery.jpg";
+  const playVideo = mediaType === "video" && Boolean(cover);
   return (
     <button
       type="button"
@@ -446,7 +449,11 @@ function BookCard({
       aria-label={`${name || "Story"} — open`}
       onClick={onActivate}
     >
-      <FashionImg src={portrait} alt="" className="absolute inset-0 h-full w-full" />
+      {playVideo ? (
+        <StoryLoopVideo url={cover!} className="absolute inset-0 h-full w-full object-cover" />
+      ) : (
+        <FashionImg src={cover || portrait} alt="" className="absolute inset-0 h-full w-full" />
+      )}
       <span className="story-book-veil" aria-hidden />
       <span className="story-book-curl" aria-hidden />
       <span className="story-book-ava">
