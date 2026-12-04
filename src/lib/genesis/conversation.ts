@@ -263,7 +263,7 @@ export function statusLabel(s: ConvState): string {
     case "speaking":
       return "Speaking…";
     default:
-      return s.voice === "live" ? "Listening…" : "Message Genesis";
+      return s.voice === "live" ? "Listening…" : "Message…";
   }
 }
 

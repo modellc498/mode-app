@@ -91,10 +91,10 @@ export function OnboardingFlow({
   }, []);
 
   return (
-    <div className="relative isolate flex min-h-[100dvh] flex-col overflow-hidden bg-[var(--bg)] px-6 pb-10 pt-12">
+    <div className="onboarding-flow relative isolate flex min-h-[100dvh] flex-col overflow-hidden bg-[var(--bg)] px-6">
       <div className="velvet-shift pointer-events-none absolute inset-0 -z-10" />
       <div className="login-atelier-glow pointer-events-none absolute inset-0 -z-10" />
-      <p className="relative mb-2 text-[10px] uppercase tracking-[0.3em] text-[#d4af37]">
+      <p className="relative mb-2 text-[10px] uppercase tracking-[0.3em] text-[var(--accent-gold,#e1b05b)]">
         Camera, mic and photos are asked for only the moment you use them.
       </p>
       <p className="text-[11px] uppercase tracking-[0.4em] text-[var(--text-muted)]">

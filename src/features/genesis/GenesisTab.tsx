@@ -231,19 +231,19 @@ export function GenesisTab() {
   return (
     <div className={cn("genesis-page genesis-chat", chatting && "is-chatting")} data-screen="genesis" data-phase={conv.phase} data-voice={conv.voice}>
       <header className="genesis-mast genesis-chat-mast">
-        <div>
+        <div className="genesis-mast-title">
           <h1>{GENESIS_NAME}</h1>
-          <p>{GENESIS_LOCKUP}</p>
+          <div className="genesis-mast-actions">
+            <button type="button" className="genesis-chip" onClick={() => push({ type: "fashionSense" })} aria-label="Open Fashion Sense">
+              <Shirt size={14} strokeWidth={1.5} />
+              <span>Fashion Sense</span>
+            </button>
+            <button type="button" className="genesis-icon-btn" onClick={() => setShowPrivacy((v) => !v)} aria-label="Genesis privacy" aria-expanded={showPrivacy}>
+              <ShieldCheck size={16} strokeWidth={1.5} />
+            </button>
+          </div>
         </div>
-        <div className="genesis-mast-actions">
-          <button type="button" className="genesis-chip" onClick={() => push({ type: "fashionSense" })} aria-label="Open Fashion Sense">
-            <Shirt size={14} strokeWidth={1.5} />
-            <span>Fashion Sense</span>
-          </button>
-          <button type="button" className="genesis-icon-btn" onClick={() => setShowPrivacy((v) => !v)} aria-label="Genesis privacy" aria-expanded={showPrivacy}>
-            <ShieldCheck size={16} strokeWidth={1.5} />
-          </button>
-        </div>
+        <p>{GENESIS_LOCKUP}</p>
       </header>
 
       <div className="genesis-stage">

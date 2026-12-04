@@ -225,7 +225,7 @@ export function ProfileTab({ userId }: { userId?: string }) {
   const modest = person.modestName || modestFromName(person.displayName || "Mode");
 
   return (
-    <div className={cn("profile-page pb-28", userId && "absolute inset-0 z-40 overflow-y-auto")}>
+    <div className={cn("profile-page", userId && "absolute inset-0 z-40 overflow-y-auto")}>
       <div
         className="profile-stage relative isolate overflow-hidden"
         data-banner={page.banner}
@@ -1121,7 +1121,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   const { push } = useAppNav();
 
   return (
-    <div className="absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] px-5 pb-10 pt-4">
+    <div className="settings-screen absolute inset-0 z-50 overflow-y-auto bg-[var(--bg)] px-5">
       <div className="flex items-center justify-between">
         <h2 className="text-lg">Settings</h2>
         <button type="button" onClick={onClose} aria-label="Close">

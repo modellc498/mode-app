@@ -23,7 +23,7 @@
   overflow: auto;
   -webkit-overflow-scrolling: touch;
   border-radius: 22px;
-  border: 1px solid color-mix(in srgb, var(--accent-gold, #c9a227) 42%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-gold, #e1b05b) 42%, transparent);
   background:
     linear-gradient(180deg, rgba(255, 244, 214, 0.06), rgba(8, 7, 10, 0.2)),
     rgba(10, 8, 12, 0.92);
@@ -39,7 +39,7 @@
   font-size: 10px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--accent-gold, #c9a227);
+  color: var(--accent-gold, #e1b05b);
 }
 
 .welcome-tour-card h2 {
@@ -70,7 +70,7 @@
 }
 
 .welcome-tour-card li strong {
-  color: var(--accent-gold, #c9a227);
+  color: var(--accent-gold, #e1b05b);
   font-weight: 600;
 }
 
@@ -110,13 +110,13 @@
 
 .welcome-tour-back,
 .welcome-tour-next {
-  border: 1px solid color-mix(in srgb, var(--accent-gold, #c9a227) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent-gold, #e1b05b) 55%, transparent);
   background: transparent;
-  color: var(--accent-gold, #c9a227);
+  color: var(--accent-gold, #e1b05b);
 }
 
 .welcome-tour-next.is-primary {
-  background: var(--accent-gold, #c9a227);
+  background: var(--accent-gold, #e1b05b);
   color: #14110c;
   border-color: transparent;
 }
@@ -128,10 +128,10 @@
 
 @media (max-height: 700px) {
   .welcome-tour {
-    max-height: calc(100dvh - 210px);
+    max-height: calc(100dvh - 248px);
   }
   .welcome-tour-card {
-    max-height: calc(100dvh - 222px);
+    max-height: calc(100dvh - 260px);
     padding: 14px 14px 12px;
   }
   .welcome-tour-card h2 {
