@@ -16,12 +16,14 @@
 }
 
 .welcome-tour-card {
+  display: flex;
+  flex-direction: column;
+
   pointer-events: auto;
   width: 100%;
   max-width: 398px;
   max-height: calc(100dvh - 280px);
-  overflow: auto;
-  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
   border-radius: 22px;
   border: 1px solid color-mix(in srgb, var(--accent-gold, #e1b05b) 42%, transparent);
   background:
@@ -80,6 +82,18 @@
   letter-spacing: 0.2em;
   text-transform: uppercase;
   color: var(--text-muted, #9a958c);
+}
+
+
+.welcome-tour-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.welcome-tour-nav {
+  flex: none;
+  padding-top: 8px;
 }
 
 .welcome-tour-nav {

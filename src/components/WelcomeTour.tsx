@@ -153,12 +153,14 @@ export function WelcomeTour({
         aria-labelledby={titleId}
         data-welcome-step={step.id}
       >
+        <div className="welcome-tour-body">
         <p className="welcome-tour-kicker">{step.kicker}</p>
         <h2 id={titleId}>{step.title}</h2>
         {step.body}
         <p className="welcome-tour-steps">
           {index + 1} / {all.length}
         </p>
+        </div>
         <div className="welcome-tour-nav">
           <button type="button" className="welcome-tour-skip" onClick={finish}>
             Skip
